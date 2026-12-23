@@ -2,9 +2,10 @@ import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
-  DestroyRef,
-  ElementRef,
   computed,
+  DestroyRef,
+  effect,
+  ElementRef,
   inject,
   signal,
   viewChild,
@@ -43,6 +44,7 @@ const REFRESH_MS = 10_000;
 const ME_KEY = 'ctfhub.me';
 const SHORTCUTS_KEY = 'ctfhub.shortcuts';
 const ADMIN_KEY = 'ctfhub.admin';
+const THEME_KEY = 'ctfhub.theme';
 
 @Component({
   selector: 'app-root',
@@ -75,6 +77,8 @@ export class App {
   protected readonly players = signal<Player[]>([]);
   /** Admin mode is a view, not security: there are no accounts, so anyone can switch it on. */
   protected readonly admin = signal(localStorage.getItem(ADMIN_KEY) === 'on');
+  /** Dark is the default look; a player can pick light for a bright room. */
+  protected readonly light = signal(localStorage.getItem(THEME_KEY) === 'light');
   /** The challenge the admin is editing; null while the admin form adds a new one. */
   protected readonly editing = signal<Challenge | null>(null);
   protected readonly selectedEventId = signal<number | null>(null);
@@ -136,6 +140,10 @@ export class App {
   );
 
   constructor() {
+    // The theme is an attribute on <html>, so the variables in styles.css switch as one.
+    effect(() => {
+      document.documentElement.dataset['theme'] = this.light() ? 'light' : 'dark';
+    });
     this.hub.getPlayers().subscribe({
       next: (players) => this.players.set(players),
       error: () => this.error.set(UNREACHABLE),
@@ -193,6 +201,12 @@ export class App {
     const name = (event.target as HTMLSelectElement).value;
     this.me.set(name);
     localStorage.setItem(ME_KEY, name);
+  }
+
+  protected onThemeToggled(event: Event): void {
+    const light = (event.target as HTMLInputElement).checked;
+    this.light.set(light);
+    localStorage.setItem(THEME_KEY, light ? 'light' : 'dark');
   }
 
   protected onAdminToggled(event: Event): void {

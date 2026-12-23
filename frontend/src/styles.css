@@ -36,6 +36,39 @@
   --cat-all: #9887ef;
 }
 
+/*
+ * The light theme, picked with the switch in the header. Only the variables change.
+ * Contrast was calculated here too: text at least 15:1, muted text and the meaning
+ * colors at least 4.5:1, category colors at least 3:1 on every surface.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --page: #f3f3f7;
+  --panel: #ffffff;
+  --card: #f0f0f5;
+  --hairline: #d6d6e0;
+  --border: #6b6b7a;
+
+  --text: #16161a;
+  --muted: #55555f;
+
+  --accent: #1d4ed8;
+  --on-accent: #ffffff;
+  --good: #136f35;
+  --danger: #b91c1c;
+  --danger-surface: #fde8e8;
+  --danger-text: #7f1d1d;
+
+  --cat-web: #1f6fd0;
+  --cat-crypto: #c2500f;
+  --cat-pwn: #008068;
+  --cat-reversing: #9a6700;
+  --cat-forensics: #c62e70;
+  --cat-misc: #078a1b;
+  --cat-all: #6d5bd0;
+}
+
 /* Any element with a data-category attribute gets its category color in --cat. */
 [data-category='WEB'] {
   --cat: var(--cat-web);

@@ -616,6 +616,20 @@ describe('App', () => {
     expect(el.querySelector('article[data-id="4"] .has-note')).toBeNull();
   });
 
+  it('switches to the light theme and remembers the choice', async () => {
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+
+    const toggle = [...el.querySelectorAll<HTMLLabelElement>('.admin-toggle')]
+      .find((label) => label.textContent?.includes('Light theme'))!
+      .querySelector('input')!;
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(localStorage.getItem('ctfhub.theme')).toBe('light');
+  });
+
   it('says so when the backend cannot be reached', async () => {
     change('.event-picker', '2');
 

@@ -41,6 +41,10 @@
       <input type="checkbox" [checked]="admin()" (change)="onAdminToggled($event)" />
       Admin mode
     </label>
+    <label class="admin-toggle">
+      <input type="checkbox" [checked]="light()" (change)="onThemeToggled($event)" />
+      Light theme
+    </label>
     <button type="button" class="help-button" (click)="toggleHelp()">Shortcuts <kbd>?</kbd></button>
   </div>
 
