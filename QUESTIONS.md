@@ -112,6 +112,22 @@ backend restarts. I left edit and delete out until you want them.
   has no author, and two people editing the same note overwrite each other (last one wins).
 - **A second theme (light).** The master prompt asked for dark; this is extra.
 
+### Q11. Three checks that need you (not done)
+
+I checked what this PC allows on 23 Dec 2026. What I could verify: the jar built the way
+the `Dockerfile` builds it (frontend copied into `resources/static`) starts and serves the
+page, the art, the API, the health check and the assistant; every step of the CI workflow
+passes when run by hand; `npm ci` accepts the lock file; `mvnw` is stored with LF endings.
+
+- **Docker image:** Docker is installed but Docker Desktop is not running, and a build pulls
+  three base images (about 1 GB). My pick: start Docker Desktop and run
+  `docker build -t ctf-team-hub .` once. Case against: none, it is free and local.
+- **Ollama with a real model:** Ollama is not installed. It needs an install and a model
+  download of about 2 GB. My pick: only if you want to demo it; the adapter and its fallback
+  are covered by tests against a fake server. Case against: a real model may answer in a
+  way the tests do not predict.
+- **CI on GitHub:** it only runs after a push, which is yours to do.
+
 ## Answered
 
 (none yet)

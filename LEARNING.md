@@ -117,3 +117,10 @@
 - Een kaart met een notitie zegt dat in woorden, "1 note", zodat het niet alleen van kleur afhangt.
 - Zonder accounts heeft een notitie geen schrijver, en als twee mensen tegelijk dezelfde notitie bewerken wint de laatste. Voor een klein team is dat goed genoeg.
 - Volgende keer denk ik bij elk nieuw gegeven eerst na of het bij een bestaand model hoort of er los naast kan staan.
+
+## Controle van Docker, CI en Ollama (23 december 2026)
+
+- Ik heb de jar gebouwd zoals de Dockerfile dat doet, met de frontend erin, en hem los gestart. De pagina, de plaatjes, de API en de assistent werken dan vanaf één adres.
+- De stappen van de CI heb ik met de hand gedraaid. Het echte Docker image, de CI op GitHub en Ollama met een echt model kon ik niet controleren, omdat daarvoor een download of een push nodig is.
+- Ik heb opgeschreven wat wel en niet gecontroleerd is, zodat "niet getest" niet op "werkt" lijkt.
+- Volgende keer controleer ik zulke onderdelen meteen bij het bouwen, niet aan het eind.
