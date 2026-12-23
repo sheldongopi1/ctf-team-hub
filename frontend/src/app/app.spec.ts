@@ -273,6 +273,53 @@ describe('App', () => {
     expect(el.querySelector('.milestones .reached')?.textContent).toContain('25% reached');
   });
 
+  it("refreshes by itself, shows a teammate's solve and celebrates it", async () => {
+    fixture.componentInstance.refresh();
+
+    http
+      .expectOne('/api/events/1/challenges')
+      .flush([
+        challenge(1, 'Cookie Monster', { points: 100, status: 'SOLVED', assignee: 'Sheldon' }),
+        challenge(2, 'Baby RSA', { points: 200, status: 'SOLVED', assignee: 'Sheldon' }),
+      ]);
+    http.expectOne('/api/events/1/capacity').flush(capacity);
+    http.expectOne('/api/events/1/progress').flush(progress(300));
+    http.expectOne('/api/events/1/game').flush(gameAfterSolve);
+    await fixture.whenStable();
+
+    expect(columns()[3]).toContain('Baby RSA');
+    expect(el.querySelector('.score')?.textContent).toContain('300');
+    expect(el.querySelector('.toast.big')?.textContent).toContain('Team milestone');
+  });
+
+  it('does not refresh while a field has the focus, so typing is never overwritten', () => {
+    document.body.append(el);
+    el.querySelector<HTMLInputElement>('article[data-id="2"] .hours')!.focus();
+
+    fixture.componentInstance.refresh();
+
+    http.expectNone('/api/events/1/challenges');
+    el.remove();
+  });
+
+  it('drops the unreachable message when a refresh works again', async () => {
+    fixture.componentInstance.refresh();
+    http.expectOne('/api/events/1/challenges').error(new ProgressEvent('error'));
+    http.expectOne('/api/events/1/capacity').flush(capacity);
+    http.expectOne('/api/events/1/progress').flush(progress(100));
+    http.expectOne('/api/events/1/game').flush(game);
+    await fixture.whenStable();
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
+
+    fixture.componentInstance.refresh();
+    http.expectOne('/api/events/1/challenges').flush([challenge(1, 'Cookie Monster', {})]);
+    http.expectOne('/api/events/1/capacity').flush(capacity);
+    http.expectOne('/api/events/1/progress').flush(progress(100));
+    http.expectOne('/api/events/1/game').flush(game);
+    await fixture.whenStable();
+    expect(el.querySelector('[role=alert]')).toBeNull();
+  });
+
   it('says so when the backend cannot be reached', async () => {
     change('.event-picker', '2');
 

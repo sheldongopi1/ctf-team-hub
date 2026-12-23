@@ -43,7 +43,7 @@ Now a teammate's change only shows after a reload.
 
 **Case against:** polling is wasteful with many users and can overwrite a field while you
 type; I pause it while a field has focus.
-**Cheap to undo:** yes. Status: planned.
+**Cheap to undo:** yes. Status: built (R4), a teammate's solve now also plays the celebration.
 
 ### Q4. Data is lost on every restart. Add a database?
 

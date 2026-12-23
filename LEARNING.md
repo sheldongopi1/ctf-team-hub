@@ -62,3 +62,11 @@
 - Gelogde uren geven geen XP, want dan beloon je het invullen van grote getallen. De teammijlpaal krijgt de grootste animatie, zodat samenwerken belangrijker voelt dan de persoonlijke ranglijst.
 - De frontend vergelijkt de stand voor en na een wijziging en viert alleen winst. De animaties zijn alleen CSS en staan uit als iemand minder beweging wil.
 - Volgende keer bewaar ik de geschiedenis van statuswijzigingen. Dan kan ik ook badges geven voor het loskrijgen van een vastgelopen challenge, en hoeft de Speedrunner badge niet te vertrouwen op zelf ingevulde uren.
+
+## Ronde twee: telefoon en automatisch verversen (23 december 2026)
+
+- Ik heb de pagina op telefoonbreedte gebruikt en gezien dat hij zijwaarts scrolde. De oorzaak was een vaste minimumbreedte in het raster; met `min(100%, 380px)` krimpt het mee.
+- Op een aanraakscherm zijn knoppen en velden nu minstens 44 px hoog. Dat regel ik met `pointer: coarse`, zodat de desktop compact blijft.
+- Het bord ververst elke tien seconden zelf. Het slaat over als het tabblad verborgen is of als iemand in een veld typt, zodat een invoer nooit wordt overschreven.
+- Omdat de frontend al de stand voor en na vergelijkt, krijgt een solve van een teamgenoot nu vanzelf dezelfde viering. Dat kostte geen extra code.
+- Volgende keer test ik vanaf het begin op telefoonbreedte, in plaats van achteraf.

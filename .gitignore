@@ -3,3 +3,6 @@
 *.iml
 .env
 .DS_Store
+
+# Worktrees of background builders
+.claude/worktrees/

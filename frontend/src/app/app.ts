@@ -1,6 +1,14 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AssistantPanel } from './assistant-panel';
 import { BurnupChart } from './burnup-chart';
@@ -23,6 +31,8 @@ import { LeaderboardPanel } from './leaderboard-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
 
 const UNREACHABLE = 'Could not load the board. Is the backend running?';
+/** How often the board asks the backend for changes made by teammates. */
+const REFRESH_MS = 10_000;
 /** Browser storage keys for the two personal settings. There are no accounts yet. */
 const ME_KEY = 'ctfhub.me';
 const SHORTCUTS_KEY = 'ctfhub.shortcuts';
@@ -86,6 +96,8 @@ export class App {
   );
 
   constructor() {
+    const timer = setInterval(() => this.refresh(), REFRESH_MS);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
     this.hub.getEvents().subscribe({
       next: (events) => {
         this.events.set(events);
@@ -95,6 +107,33 @@ export class App {
       },
       error: () => this.error.set(UNREACHABLE),
     });
+  }
+
+  /**
+   * Loads the board again without clearing it, so a teammate's change shows up by itself.
+   * It waits while the tab is hidden, and while a field has the focus, so it never
+   * replaces a value somebody is typing.
+   */
+  refresh(): void {
+    const eventId = this.selectedEventId();
+    const editing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName ?? '');
+    if (eventId === null || document.hidden || editing) {
+      return;
+    }
+    this.hub.getChallenges(eventId).subscribe({
+      next: (challenges) => {
+        if (this.selectedEventId() !== eventId) {
+          return;
+        }
+        this.challenges.set(challenges);
+        // The backend answers again, so the "is it running?" message can go.
+        if (this.error() === UNREACHABLE) {
+          this.error.set('');
+        }
+      },
+      error: () => this.error.set(UNREACHABLE),
+    });
+    this.loadNumbers(eventId);
   }
 
   protected onEventPicked(event: Event): void {
