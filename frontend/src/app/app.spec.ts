@@ -320,6 +320,117 @@ describe('App', () => {
     expect(el.querySelector('[role=alert]')).toBeNull();
   });
 
+  describe('admin mode', () => {
+    const flushBoard = (challenges: Challenge[]) => {
+      http.expectOne('/api/events/1/challenges').flush(challenges);
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+    };
+    const submitForm = (name: string) => {
+      el.querySelector<HTMLInputElement>('app-admin-panel [name=name]')!.value = name;
+      el.querySelector('app-admin-panel form')!.dispatchEvent(new Event('submit'));
+    };
+
+    beforeEach(async () => {
+      el.querySelector<HTMLInputElement>('.admin-toggle input')!.click();
+      await fixture.whenStable();
+    });
+    afterEach(() => localStorage.removeItem('ctfhub.admin'));
+
+    it('is off for a team member: no admin panel and no edit or delete buttons', async () => {
+      el.querySelector<HTMLInputElement>('.admin-toggle input')!.click();
+      await fixture.whenStable();
+
+      expect(el.querySelector('app-admin-panel')).toBeNull();
+      expect(el.querySelector('.admin-actions')).toBeNull();
+    });
+
+    it('adds a challenge and loads the board again', async () => {
+      submitForm('Flag Factory');
+
+      const request = http.expectOne('/api/events/1/challenges');
+      expect(request.request.method).toBe('POST');
+      expect(request.request.body).toEqual({
+        name: 'Flag Factory',
+        category: 'WEB',
+        points: 100,
+        estimateHours: 2,
+      });
+      request.flush(challenge(20, 'Flag Factory', {}));
+      flushBoard([challenge(20, 'Flag Factory', {})]);
+      await fixture.whenStable();
+
+      expect(columns()[0]).toContain('Flag Factory');
+      expect(el.querySelector('[aria-live]')?.textContent).toContain('Flag Factory added.');
+    });
+
+    it('edits a challenge through its card', async () => {
+      el.querySelector<HTMLButtonElement>('article[data-id="3"] .edit')!.click();
+      await fixture.whenStable();
+      expect(el.querySelector('app-admin-panel form h3')?.textContent).toContain(
+        'Edit Stack Smash',
+      );
+
+      submitForm('Stack Smash 2');
+      const request = http.expectOne('/api/challenges/3/details');
+      expect(request.request.method).toBe('PUT');
+      expect(request.request.body.name).toBe('Stack Smash 2');
+      expect(request.request.body.points).toBe(300);
+      request.flush(challenge(3, 'Stack Smash 2', { points: 300 }));
+      flushBoard([challenge(3, 'Stack Smash 2', { points: 300 })]);
+      await fixture.whenStable();
+
+      expect(columns()[0]).toContain('Stack Smash 2');
+      expect(el.querySelector('app-admin-panel form h3')?.textContent).toContain('Add a challenge');
+    });
+
+    it('deletes a challenge only after the admin confirms', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+      el.querySelector<HTMLButtonElement>('article[data-id="3"] .delete')!.click();
+      http.expectNone('/api/challenges/3');
+
+      confirm.mockReturnValueOnce(true);
+      el.querySelector<HTMLButtonElement>('article[data-id="3"] .delete')!.click();
+      const request = http.expectOne('/api/challenges/3');
+      expect(request.request.method).toBe('DELETE');
+      request.flush(null);
+      flushBoard([]);
+      await fixture.whenStable();
+
+      expect(columns().join()).not.toContain('Stack Smash');
+      confirm.mockRestore();
+    });
+
+    it('shows the reason when the server refuses a challenge', async () => {
+      submitForm('Too Big');
+      http
+        .expectOne('/api/events/1/challenges')
+        .flush({ detail: 'Invalid request content.' }, { status: 400, statusText: 'Bad Request' });
+      await fixture.whenStable();
+
+      expect(el.querySelector('[role=alert]')?.textContent).toContain(
+        'Too Big: Invalid request content.',
+      );
+    });
+
+    it('saves new hours for a player and asks for the capacity again', async () => {
+      const maya = el.querySelector<HTMLInputElement>('app-admin-panel [data-player=Maya]')!;
+      maya.value = '12';
+      maya.dispatchEvent(new Event('change'));
+
+      const request = http.expectOne('/api/players/Maya');
+      expect(request.request.body).toEqual({ availableHours: 12 });
+      request.flush({ name: 'Maya', availableHours: 12 });
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+      await fixture.whenStable();
+
+      expect(el.querySelector<HTMLInputElement>('[data-player=Maya]')!.value).toBe('12');
+    });
+  });
+
   it('says so when the backend cannot be reached', async () => {
     change('.event-picker', '2');
 

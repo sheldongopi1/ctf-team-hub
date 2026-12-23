@@ -33,6 +33,14 @@ export interface Challenge {
   firstBlood: boolean;
 }
 
+/** What an admin sets on a challenge. The board fields (status, assignee, hours) are not in it. */
+export interface ChallengeDetails {
+  name: string;
+  category: Category;
+  points: number;
+  estimateHours: number;
+}
+
 /** Hours of one player, or of the whole team. Calculated by the backend. */
 export interface CapacityLine {
   name: string;
@@ -175,5 +183,23 @@ export class HubService {
 
   updateChallenge(id: number, update: ChallengeUpdate): Observable<Challenge> {
     return this.http.put<Challenge>(`/api/challenges/${id}`, update);
+  }
+
+  createChallenge(eventId: number, details: ChallengeDetails): Observable<Challenge> {
+    return this.http.post<Challenge>(`/api/events/${eventId}/challenges`, details);
+  }
+
+  updateDetails(id: number, details: ChallengeDetails): Observable<Challenge> {
+    return this.http.put<Challenge>(`/api/challenges/${id}/details`, details);
+  }
+
+  deleteChallenge(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/challenges/${id}`);
+  }
+
+  setAvailableHours(player: Player): Observable<Player> {
+    return this.http.put<Player>(`/api/players/${encodeURIComponent(player.name)}`, {
+      availableHours: player.availableHours,
+    });
   }
 }

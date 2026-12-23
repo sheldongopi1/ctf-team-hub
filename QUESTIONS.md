@@ -18,7 +18,7 @@ and no roles, and the master prompt says no auth rewrite without approval.
 
 **Case against my pick:** a switch looks like protection but is none, so it would be wrong
 on a public server. It is fine for a local practice project, and the page says so.
-**Cheap to undo:** yes, it is one panel and a few endpoints. Status: building it.
+**Cheap to undo:** yes, it is one panel and a few endpoints. Status: built (R2). Say so if you want B or C instead.
 
 ### Q2. Should the hub remember who did what, and when?
 

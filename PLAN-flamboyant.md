@@ -161,7 +161,7 @@ the browser as team member and as admin on desktop and phone width, committed.
 | # | Step | Files (main ones) | Status |
 |---|---|---|---|
 | R1 | Pass on phone width: no sideways scroll, 44 px touch targets, dialog fits | `styles.css`, `app.css`, `capacity-panel.css` | done |
-| R2 | Admin mode (Q1): add, edit, delete challenges; set a player's hours | `backend/.../event/*`, new `admin-panel.*`, `app.*` | backend at a builder, frontend after |
+| R2 | Admin mode (Q1): add, edit, delete challenges; set a player's hours | `backend/.../event/*`, new `admin-panel.*`, `app.*` | done |
 | R3 | Activity log (Q2): feed panel, Unstuck badge, fairer Speedrunner | new `backend/.../activity/*`, `game/*`, new `activity-panel.*` | planned |
 | R4 | Auto refresh (Q3): poll every 10 s while visible, not while typing | `app.ts` | done |
 | R5 | Pass: loading and error states per panel, art where it fits | panels | planned |

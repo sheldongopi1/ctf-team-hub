@@ -9,7 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { AdminPanel } from './admin-panel';
 import { AssistantPanel } from './assistant-panel';
 import { BurnupChart } from './burnup-chart';
 import { CapacityPanel } from './capacity-panel';
@@ -18,6 +18,7 @@ import { GameChanges, NO_CHANGES, gameChanges } from './game-changes';
 import {
   Capacity,
   Challenge,
+  ChallengeDetails,
   ChallengeUpdate,
   CtfEvent,
   Game,
@@ -36,10 +37,19 @@ const REFRESH_MS = 10_000;
 /** Browser storage keys for the two personal settings. There are no accounts yet. */
 const ME_KEY = 'ctfhub.me';
 const SHORTCUTS_KEY = 'ctfhub.shortcuts';
+const ADMIN_KEY = 'ctfhub.admin';
 
 @Component({
   selector: 'app-root',
-  imports: [AssistantPanel, BurnupChart, CapacityPanel, ChallengeCard, DatePipe, LeaderboardPanel],
+  imports: [
+    AdminPanel,
+    AssistantPanel,
+    BurnupChart,
+    CapacityPanel,
+    ChallengeCard,
+    DatePipe,
+    LeaderboardPanel,
+  ],
   styleUrl: './app.css',
   templateUrl: './app.html',
   // Listening on the document makes the shortcuts work wherever the focus is.
@@ -54,7 +64,11 @@ export class App {
   protected readonly shortcutHelp = SHORTCUT_HELP;
   protected readonly events = signal<CtfEvent[]>([]);
   // toSignal subscribes to the HTTP call and gives the template a signal to read.
-  protected readonly players = toSignal(this.hub.getPlayers(), { initialValue: [] as Player[] });
+  protected readonly players = signal<Player[]>([]);
+  /** Admin mode is a view, not security: there are no accounts, so anyone can switch it on. */
+  protected readonly admin = signal(localStorage.getItem(ADMIN_KEY) === 'on');
+  /** The challenge the admin is editing; null while the admin form adds a new one. */
+  protected readonly editing = signal<Challenge | null>(null);
   protected readonly selectedEventId = signal<number | null>(null);
   /** null while the challenges of the selected event are loading. */
   protected readonly challenges = signal<Challenge[] | null>(null);
@@ -96,6 +110,10 @@ export class App {
   );
 
   constructor() {
+    this.hub.getPlayers().subscribe({
+      next: (players) => this.players.set(players),
+      error: () => this.error.set(UNREACHABLE),
+    });
     const timer = setInterval(() => this.refresh(), REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
     this.hub.getEvents().subscribe({
@@ -120,6 +138,11 @@ export class App {
     if (eventId === null || document.hidden || editing) {
       return;
     }
+    this.reload(eventId);
+  }
+
+  /** Asks the backend for the board and its numbers again, keeping what is on screen meanwhile. */
+  private reload(eventId: number): void {
     this.hub.getChallenges(eventId).subscribe({
       next: (challenges) => {
         if (this.selectedEventId() !== eventId) {
@@ -144,6 +167,80 @@ export class App {
     const name = (event.target as HTMLSelectElement).value;
     this.me.set(name);
     localStorage.setItem(ME_KEY, name);
+  }
+
+  protected onAdminToggled(event: Event): void {
+    const on = (event.target as HTMLInputElement).checked;
+    this.admin.set(on);
+    this.editing.set(null);
+    localStorage.setItem(ADMIN_KEY, on ? 'on' : 'off');
+  }
+
+  /** Adds a challenge, or saves the one that is being edited. */
+  protected saveDetails(details: ChallengeDetails): void {
+    const eventId = this.selectedEventId();
+    if (eventId === null) {
+      return;
+    }
+    const editing = this.editing();
+    const request = editing
+      ? this.hub.updateDetails(editing.id, details)
+      : this.hub.createChallenge(eventId, details);
+    this.error.set('');
+    request.subscribe({
+      next: (saved) => {
+        this.editing.set(null);
+        this.announcement.set(`${saved.name} ${editing ? 'changed' : 'added'}.`);
+        this.reload(eventId);
+      },
+      error: (response: HttpErrorResponse) =>
+        this.error.set(`${details.name}: ${response.error?.detail ?? 'could not save it'}`),
+    });
+  }
+
+  protected removeChallenge(challenge: Challenge): void {
+    // Deleting cannot be undone, so the admin confirms it first.
+    if (!confirm(`Delete "${challenge.name}"? This cannot be undone.`)) {
+      return;
+    }
+    this.error.set('');
+    this.hub.deleteChallenge(challenge.id).subscribe({
+      next: () => {
+        if (this.editing()?.id === challenge.id) {
+          this.editing.set(null);
+        }
+        this.announcement.set(`${challenge.name} deleted.`);
+        this.reload(challenge.eventId);
+      },
+      error: (response: HttpErrorResponse) =>
+        this.error.set(`${challenge.name}: ${response.error?.detail ?? 'could not delete it'}`),
+    });
+  }
+
+  protected saveHours(player: Player): void {
+    this.error.set('');
+    this.hub.setAvailableHours(player).subscribe({
+      next: (saved) => {
+        this.players.update((list) => list.map((p) => (p.name === saved.name ? saved : p)));
+        this.announcement.set(`${saved.name} now has ${saved.availableHours} hours.`);
+        const eventId = this.selectedEventId();
+        if (eventId !== null) {
+          this.loadNumbers(eventId);
+        }
+      },
+      error: (response: HttpErrorResponse) =>
+        this.error.set(`${player.name}: ${response.error?.detail ?? 'could not save the hours'}`),
+    });
+  }
+
+  protected startEditing(challenge: Challenge): void {
+    this.editing.set(challenge);
+    // The form sits above the board, so bring it into view and put the cursor in it.
+    setTimeout(() => {
+      const name = this.host.querySelector<HTMLInputElement>('app-admin-panel [name=name]');
+      name?.scrollIntoView?.({ block: 'center' });
+      name?.focus();
+    });
   }
 
   protected onShortcutsToggled(event: Event): void {

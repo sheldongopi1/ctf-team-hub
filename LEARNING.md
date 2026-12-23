@@ -70,3 +70,11 @@
 - Het bord ververst elke tien seconden zelf. Het slaat over als het tabblad verborgen is of als iemand in een veld typt, zodat een invoer nooit wordt overschreven.
 - Omdat de frontend al de stand voor en na vergelijkt, krijgt een solve van een teamgenoot nu vanzelf dezelfde viering. Dat kostte geen extra code.
 - Volgende keer test ik vanaf het begin op telefoonbreedte, in plaats van achteraf.
+
+## Ronde twee: beheermodus (23 december 2026)
+
+- Ik heb een beheermodus gebouwd: challenges toevoegen, wijzigen en verwijderen, en de beschikbare uren per speler instellen.
+- Het is een schakelaar in de pagina en geen beveiliging, want er zijn geen accounts. Dat staat in het paneel en in de README, zodat niemand denkt dat het veilig is op een openbare server.
+- De backend is gebouwd door een aparte bouwer in een eigen worktree, terwijl ik de frontend deed. Dat kon tegelijk omdat we vooraf de vier endpoints hadden afgesproken en geen bestanden deelden.
+- Ik heb het werk van de bouwer zelf gecontroleerd: de diff gelezen en de tests opnieuw gedraaid, voordat ik het overnam.
+- Volgende keer controleer ik eerst vanaf welke commit een worktree start. Deze begon op main in plaats van op mijn branch, en `git add -A` nam de worktree-map bijna mee in een commit.

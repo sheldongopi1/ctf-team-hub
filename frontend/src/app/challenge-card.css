@@ -91,6 +91,25 @@ article.celebrate {
   }
 }
 
+.admin-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--hairline);
+}
+
+.admin-actions button {
+  padding: 0.25rem 0.625rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.admin-actions .delete {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
 /* First blood: twelve small sprites fly out from the middle of the card. */
 .burst {
   position: absolute;

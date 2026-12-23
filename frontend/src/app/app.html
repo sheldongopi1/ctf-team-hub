@@ -36,6 +36,10 @@
         }
       </select>
     </label>
+    <label class="admin-toggle">
+      <input type="checkbox" [checked]="admin()" (change)="onAdminToggled($event)" />
+      Admin mode
+    </label>
     <button type="button" class="help-button" (click)="toggleHelp()">Shortcuts <kbd>?</kbd></button>
   </div>
 
@@ -71,6 +75,15 @@
     @if (selectedEventId(); as eventId) {
       <app-assistant-panel [eventId]="eventId" />
     }
+    @if (admin()) {
+      <app-admin-panel
+        [players]="players()"
+        [editing]="editing()"
+        (saved)="saveDetails($event)"
+        (cancelled)="editing.set(null)"
+        (hoursChanged)="saveHours($event)"
+      />
+    }
   </div>
 
   @if (challenges() === null && error()) {
@@ -87,7 +100,10 @@
               [challenge]="challenge"
               [players]="players()"
               [celebrate]="celebrationFor(challenge)"
+              [admin]="admin()"
               (changed)="save(challenge, $event)"
+              (edit)="startEditing(challenge)"
+              (remove)="removeChallenge(challenge)"
             />
           } @empty {
             <div class="empty">

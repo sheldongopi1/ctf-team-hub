@@ -26,6 +26,10 @@ export class ChallengeCard {
   /** Set for a moment right after this card was solved, to play the animation. */
   readonly celebrate = input<Celebration | null>(null);
   readonly changed = output<Partial<ChallengeUpdate>>();
+  /** Admin mode adds an edit and a delete button to the card. */
+  readonly admin = input(false);
+  readonly edit = output<void>();
+  readonly remove = output<void>();
 
   protected readonly statuses = STATUSES;
   /** The category art lives in public/art, one file per category. */

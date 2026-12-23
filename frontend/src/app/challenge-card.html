@@ -73,6 +73,17 @@
     }
   </div>
 
+  @if (admin()) {
+    <div class="admin-actions">
+      <button type="button" class="edit" (click)="edit.emit()">
+        Edit<span class="visually-hidden"> {{ challenge().name }}</span>
+      </button>
+      <button type="button" class="delete" (click)="remove.emit()">
+        Delete<span class="visually-hidden"> {{ challenge().name }}</span>
+      </button>
+    </div>
+  }
+
   <!-- Decoration only: the first blood badge and a spoken message carry the meaning. -->
   @if (celebrate() === 'first-blood') {
     <span class="burst" aria-hidden="true">
