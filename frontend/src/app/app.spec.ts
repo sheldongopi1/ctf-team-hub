@@ -490,6 +490,43 @@ describe('App', () => {
     );
   });
 
+  it('filters the board on category, search and my own challenges', async () => {
+    const input = (selector: string, value: string) => {
+      const control = el.querySelector<HTMLInputElement>(selector)!;
+      control.value = value;
+      control.dispatchEvent(new Event('input'));
+    };
+    const titles = () => [...el.querySelectorAll('article h3')].map((h) => h.textContent);
+
+    input('app-board-filter .search', 'baby');
+    await fixture.whenStable();
+    expect(titles()).toEqual(['Baby RSA']);
+    expect(el.querySelector('app-board-filter .count')?.textContent).toBe('Showing 1 of 4');
+    // The column headings count what is shown, and an empty column says why it is empty.
+    expect(columns()[1]).toContain('In progress (1)');
+    expect(columns()[0]).toContain('Nothing matches the filter');
+    // The team score is about the whole event, not about the filter.
+    expect(el.querySelector('.score')?.textContent).toContain('100');
+
+    el.querySelector<HTMLButtonElement>('app-board-filter .clear')!.click();
+    await fixture.whenStable();
+    expect(titles()).toHaveLength(4);
+
+    change('.me-picker', 'Maya');
+    await fixture.whenStable();
+    const mine = el.querySelector<HTMLInputElement>('app-board-filter .mine')!;
+    mine.checked = true;
+    mine.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(titles()).toEqual(['Padding Oracle']);
+    localStorage.removeItem('ctfhub.me');
+  });
+
+  it('shows how much time the event has left', () => {
+    // The test event ran in January 2027, long before or after "now" in either direction.
+    expect(el.querySelector('app-event-countdown')?.textContent).toMatch(/^(Starts in|Ended)/);
+  });
+
   it('says so when the backend cannot be reached', async () => {
     change('.event-picker', '2');
 

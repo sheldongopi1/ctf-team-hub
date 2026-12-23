@@ -12,9 +12,11 @@ import {
 import { ActivityPanel } from './activity-panel';
 import { AdminPanel } from './admin-panel';
 import { AssistantPanel } from './assistant-panel';
+import { BoardFilter, BoardFilterBar, NO_FILTER, isFiltering, matches } from './board-filter';
 import { BurnupChart } from './burnup-chart';
 import { CapacityPanel } from './capacity-panel';
 import { Celebration, ChallengeCard, STATUSES } from './challenge-card';
+import { EventCountdown } from './event-countdown';
 import { GameChanges, NO_CHANGES, gameChanges } from './game-changes';
 import {
   Activity,
@@ -47,10 +49,12 @@ const ADMIN_KEY = 'ctfhub.admin';
     ActivityPanel,
     AdminPanel,
     AssistantPanel,
+    BoardFilterBar,
     BurnupChart,
     CapacityPanel,
     ChallengeCard,
     DatePipe,
+    EventCountdown,
     LeaderboardPanel,
   ],
   styleUrl: './app.css',
@@ -89,6 +93,12 @@ export class App {
   /** Read out by screen readers, so the celebration is not only visual. */
   protected readonly announcement = signal('');
   /** XP, levels, badges and milestones of the selected event; null until loaded. */
+  /** What the visitor wants to see on the board; it is not saved, so a reload shows everything. */
+  protected readonly filter = signal<BoardFilter>(NO_FILTER);
+  protected readonly filtering = computed(() => isFiltering(this.filter()));
+  protected readonly shown = computed(() =>
+    (this.challenges() ?? []).filter((c) => matches(c, this.filter(), this.me())),
+  );
   protected readonly game = signal<Game | null>(null);
   /** The newest changes on the board; null until loaded. */
   protected readonly activities = signal<Activity[] | null>(null);
@@ -263,7 +273,7 @@ export class App {
   }
 
   protected inColumn(status: Status): Challenge[] {
-    return (this.challenges() ?? []).filter((c) => c.status === status);
+    return this.shown().filter((c) => c.status === status);
   }
 
   protected celebrationFor(challenge: Challenge): Celebration | null {

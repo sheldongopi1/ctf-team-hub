@@ -86,3 +86,11 @@
 - Met het log kon ik de badge Unstuck maken, voor wie een vastgelopen challenge weer in beweging krijgt. Dat beloont helpen in plaats van alleen punten pakken.
 - Ik heb Speedrunner niet op kloktijd gebaseerd. Kloktijd is geen werktijd, want een kaart kan een nacht op bezig blijven staan.
 - Volgende keer bouw ik het log vanaf het begin in. Nu heeft de demodata alleen regels voor wat al opgelost was, en geen geschiedenis van daarvoor.
+
+## Ronde twee: filter en aftelklok (23 december 2026)
+
+- Boven het bord staat nu een filter: zoeken op naam, een categorie kiezen, en alleen mijn eigen challenges tonen. Naast de datums staat hoeveel tijd het event nog heeft.
+- De filterregels staan in één pure functie, `matches`. Daardoor kon ik ze testen zonder een component op te bouwen, en gebruikt het bord precies dezelfde regels.
+- De teamscore en de panelen gaan over het hele event en veranderen niet mee met het filter. Anders zou een filter de cijfers van het team vertekenen.
+- Ik heb deze twee onderdelen als losse bestanden gebouwd terwijl een bouwer aan de backend werkte, en ze pas daarna in de pagina gezet. Zo zaten we elkaar niet in de weg.
+- Volgende keer bewaar ik het filter misschien in de URL, zodat je een gefilterd bord kunt delen.

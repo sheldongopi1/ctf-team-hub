@@ -61,6 +61,25 @@ Badges are text chips. Four icons (First Blood, Speedrunner, Specialist, All-rou
 level-up sprite in the same style as your nine files would fit. Only you can make those.
 My pick: keep text chips until the files exist in `frontend/public/art/`.
 
+### Q6. Filter on the board
+
+With 12 or more challenges the board gets long, most of all on a phone.
+
+- **A (my pick):** a filter row above the board: search on name, category, and "only mine".
+  It is not saved, so a reload shows everything again.
+- **B:** no filter.
+
+**Case against:** one more row of controls on a busy page.
+**Cheap to undo:** yes, frontend only. Status: built (R6).
+
+### Q7. Countdown to the end of the event
+
+- **A (my pick):** a small label next to the dates: "Ends in 13 h 25 min", red in the last hour.
+- **B:** only the dates, as before.
+
+**Case against:** a clock can add stress.
+**Cheap to undo:** yes, one small component. Status: built (R6).
+
 ## Answered
 
 (none yet)

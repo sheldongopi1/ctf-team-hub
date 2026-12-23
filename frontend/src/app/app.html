@@ -25,6 +25,7 @@
       <p class="dates">
         {{ event.start | date: 'EEE d MMM, HH:mm' }} to {{ event.end | date: 'EEE d MMM, HH:mm' }}
       </p>
+      <app-event-countdown [event]="event" />
     }
     <span class="spacer"></span>
     <label>
@@ -97,6 +98,13 @@
   } @else if (challenges() === null) {
     <p class="loading" role="status">Loading challenges…</p>
   } @else {
+    <app-board-filter
+      [filter]="filter()"
+      [hasMe]="me() !== ''"
+      [shown]="shown().length"
+      [total]="challenges()?.length ?? 0"
+      (changed)="filter.set($event)"
+    />
     <div class="board">
       @for (column of columns; track column.status) {
         <section [attr.data-status]="column.status">
@@ -114,7 +122,7 @@
           } @empty {
             <div class="empty">
               <img src="art/empty-column.png" alt="" width="160" height="120" />
-              <p>Nothing here</p>
+              <p>{{ filtering() ? 'Nothing matches the filter' : 'Nothing here' }}</p>
             </div>
           }
         </section>

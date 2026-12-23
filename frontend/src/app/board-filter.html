@@ -1,0 +1,41 @@
+<div class="filter" role="search" aria-label="Filter the board">
+  <label>
+    Search
+    <input
+      class="search"
+      type="search"
+      placeholder="Challenge name"
+      [value]="filter().search"
+      (input)="set({ search: value($event) })"
+    />
+  </label>
+  <label>
+    Category
+    <select class="category" (change)="set({ category: $any(value($event)) })">
+      <option value="ALL" [selected]="filter().category === 'ALL'">All</option>
+      @for (category of categories; track category) {
+        <option [value]="category" [selected]="filter().category === category">
+          {{ category }}
+        </option>
+      }
+    </select>
+  </label>
+  <label class="check" [class.disabled]="!hasMe()">
+    <input
+      class="mine"
+      type="checkbox"
+      [checked]="filter().onlyMine"
+      [disabled]="!hasMe()"
+      (change)="set({ onlyMine: checked($event) })"
+    />
+    Only mine
+    @if (!hasMe()) {
+      <span class="why">(set "I am" first)</span>
+    }
+  </label>
+  @if (isFiltering(filter())) {
+    <!-- role="status" reads the new count out after each change of the filter. -->
+    <span class="count" role="status">Showing {{ shown() }} of {{ total() }}</span>
+    <button type="button" class="clear" (click)="clear()">Clear filter</button>
+  }
+</div>
