@@ -161,3 +161,21 @@ td:last-child {
   fill: var(--good);
   font-weight: 700;
 }
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 1rem 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.empty img {
+  opacity: 0.7;
+}
+
+.empty p {
+  margin: 0;
+}

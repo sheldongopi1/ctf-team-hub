@@ -101,3 +101,11 @@
 - De melding blijft nu bovenaan het scherm plakken tijdens het scrollen en heeft een knop om hem weg te halen. Het bord staat direct onder de kop, de panelen volgen daarna.
 - Geen enkele test had dit gevonden, want de tests kijken naar de inhoud en niet naar wat op het scherm in beeld is. Daarom hoort gebruiken in de browser bij klaar.
 - Volgende keer bepaal ik de volgorde van de pagina vooraf op een telefoon, omdat daar de afstand tussen onderdelen het grootst is.
+
+## Ronde twee: event toevoegen en lege toestanden (23 december 2026)
+
+- Een beheerder kan nu een event toevoegen met een naam, een begin en een eind. De pagina springt meteen naar het nieuwe event.
+- De regels tussen de velden, zoals dat het eind na het begin moet liggen, staan in de backend. De frontend toont alleen de reden die de server teruggeeft, zodat de regel op één plek staat.
+- Het activiteitenlog bewaart nu per event de laatste 200 regels. Eerst deelden alle events één limiet, waardoor een druk event de regels van een ander kon wegdrukken.
+- Een leeg event liet zien wat ik nog niet had bedacht: mijlpalen op nul punten en een lege grafiek. De grafiek zegt nu dat er nog niets te tonen is.
+- Volgende keer test ik elke nieuwe functie ook met lege gegevens, niet alleen met de demodata.

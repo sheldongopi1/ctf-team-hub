@@ -167,6 +167,7 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R5 | Pass: loading states, art in empty states | `app.*`, `activity-panel.*` | done (loading text for board and panels) |
 | R6 | Board filter (search, category, only mine) and event countdown (Q6, Q7) | new `board-filter.*`, `event-countdown.*`, `app.*` | done |
 | R7 | Pass by using it: board above the panels, error message sticks in view and can be dismissed | `app.*` | done |
+| R8 | Admin adds an event; activity cap per event; empty state for the progress chart (Q9) | `backend/.../event/*`, `admin-panel.*`, `burnup-chart.*`, `app.*` | done |
 
 Builders: R2 and R3 both change `EventStore` and `EventController`, so they run one after
 the other, not at the same time. Frontend-only work (R4, R5) can run next to a backend step.

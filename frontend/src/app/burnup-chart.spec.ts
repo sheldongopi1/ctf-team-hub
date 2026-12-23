@@ -65,6 +65,23 @@ describe('BurnupChart', () => {
     expect(third[1]).toBeLessThan(second[1]);
   });
 
+  it('says there is nothing to plot for an event without points', async () => {
+    fixture.componentRef.setInput('progress', {
+      ...progress,
+      totalPoints: 0,
+      totalByCategory: {},
+      points: [{ time: progress.start, solvedPoints: 0, solvedByCategory: {} }],
+    });
+    fixture.componentRef.setInput('milestones', [
+      { percent: 25, points: 0, reached: false, reachedAt: null },
+    ]);
+    await fixture.whenStable();
+
+    expect(el.querySelector('.empty')?.textContent).toContain('No points to solve yet');
+    expect(el.querySelector('svg')).toBeNull();
+    expect(el.querySelector('.milestones')).toBeNull();
+  });
+
   it('switches the line, the target and the table to one category', async () => {
     const picker = el.querySelector<HTMLSelectElement>('.category-picker')!;
     expect([...picker.options].map((o) => o.value)).toEqual(['ALL', 'WEB', 'CRYPTO']);

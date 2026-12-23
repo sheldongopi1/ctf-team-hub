@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import { Category, Challenge, ChallengeDetails, Player } from './hub.service';
+import { Category, Challenge, ChallengeDetails, EventDetails, Player } from './hub.service';
 
 export const CATEGORIES: Category[] = ['WEB', 'CRYPTO', 'PWN', 'REVERSING', 'FORENSICS', 'MISC'];
 
@@ -19,6 +19,7 @@ export class AdminPanel {
   readonly saved = output<ChallengeDetails>();
   readonly cancelled = output<void>();
   readonly hoursChanged = output<Player>();
+  readonly eventAdded = output<EventDetails>();
 
   protected readonly categories = CATEGORIES;
 
@@ -41,6 +42,20 @@ export class AdminPanel {
       // Ready for the next challenge; category, points and estimate often stay the same.
       form.querySelector<HTMLInputElement>('[name=name]')!.value = '';
     }
+  }
+
+  protected onEventSubmit(event: Event): void {
+    event.preventDefault();
+    const data = new FormData(event.target as HTMLFormElement);
+    const name = String(data.get('eventName') ?? '').trim();
+    // The date fields give local time without a zone; Date reads that as local time.
+    const start = new Date(String(data.get('start')));
+    const end = new Date(String(data.get('end')));
+    if (!name || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      return;
+    }
+    // The server checks that the end is after the start, and explains it when it is not.
+    this.eventAdded.emit({ name, start: start.toISOString(), end: end.toISOString() });
   }
 
   protected onHours(player: Player, event: Event): void {

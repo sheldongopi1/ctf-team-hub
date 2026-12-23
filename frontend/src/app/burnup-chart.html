@@ -11,151 +11,159 @@
       </select>
     </label>
   </div>
-  @if (last(); as last) {
-    <p class="hint">
-      <strong>{{ last.value }}</strong> of {{ target() }} points solved. Hover the chart, or focus
-      it and use the arrow keys, to read a moment.
-    </p>
-  }
-  @if (milestoneMarks().length > 0) {
-    <!-- The same milestones as the marks in the chart, as text. -->
-    <p class="hint milestones">
-      Team milestones:
-      @for (mark of milestoneMarks(); track mark.percent) {
-        <span [class.reached]="mark.reached">
-          {{ mark.percent }}% {{ mark.reached ? 'reached' : 'at ' + mark.points }}
-        </span>
-      }
-    </p>
-  }
-
-  <div class="chart">
-    <svg
-      [attr.viewBox]="'0 0 ' + width + ' ' + height"
-      role="img"
-      tabindex="0"
-      [attr.aria-label]="
-        'Burn-up chart: ' +
-        (last()?.value ?? 0) +
-        ' of ' +
-        target() +
-        ' points solved. The data table below has every value.'
-      "
-      (pointermove)="onPointer($event)"
-      (pointerleave)="active.set(null)"
-      (keydown)="onKey($event)"
-      (blur)="active.set(null)"
-    >
-      @for (tick of yTicks(); track tick.value) {
-        <line
-          class="grid"
-          [attr.x1]="plot.left"
-          [attr.x2]="plot.right"
-          [attr.y1]="tick.y"
-          [attr.y2]="tick.y"
-        />
-        <text class="axis" [attr.x]="plot.left - 8" [attr.y]="tick.y + 4" text-anchor="end">
-          {{ tick.value }}
-        </text>
-      }
-      @for (tick of xTicks(); track tick.x) {
-        <text class="axis" [attr.x]="tick.x" [attr.y]="plot.bottom + 20" text-anchor="middle">
-          {{ tick.label }}
-        </text>
-      }
-
-      <!-- The target is a dashed reference line in a neutral color, named at its end. -->
-      <line
-        class="target"
-        [attr.x1]="plot.left"
-        [attr.x2]="plot.right"
-        [attr.y1]="targetY()"
-        [attr.y2]="targetY()"
-      />
-      <text
-        class="axis target-label"
-        [attr.x]="plot.right"
-        [attr.y]="targetY() - 6"
-        text-anchor="end"
-      >
-        Available: {{ target() }}
-      </text>
-
-      @for (mark of milestoneMarks(); track mark.percent) {
-        <line
-          class="milestone"
-          [class.reached]="mark.reached"
-          [attr.x1]="plot.right"
-          [attr.x2]="plot.right + 8"
-          [attr.y1]="mark.y"
-          [attr.y2]="mark.y"
-        />
-        <text
-          class="axis milestone-label"
-          [class.reached]="mark.reached"
-          [attr.x]="plot.right + 11"
-          [attr.y]="mark.y + 4"
-        >
-          {{ mark.percent }}%
-        </text>
-      }
-
-      <path class="line" [attr.d]="linePath()" />
-
-      @if (activeSample(); as sample) {
-        <line
-          class="crosshair"
-          [attr.x1]="sample.x"
-          [attr.x2]="sample.x"
-          [attr.y1]="plot.top"
-          [attr.y2]="plot.bottom"
-        />
-        <circle class="dot" [attr.cx]="sample.x" [attr.cy]="sample.y" r="5" />
-      } @else if (last(); as last) {
-        <circle class="dot" [attr.cx]="last.x" [attr.cy]="last.y" r="5" />
-      }
-    </svg>
-
-    @if (activeSample(); as sample) {
-      <p
-        class="tooltip"
-        [class.flip]="sample.x > width / 2"
-        [style.left.%]="(sample.x / width) * 100"
-        [style.top.%]="(sample.y / height) * 100"
-      >
-        <strong>{{ sample.value }} points</strong>
-        <span
-          >{{ sample.hours | number: '1.0-1' }} h in · {{ sample.time | date: 'EEE HH:mm' }}</span
-        >
+  @if (empty()) {
+    <!-- An event without challenges has nothing to plot, so say that instead of an empty graph. -->
+    <div class="empty">
+      <img src="art/empty-column.png" alt="" width="120" height="90" />
+      <p>No points to solve yet. Progress shows here once the event has challenges.</p>
+    </div>
+  } @else {
+    @if (last(); as last) {
+      <p class="hint">
+        <strong>{{ last.value }}</strong> of {{ target() }} points solved. Hover the chart, or focus
+        it and use the arrow keys, to read a moment.
       </p>
     }
-  </div>
-
-  <details>
-    <summary>Data table</summary>
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">Time</th>
-          <th scope="col">Hours in</th>
-          <th scope="col">Points solved</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (sample of samples(); track sample.time) {
-          <tr>
-            <td>{{ sample.time | date: 'EEE HH:mm' }}</td>
-            <td>{{ sample.hours | number: '1.0-1' }}</td>
-            <td>{{ sample.value }}</td>
-          </tr>
+    @if (milestoneMarks().length > 0) {
+      <!-- The same milestones as the marks in the chart, as text. -->
+      <p class="hint milestones">
+        Team milestones:
+        @for (mark of milestoneMarks(); track mark.percent) {
+          <span [class.reached]="mark.reached">
+            {{ mark.percent }}% {{ mark.reached ? 'reached' : 'at ' + mark.points }}
+          </span>
         }
-      </tbody>
-      <tfoot>
-        <tr>
-          <th scope="row" colspan="2">Available</th>
-          <td>{{ target() }}</td>
-        </tr>
-      </tfoot>
-    </table>
-  </details>
+      </p>
+    }
+
+    <div class="chart">
+      <svg
+        [attr.viewBox]="'0 0 ' + width + ' ' + height"
+        role="img"
+        tabindex="0"
+        [attr.aria-label]="
+          'Burn-up chart: ' +
+          (last()?.value ?? 0) +
+          ' of ' +
+          target() +
+          ' points solved. The data table below has every value.'
+        "
+        (pointermove)="onPointer($event)"
+        (pointerleave)="active.set(null)"
+        (keydown)="onKey($event)"
+        (blur)="active.set(null)"
+      >
+        @for (tick of yTicks(); track tick.value) {
+          <line
+            class="grid"
+            [attr.x1]="plot.left"
+            [attr.x2]="plot.right"
+            [attr.y1]="tick.y"
+            [attr.y2]="tick.y"
+          />
+          <text class="axis" [attr.x]="plot.left - 8" [attr.y]="tick.y + 4" text-anchor="end">
+            {{ tick.value }}
+          </text>
+        }
+        @for (tick of xTicks(); track tick.x) {
+          <text class="axis" [attr.x]="tick.x" [attr.y]="plot.bottom + 20" text-anchor="middle">
+            {{ tick.label }}
+          </text>
+        }
+
+        <!-- The target is a dashed reference line in a neutral color, named at its end. -->
+        <line
+          class="target"
+          [attr.x1]="plot.left"
+          [attr.x2]="plot.right"
+          [attr.y1]="targetY()"
+          [attr.y2]="targetY()"
+        />
+        <text
+          class="axis target-label"
+          [attr.x]="plot.right"
+          [attr.y]="targetY() - 6"
+          text-anchor="end"
+        >
+          Available: {{ target() }}
+        </text>
+
+        @for (mark of milestoneMarks(); track mark.percent) {
+          <line
+            class="milestone"
+            [class.reached]="mark.reached"
+            [attr.x1]="plot.right"
+            [attr.x2]="plot.right + 8"
+            [attr.y1]="mark.y"
+            [attr.y2]="mark.y"
+          />
+          <text
+            class="axis milestone-label"
+            [class.reached]="mark.reached"
+            [attr.x]="plot.right + 11"
+            [attr.y]="mark.y + 4"
+          >
+            {{ mark.percent }}%
+          </text>
+        }
+
+        <path class="line" [attr.d]="linePath()" />
+
+        @if (activeSample(); as sample) {
+          <line
+            class="crosshair"
+            [attr.x1]="sample.x"
+            [attr.x2]="sample.x"
+            [attr.y1]="plot.top"
+            [attr.y2]="plot.bottom"
+          />
+          <circle class="dot" [attr.cx]="sample.x" [attr.cy]="sample.y" r="5" />
+        } @else if (last(); as last) {
+          <circle class="dot" [attr.cx]="last.x" [attr.cy]="last.y" r="5" />
+        }
+      </svg>
+
+      @if (activeSample(); as sample) {
+        <p
+          class="tooltip"
+          [class.flip]="sample.x > width / 2"
+          [style.left.%]="(sample.x / width) * 100"
+          [style.top.%]="(sample.y / height) * 100"
+        >
+          <strong>{{ sample.value }} points</strong>
+          <span
+            >{{ sample.hours | number: '1.0-1' }} h in · {{ sample.time | date: 'EEE HH:mm' }}</span
+          >
+        </p>
+      }
+    </div>
+
+    <details>
+      <summary>Data table</summary>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Time</th>
+            <th scope="col">Hours in</th>
+            <th scope="col">Points solved</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (sample of samples(); track sample.time) {
+            <tr>
+              <td>{{ sample.time | date: 'EEE HH:mm' }}</td>
+              <td>{{ sample.hours | number: '1.0-1' }}</td>
+              <td>{{ sample.value }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" colspan="2">Available</th>
+            <td>{{ target() }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </details>
+  }
 </aside>

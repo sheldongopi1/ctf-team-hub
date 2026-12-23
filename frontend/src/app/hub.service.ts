@@ -33,6 +33,13 @@ export interface Challenge {
   firstBlood: boolean;
 }
 
+/** What an admin fills in for a new event. The dates are ISO strings. */
+export interface EventDetails {
+  name: string;
+  start: string;
+  end: string;
+}
+
 /** What an admin sets on a challenge. The board fields (status, assignee, hours) are not in it. */
 export interface ChallengeDetails {
   name: string;
@@ -209,6 +216,10 @@ export class HubService {
 
   updateChallenge(id: number, update: ChallengeUpdate): Observable<Challenge> {
     return this.http.put<Challenge>(`/api/challenges/${id}`, update);
+  }
+
+  createEvent(details: EventDetails): Observable<CtfEvent> {
+    return this.http.post<CtfEvent>('/api/events', details);
   }
 
   createChallenge(eventId: number, details: ChallengeDetails): Observable<Challenge> {

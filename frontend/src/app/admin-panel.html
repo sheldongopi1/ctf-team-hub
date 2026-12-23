@@ -52,6 +52,25 @@
     </div>
   </form>
 
+  <form class="event-form" (submit)="onEventSubmit($event)">
+    <h3>Add an event</h3>
+    <label class="name">
+      Name
+      <input name="eventName" type="text" required maxlength="60" />
+    </label>
+    <label>
+      Start
+      <input name="start" type="datetime-local" required />
+    </label>
+    <label>
+      End
+      <input name="end" type="datetime-local" required />
+    </label>
+    <div class="actions">
+      <button type="submit">Add event</button>
+    </div>
+  </form>
+
   <h3>Available hours</h3>
   <div class="hours">
     @for (player of players(); track player.name) {

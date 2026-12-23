@@ -25,6 +25,7 @@ import {
   ChallengeDetails,
   ChallengeUpdate,
   CtfEvent,
+  EventDetails,
   Game,
   HubService,
   Player,
@@ -218,6 +219,20 @@ export class App {
       },
       error: (response: HttpErrorResponse) =>
         this.error.set(`${details.name}: ${response.error?.detail ?? 'could not save it'}`),
+    });
+  }
+
+  /** Adds an event and switches to it, so the admin can fill it with challenges right away. */
+  protected addEvent(details: EventDetails): void {
+    this.error.set('');
+    this.hub.createEvent(details).subscribe({
+      next: (added) => {
+        this.events.update((events) => [...events, added]);
+        this.announcement.set(`${added.name} added.`);
+        this.selectEvent(added.id);
+      },
+      error: (response: HttpErrorResponse) =>
+        this.error.set(`${details.name}: ${response.error?.detail ?? 'could not add the event'}`),
     });
   }
 

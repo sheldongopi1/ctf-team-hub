@@ -96,6 +96,33 @@ describe('AdminPanel', () => {
     expect(cancelled).toBe(1);
   });
 
+  it('reports a new event with its dates as ISO strings', () => {
+    let added: unknown;
+    fixture.componentInstance.eventAdded.subscribe((details) => (added = details));
+    const form = el.querySelector<HTMLFormElement>('.event-form')!;
+    field('eventName').value = ' Spring Fling CTF ';
+    field('start').value = '2027-03-01T09:00';
+    field('end').value = '2027-03-02T09:00';
+    form.dispatchEvent(new Event('submit'));
+
+    expect(added).toEqual({
+      name: 'Spring Fling CTF',
+      start: new Date('2027-03-01T09:00').toISOString(),
+      end: new Date('2027-03-02T09:00').toISOString(),
+    });
+  });
+
+  it('does not report an event without a name or without dates', () => {
+    let count = 0;
+    fixture.componentInstance.eventAdded.subscribe(() => count++);
+    const form = el.querySelector<HTMLFormElement>('.event-form')!;
+    form.dispatchEvent(new Event('submit'));
+    field('eventName').value = 'No dates';
+    form.dispatchEvent(new Event('submit'));
+
+    expect(count).toBe(0);
+  });
+
   it('reports new hours for a player and ignores a value outside 0 to 48', () => {
     const maya = el.querySelector<HTMLInputElement>('[data-player=Maya]')!;
     maya.value = '9.5';

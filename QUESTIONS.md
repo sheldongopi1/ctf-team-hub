@@ -92,6 +92,25 @@ The page had grown to five panels above the board, a long scroll on a phone.
 and they are now further down. If you demo this for your internship, B or C may suit better.
 **Cheap to undo:** yes, it is the order of two blocks in `app.html`. Status: built (R7).
 
+### Q9. Can an admin add an event?
+
+- **A (my pick):** yes, with a name, start and end (at most 7 days). The page switches to the
+  new event so the admin can add challenges right away.
+- **B:** events stay demo data.
+
+**Case against:** there is no way to edit or delete an event yet, so a typo stays until the
+backend restarts. I left edit and delete out until you want them.
+**Cheap to undo:** yes. Status: built (R8).
+
+### Q10. What next? (not built, your call)
+
+- **Edit and delete an event.** Small, but deleting an event with challenges needs a rule.
+- **Save and load the whole state as a JSON file.** Keeps admin work across restarts without
+  a database, which answers part of Q4. My pick if you want persistence without a database.
+- **Notes and links per challenge** (what was tried, where the files are). The most useful
+  one for a real CTF team, I think; it needs a text field in the model and on the card.
+- **A second theme (light).** The master prompt asked for dark; this is extra.
+
 ## Answered
 
 (none yet)

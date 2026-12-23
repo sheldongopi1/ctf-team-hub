@@ -443,6 +443,51 @@ describe('App', () => {
       );
     });
 
+    it('adds an event, switches to it, and shows the reason when the server refuses', async () => {
+      const submitEvent = (start: string, end: string) => {
+        const form = el.querySelector<HTMLFormElement>('app-admin-panel .event-form')!;
+        form.querySelector<HTMLInputElement>('[name=eventName]')!.value = 'Spring Fling CTF';
+        form.querySelector<HTMLInputElement>('[name=start]')!.value = start;
+        form.querySelector<HTMLInputElement>('[name=end]')!.value = end;
+        form.dispatchEvent(new Event('submit'));
+      };
+
+      submitEvent('2027-03-02T09:00', '2027-03-01T09:00');
+      http
+        .expectOne('/api/events')
+        .flush(
+          { detail: 'The end must be after the start.' },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      await fixture.whenStable();
+      expect(el.querySelector('[role=alert]')?.textContent).toContain(
+        'Spring Fling CTF: The end must be after the start.',
+      );
+
+      submitEvent('2027-03-01T09:00', '2027-03-02T09:00');
+      const request = http.expectOne('/api/events');
+      expect(request.request.method).toBe('POST');
+      expect(request.request.body.name).toBe('Spring Fling CTF');
+      request.flush({
+        id: 3,
+        name: 'Spring Fling CTF',
+        start: '2027-03-01T08:00:00Z',
+        end: '2027-03-02T08:00:00Z',
+      });
+      http.expectOne('/api/events/3/challenges').flush([]);
+      http.expectOne('/api/events/3/capacity').flush(capacity);
+      http.expectOne('/api/events/3/progress').flush(progress(0));
+      http.expectOne('/api/events/3/game').flush(game);
+      http.expectOne('/api/events/3/activity').flush([]);
+      await fixture.whenStable();
+
+      const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
+      expect([...picker.options].map((o) => o.textContent?.trim())).toContain('Spring Fling CTF');
+      expect(picker.value).toBe('3');
+      expect(el.querySelector('[role=alert]')).toBeNull();
+      expect(columns()[0]).toContain('Nothing here');
+    });
+
     it('saves new hours for a player and asks for the capacity again', async () => {
       const maya = el.querySelector<HTMLInputElement>('app-admin-panel [data-player=Maya]')!;
       maya.value = '12';
