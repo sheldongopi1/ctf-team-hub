@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * The game layer of one event: who earned what, and how far the team is. Everything here is
- * worked out from the board, so nothing extra is stored.
+ * worked out from the board and its activity log, so no scores are stored.
  */
 public record Game(List<PlayerScore> leaderboard, List<Milestone> milestones) {
 
@@ -32,7 +32,8 @@ public record Game(List<PlayerScore> leaderboard, List<Milestone> milestones) {
         FIRST_BLOOD("First Blood", "Solved a challenge before every other team"),
         SPEEDRUNNER("Speedrunner", "Solved a challenge in less time than estimated"),
         SPECIALIST("Specialist", "Solved two or more challenges in one category"),
-        ALL_ROUNDER("All-rounder", "Solved challenges in three or more categories");
+        ALL_ROUNDER("All-rounder", "Solved challenges in three or more categories"),
+        UNSTUCK("Unstuck", "Got a stuck challenge moving again");
 
         final String title;
         final String description;

@@ -258,4 +258,40 @@ class EventApiTest {
                     .andExpect(status().isBadRequest());
         }
     }
+
+    @Test
+    void aChangeOnTheBoardShowsUpInTheActivityFeed() throws Exception {
+        mvc.perform(put("/api/challenges/9").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "IN_PROGRESS", "assignee": "Jax", "hoursSpent": 3, "firstBlood": false}"""))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/events/1/activity"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(6)))
+                .andExpect(jsonPath("$[0].eventId").value(1))
+                .andExpect(jsonPath("$[0].kind").value("UNSTUCK"))
+                .andExpect(jsonPath("$[0].challengeId").value(9))
+                .andExpect(jsonPath("$[0].challengeName").value("Heap of Trouble"))
+                .andExpect(jsonPath("$[0].player").value("Jax"))
+                .andExpect(jsonPath("$[0].text").value("Jax got Heap of Trouble moving again"))
+                .andExpect(jsonPath("$[0].id", notNullValue()))
+                .andExpect(jsonPath("$[0].time", notNullValue()));
+    }
+
+    @Test
+    void theActivityFeedStopsAtFiftyEntries() throws Exception {
+        for (int i = 0; i < 60; i++) {
+            mvc.perform(post("/api/events/1/challenges").contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"name": "New", "category": "WEB", "points": 10, "estimateHours": 1}"""));
+        }
+
+        mvc.perform(get("/api/events/1/activity")).andExpect(jsonPath("$", hasSize(50)));
+    }
+
+    @Test
+    void theActivityOfAnUnknownEventIsNotFound() throws Exception {
+        mvc.perform(get("/api/events/999/activity")).andExpect(status().isNotFound());
+    }
 }

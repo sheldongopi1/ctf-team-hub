@@ -8,6 +8,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
@@ -47,7 +48,7 @@ class GameServiceTest {
     void xpIsSolvedPointsPlusAFirstBloodBonusAndUnsolvedWorkGivesNothing() {
         var inProgress = new Challenge(99, 1, "c", WEB, 500, Status.IN_PROGRESS, "Sheldon", 2, 9, null, false);
         var game = GameService.calculate(PLAYERS,
-                List.of(solved("Sheldon", WEB, 100, 2, 1, false), solved("Sheldon", CRYPTO, 50, 2, 2, true), inProgress));
+                List.of(solved("Sheldon", WEB, 100, 2, 1, false), solved("Sheldon", CRYPTO, 50, 2, 2, true), inProgress), List.of());
 
         PlayerScore sheldon = scoreOf(game, "Sheldon");
         assertThat(sheldon.xp()).isEqualTo(100 + 50 + GameService.FIRST_BLOOD_BONUS);
@@ -58,7 +59,7 @@ class GameServiceTest {
     @Test
     void aLevelIsGainedEveryTwoHundredXp() {
         var game = GameService.calculate(PLAYERS, List.of(solved("Sheldon", WEB, 199, 2, 1, false),
-                solved("Maya", WEB, 200, 2, 2, false), solved("Jax", WEB, 450, 2, 3, false)));
+                solved("Maya", WEB, 200, 2, 2, false), solved("Jax", WEB, 450, 2, 3, false)), List.of());
 
         assertThat(scoreOf(game, "Sheldon")).extracting(PlayerScore::level, PlayerScore::xpIntoLevel).containsExactly(1, 199);
         assertThat(scoreOf(game, "Maya")).extracting(PlayerScore::level, PlayerScore::xpIntoLevel).containsExactly(2, 0);
@@ -68,7 +69,7 @@ class GameServiceTest {
     @Test
     void theLeaderboardIsSortedByXpAndEqualXpSharesARank() {
         var game = GameService.calculate(PLAYERS, List.of(solved("Maya", WEB, 300, 2, 1, false),
-                solved("Sheldon", WEB, 100, 2, 2, false), solved("Jax", WEB, 100, 2, 3, false)));
+                solved("Sheldon", WEB, 100, 2, 2, false), solved("Jax", WEB, 100, 2, 3, false)), List.of());
 
         assertThat(game.leaderboard()).extracting(PlayerScore::name).containsExactly("Maya", "Jax", "Sheldon");
         assertThat(game.leaderboard()).extracting(PlayerScore::rank).containsExactly(1, 2, 2);
@@ -76,7 +77,7 @@ class GameServiceTest {
 
     @Test
     void aPlayerWithoutSolvesIsStillOnTheBoardAtLevelOne() {
-        var game = GameService.calculate(PLAYERS, List.of(open(100)));
+        var game = GameService.calculate(PLAYERS, List.of(open(100)), List.of());
 
         assertThat(game.leaderboard()).hasSize(3).allSatisfy(score -> {
             assertThat(score.xp()).isZero();
@@ -95,18 +96,34 @@ class GameServiceTest {
                 // Maya: faster than the 2 hour estimate, and two solves in one category
                 solved("Maya", MISC, 100, 1.5, 4, false), solved("Maya", MISC, 100, 2, 5, false),
                 // Jax: logged no time at all, which is not a speedrun
-                solved("Jax", WEB, 100, 0, 6, false)));
+                solved("Jax", WEB, 100, 0, 6, false)), List.of());
 
         assertThat(badgesOf(game, "Sheldon")).containsExactly("FIRST_BLOOD", "ALL_ROUNDER");
         assertThat(badgesOf(game, "Maya")).containsExactly("SPEEDRUNNER", "SPECIALIST");
         assertThat(badgesOf(game, "Jax")).isEmpty();
     }
 
+    private static Activity entry(Activity.Kind kind, String player) {
+        return new Activity(1, 1, START, kind, 1, "c", player, "text");
+    }
+
+    @Test
+    void gettingSomethingUnstuckEarnsABadgeFromTheLog() {
+        var game = GameService.calculate(PLAYERS, List.of(solved("Maya", WEB, 100, 1, 1, false)),
+                List.of(entry(Activity.Kind.UNSTUCK, "Maya"), entry(Activity.Kind.STUCK, "Jax"),
+                        entry(Activity.Kind.UNSTUCK, "Mallory"), entry(Activity.Kind.UNSTUCK, null)));
+
+        assertThat(badgesOf(game, "Maya")).containsExactly("SPEEDRUNNER", "UNSTUCK");
+        assertThat(badgesOf(game, "Jax")).isEmpty();
+        assertThat(badgesOf(game, "Sheldon")).isEmpty();
+        assertThat(game.leaderboard()).hasSize(3);
+    }
+
     @Test
     void milestonesAreReachedInSolveOrderAndRoundedUp() {
         // 650 points in total: 25% needs 163 points, 50% needs 325.
         var game = GameService.calculate(PLAYERS, List.of(solved("Maya", WEB, 200, 2, 5, false),
-                solved("Sheldon", WEB, 100, 2, 1, false), solved("Jax", WEB, 50, 2, 8, false), open(300)));
+                solved("Sheldon", WEB, 100, 2, 1, false), solved("Jax", WEB, 50, 2, 8, false), open(300)), List.of());
 
         assertThat(game.milestones()).extracting(Milestone::percent).containsExactly(25, 50, 75, 100);
         assertThat(game.milestones()).extracting(Milestone::points).containsExactly(163, 325, 488, 650);
@@ -118,7 +135,7 @@ class GameServiceTest {
 
     @Test
     void anEventWithoutPointsReachesNothing() {
-        var game = GameService.calculate(PLAYERS, List.of());
+        var game = GameService.calculate(PLAYERS, List.of(), List.of());
 
         assertThat(game.milestones()).allSatisfy(m -> assertThat(m.reached()).isFalse());
     }

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.Valid;
+import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.capacity.Capacity;
 import nl.sheldongopi.ctfhub.capacity.CapacityService;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
@@ -77,6 +78,12 @@ public class EventController {
     public Game game(@PathVariable long eventId) {
         requireEvent(eventId);
         return gameService.forEvent(eventId);
+    }
+
+    @GetMapping("/events/{eventId}/activity")
+    public List<Activity> activity(@PathVariable long eventId) {
+        requireEvent(eventId);
+        return store.activity(eventId).stream().limit(EventStore.FEED_SIZE).toList();
     }
 
     private void requireEvent(long eventId) {

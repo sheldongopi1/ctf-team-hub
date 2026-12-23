@@ -72,7 +72,7 @@ The chat panel answers questions about the current event, such as "who still has
 - **Rule-based (default):** free and always gives the same answer for the same data. It recognises a small set of question types.
 - **Ollama (optional):** a free model on your own PC. Install [Ollama](https://ollama.com), run `ollama pull llama3.2`, copy `.env.example` to `.env` and set `ASSISTANT_ADAPTER=ollama`. When Ollama is not running, the rule-based assistant answers and the panel says so.
 
-Both adapters can only read hub data through four read-only functions (`getChallenges`, `getCapacity`, `getProgress`, `getGame`). No paid API is used.
+Both adapters can only read hub data through five read-only functions (`getChallenges`, `getCapacity`, `getProgress`, `getGame`, `getActivity`). No paid API is used.
 
 The eval set in `tests/ai_eval` checks the answers against fixed facts; see `tests/ai_eval/README.md`.
 

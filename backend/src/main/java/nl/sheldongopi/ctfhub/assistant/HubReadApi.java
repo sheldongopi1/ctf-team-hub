@@ -6,6 +6,7 @@ import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
+import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.capacity.Capacity;
 import nl.sheldongopi.ctfhub.capacity.CapacityService;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
@@ -16,7 +17,7 @@ import nl.sheldongopi.ctfhub.progress.Progress;
 import nl.sheldongopi.ctfhub.progress.ProgressService;
 
 /**
- * The only door from an assistant to the hub data: four read-only functions. There is no
+ * The only door from an assistant to the hub data: five read-only functions. There is no
  * write method and no query language here, so an adapter cannot change or dig up anything else.
  */
 @Component
@@ -71,6 +72,12 @@ public class HubReadApi {
         public Game getGame() {
             used.add("getGame");
             return gameService.forEvent(eventId);
+        }
+
+        /** The newest entries only, so the prompt of a model stays small. */
+        public List<Activity> getActivity() {
+            used.add("getActivity");
+            return store.activity(eventId).stream().limit(EventStore.FEED_SIZE).toList();
         }
 
         public List<String> used() {

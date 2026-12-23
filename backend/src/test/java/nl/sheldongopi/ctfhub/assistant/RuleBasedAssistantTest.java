@@ -133,6 +133,26 @@ class RuleBasedAssistantTest {
     }
 
     @Test
+    void recentActivityListsTheNewestFiveFirst() {
+        hub.store.update(9, new ChallengeUpdate(Status.IN_PROGRESS, "Jax", 3, false));
+
+        Answer answer = ask("What happened recently?");
+
+        assertThat(answer.text().lines()).containsExactly("- Jax got Heap of Trouble moving again",
+                "- Jax solved Template Trouble (+250 points)", "- Noor solved Packet Soup (+200 points)",
+                "- Sheldon solved Cookie Monster (+100 points)", "- First blood on Sanity Check by Maya");
+        assertThat(answer.sources()).containsExactly("getActivity");
+        assertThat(ask("What is the latest activity?").text()).isEqualTo(answer.text());
+        assertThat(ask("What changed?").text()).isEqualTo(answer.text());
+        assertThat(ask("What happened to Baby RSA?").text()).startsWith("Baby RSA (CRYPTO");
+    }
+
+    @Test
+    void recentActivitySaysSoWhenThereIsNone() {
+        assertThat(hub.ruleBased.ask(999, "What changed?").text()).isEqualTo("Nothing has happened yet.");
+    }
+
+    @Test
     void anUnknownQuestionGetsHelpAndNoSources() {
         Answer answer = ask("What is the weather like?");
 

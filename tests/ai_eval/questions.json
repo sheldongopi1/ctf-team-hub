@@ -52,5 +52,9 @@
   { "id": "game-milestone-next", "eventId": 1, "question": "Which milestones have we reached?",
     "mustContain": ["700"] },
   { "id": "past-milestones", "eventId": 2, "question": "Which milestones have we reached?",
-    "mustContain": ["25", "50"] }
+    "mustContain": ["25", "50"] },
+  { "id": "recent-activity", "eventId": 1, "question": "What happened recently?",
+    "mustContain": ["Template Trouble", "Jax", "First blood on Sanity Check"], "mustNotContain": ["Caesar Salad"] },
+  { "id": "past-activity", "eventId": 2, "question": "What is the latest activity?",
+    "mustContain": ["Login Bypass", "Caesar Salad", "Hello Flag"], "mustNotContain": ["Template Trouble"] }
 ]

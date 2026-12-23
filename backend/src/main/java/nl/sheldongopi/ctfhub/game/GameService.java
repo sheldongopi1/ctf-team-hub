@@ -7,10 +7,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.event.EventStore;
@@ -38,16 +40,22 @@ public class GameService {
     }
 
     public Game forEvent(long eventId) {
-        return calculate(store.players(), store.challenges(eventId));
+        return calculate(store.players(), store.challenges(eventId), store.activity(eventId));
     }
 
     /** The calculation itself, without Spring or the store, so it is easy to test. */
-    static Game calculate(List<Player> players, List<Challenge> challenges) {
+    static Game calculate(List<Player> players, List<Challenge> challenges, List<Activity> activities) {
         List<Challenge> solved = challenges.stream().filter(c -> c.status() == SOLVED).toList();
-        return new Game(leaderboard(players, solved), milestones(challenges, solved));
+        // The board only shows the current status, so who got something unstuck comes from the log.
+        Set<String> unstuckers = activities.stream()
+                .filter(a -> a.kind() == Activity.Kind.UNSTUCK && a.player() != null)
+                .map(Activity::player)
+                .collect(Collectors.toSet());
+        return new Game(leaderboard(players, solved, unstuckers), milestones(challenges, solved));
     }
 
-    private static List<PlayerScore> leaderboard(List<Player> players, List<Challenge> solved) {
+    private static List<PlayerScore> leaderboard(List<Player> players, List<Challenge> solved,
+            Set<String> unstuckers) {
         record Row(String name, int xp, List<Challenge> mine) {
         }
         List<Row> rows = players.stream().map(player -> {
@@ -63,12 +71,12 @@ public class GameService {
             int rank = i > 0 && rows.get(i - 1).xp() == row.xp() ? scores.get(i - 1).rank() : i + 1;
             scores.add(new PlayerScore(rank, row.name(), row.xp(), 1 + row.xp() / XP_PER_LEVEL,
                     row.xp() % XP_PER_LEVEL, XP_PER_LEVEL, row.mine().size(),
-                    (int) row.mine().stream().filter(Challenge::firstBlood).count(), badges(row.mine())));
+                    (int) row.mine().stream().filter(Challenge::firstBlood).count(), badges(row.mine(), unstuckers.contains(row.name()))));
         }
         return scores;
     }
 
-    private static List<BadgeInfo> badges(List<Challenge> mine) {
+    private static List<BadgeInfo> badges(List<Challenge> mine, boolean unstuck) {
         Map<Category, Long> perCategory = mine.stream()
                 .collect(Collectors.groupingBy(Challenge::category, Collectors.counting()));
         List<Badge> badges = new ArrayList<>();
@@ -84,6 +92,9 @@ public class GameService {
         }
         if (perCategory.size() >= 3) {
             badges.add(Badge.ALL_ROUNDER);
+        }
+        if (unstuck) {
+            badges.add(Badge.UNSTUCK);
         }
         return badges.stream().map(BadgeInfo::of).toList();
     }

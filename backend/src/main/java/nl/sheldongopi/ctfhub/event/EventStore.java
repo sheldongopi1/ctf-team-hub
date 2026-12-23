@@ -8,13 +8,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeSet;
 
 import org.springframework.stereotype.Component;
 
+import nl.sheldongopi.ctfhub.activity.Activity;
+import nl.sheldongopi.ctfhub.activity.Activity.Kind;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
@@ -31,6 +35,9 @@ public class EventStore {
 
     public static final long LIVE_EVENT_ID = 1;
     public static final long PAST_EVENT_ID = 2;
+    /** How many entries a reader of the activity feed gets. */
+    public static final int FEED_SIZE = 50;
+    static final int ACTIVITY_LIMIT = 200;
 
     private final Clock clock;
     private final List<CtfEvent> events;
@@ -42,6 +49,10 @@ public class EventStore {
     private final Map<Long, Challenge> challenges = new LinkedHashMap<>();
     // Only counts up, so the id of a deleted challenge is never given to another one.
     private long lastId;
+    // Newest first; the id decides between entries of the same moment.
+    private final TreeSet<Activity> activities = new TreeSet<>(
+            Comparator.comparing(Activity::time).thenComparingLong(Activity::id).reversed());
+    private long lastActivityId;
 
     public EventStore(Clock clock) {
         this.clock = clock;
@@ -74,8 +85,16 @@ public class EventStore {
     private void seed(long eventId, String name, Category category, int points, Status status, String assignee,
             double estimateHours, double hoursSpent, Instant solvedAt, boolean firstBlood) {
         long id = ++lastId;
-        challenges.put(id, new Challenge(id, eventId, name, category, points, status, assignee, estimateHours,
-                hoursSpent, solvedAt, firstBlood));
+        Challenge seeded = new Challenge(id, eventId, name, category, points, status, assignee, estimateHours,
+                hoursSpent, solvedAt, firstBlood);
+        challenges.put(id, seeded);
+        // Only solves have a known time, and they keep the feed from starting empty.
+        if (status == SOLVED) {
+            log(Kind.SOLVED, seeded, solvedAt);
+            if (firstBlood) {
+                log(Kind.FIRST_BLOOD, seeded, solvedAt);
+            }
+        }
     }
 
     public List<CtfEvent> events() {
@@ -95,6 +114,11 @@ public class EventStore {
         return challenges.values().stream().filter(c -> c.eventId() == eventId).toList();
     }
 
+    /** @return the entries of one event, newest first */
+    public synchronized List<Activity> activity(long eventId) {
+        return activities.stream().filter(a -> a.eventId() == eventId).toList();
+    }
+
     /** @return the new open challenge, or empty when the event does not exist */
     public synchronized Optional<Challenge> add(long eventId, ChallengeDetails details) {
         if (event(eventId).isEmpty()) {
@@ -104,18 +128,27 @@ public class EventStore {
         Challenge added = new Challenge(id, eventId, details.name(), details.category(), details.points(),
                 Status.OPEN, null, details.estimateHours(), 0, null, false);
         challenges.put(id, added);
+        log(Kind.ADDED, added, clock.instant());
         return Optional.of(added);
     }
 
     /** @return the edited challenge, or empty when the id does not exist */
     public synchronized Optional<Challenge> edit(long challengeId, ChallengeDetails details) {
-        return Optional.ofNullable(
-                challenges.computeIfPresent(challengeId, (id, current) -> current.withDetails(details)));
+        Challenge edited = challenges.computeIfPresent(challengeId, (id, current) -> current.withDetails(details));
+        if (edited != null) {
+            log(Kind.EDITED, edited, clock.instant());
+        }
+        return Optional.ofNullable(edited);
     }
 
     /** @return false when the id does not exist */
     public synchronized boolean delete(long challengeId) {
-        return challenges.remove(challengeId) != null;
+        Challenge removed = challenges.remove(challengeId);
+        if (removed == null) {
+            return false;
+        }
+        log(Kind.DELETED, removed, clock.instant());
+        return true;
     }
 
     /** @return the changed player, or empty when nobody has this name */
@@ -144,8 +177,62 @@ public class EventStore {
         if (update.assignee() != null && players.stream().noneMatch(p -> p.name().equals(update.assignee()))) {
             throw new IllegalArgumentException("Unknown player: " + update.assignee());
         }
-        Challenge updated = current.apply(update, clock.instant());
+        Instant now = clock.instant();
+        Challenge updated = current.apply(update, now);
         challenges.put(challengeId, updated);
+        logChanges(current, updated, now);
         return Optional.of(updated);
+    }
+
+    /** Works out what an update meant for the team; a change of only the hours is not news. */
+    private void logChanges(Challenge before, Challenge after, Instant now) {
+        Status from = before.status();
+        Status to = after.status();
+        if (from != to) {
+            if (from == Status.STUCK && (to == IN_PROGRESS || to == Status.SOLVED)) {
+                log(Kind.UNSTUCK, after, now);
+            }
+            if (to == OPEN || (from == Status.SOLVED && to == IN_PROGRESS)) {
+                log(Kind.REOPENED, after, now);
+            } else if (from == OPEN && to == IN_PROGRESS) {
+                log(Kind.STARTED, after, now);
+            } else if (to == Status.STUCK) {
+                log(Kind.STUCK, after, now);
+            } else if (to == Status.SOLVED) {
+                log(Kind.SOLVED, after, now);
+            }
+        } else if (after.assignee() != null && !after.assignee().equals(before.assignee())) {
+            log(Kind.ASSIGNED, after, now);
+        }
+        if (after.firstBlood() && !before.firstBlood()) {
+            log(Kind.FIRST_BLOOD, after, now);
+        }
+    }
+
+    private void log(Kind kind, Challenge c, Instant time) {
+        // A deleted challenge has no assignee any more.
+        String player = kind == Kind.DELETED ? null : c.assignee();
+        activities.add(new Activity(++lastActivityId, c.eventId(), time, kind, c.id(), c.name(), player,
+                sentence(kind, c, player)));
+        if (activities.size() > ACTIVITY_LIMIT) {
+            activities.pollLast();
+        }
+    }
+
+    private static String sentence(Kind kind, Challenge c, String player) {
+        String name = c.name();
+        return switch (kind) {
+            case ADDED -> "%s was added (%d points)".formatted(name, c.points());
+            case EDITED -> name + " was edited";
+            case DELETED -> name + " was deleted";
+            case ASSIGNED -> player + " picked up " + name;
+            case STARTED -> player + " started " + name;
+            // A stuck challenge may have nobody on it.
+            case STUCK -> player == null ? name + " is stuck" : player + " is stuck on " + name;
+            case UNSTUCK -> player + " got " + name + " moving again";
+            case SOLVED -> "%s solved %s (+%d points)".formatted(player, name, c.points());
+            case FIRST_BLOOD -> "First blood on " + name + " by " + player;
+            case REOPENED -> name + " was reopened";
+        };
     }
 }

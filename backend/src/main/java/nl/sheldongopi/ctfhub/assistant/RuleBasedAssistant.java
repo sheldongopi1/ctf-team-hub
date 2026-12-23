@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
+import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.assistant.HubReadApi.Session;
 import nl.sheldongopi.ctfhub.capacity.Capacity;
 import nl.sheldongopi.ctfhub.capacity.Capacity.Line;
@@ -47,7 +48,8 @@ public class RuleBasedAssistant implements Assistant {
             - Who is leading?
             - Which badges does Maya have?
             - Which milestones have we reached?
-            - How much time is left?""";
+            - How much time is left?
+            - What happened recently?""";
 
     private final HubReadApi api;
     private final Clock clock;
@@ -95,6 +97,12 @@ public class RuleBasedAssistant implements Assistant {
             return Optional.of(score(data.getProgress(), category));
         }
 
+        // "What happened to <challenge>?" is about that challenge, not the feed.
+        if (has(q, "what happened", "activity", "what changed", "what has changed", "recent changes")
+                && !has(q, "happened to ")) {
+            return Optional.of(recent(data.getActivity()));
+        }
+
         List<Challenge> challenges = data.getChallenges().stream()
                 .filter(c -> category.isEmpty() || c.category() == category.get())
                 .toList();
@@ -125,6 +133,11 @@ public class RuleBasedAssistant implements Assistant {
             return Optional.of(list(challenges, SOLVED, scope, "solved"));
         }
         return Optional.empty();
+    }
+
+    private static String recent(List<Activity> activities) {
+        return activities.isEmpty() ? "Nothing has happened yet."
+                : activities.stream().limit(5).map(a -> "- " + a.text()).collect(Collectors.joining("\n"));
     }
 
     private static String leaderboard(Game game) {

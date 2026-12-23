@@ -1,0 +1,16 @@
+package nl.sheldongopi.ctfhub.activity;
+
+import java.time.Instant;
+
+/**
+ * One change on the board. It keeps the challenge name, so the entry still reads well after the
+ * challenge is deleted.
+ *
+ * @param player the assignee after the change; null when nobody is on it
+ * @param text   a short English sentence for the feed
+ */
+public record Activity(long id, long eventId, Instant time, Kind kind, long challengeId, String challengeName,
+        String player, String text) {
+
+    public enum Kind { ADDED, EDITED, DELETED, ASSIGNED, STARTED, STUCK, UNSTUCK, SOLVED, FIRST_BLOOD, REOPENED }
+}
