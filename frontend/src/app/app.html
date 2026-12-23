@@ -62,6 +62,9 @@
     }
   </div>
 
+  @if (numbersLoading() && !error()) {
+    <p class="loading" role="status">Loading the numbers…</p>
+  }
   <div class="insights">
     @if (capacity(); as capacity) {
       <app-capacity-panel [capacity]="capacity" [levels]="levels()" />
@@ -71,6 +74,9 @@
     }
     @if (game(); as game) {
       <app-leaderboard-panel [game]="game" [changes]="gameChanges()" />
+    }
+    @if (activities(); as activities) {
+      <app-activity-panel [activities]="activities" />
     }
     @if (selectedEventId(); as eventId) {
       <app-assistant-panel [eventId]="eventId" />
@@ -89,7 +95,7 @@
   @if (challenges() === null && error()) {
     <!-- the alert above already says what went wrong -->
   } @else if (challenges() === null) {
-    <p>Loading challenges…</p>
+    <p class="loading" role="status">Loading challenges…</p>
   } @else {
     <div class="board">
       @for (column of columns; track column.status) {

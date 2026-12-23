@@ -58,6 +58,7 @@ docker run --rm -p 8090:8080 ctf-team-hub   # open http://localhost:8090
 | POST | `/api/events/{id}/assistant` | ask the assistant a question; answers with text, the data it used and the adapter |
 | PUT | `/api/challenges/{id}` | change status, assignee, hours spent and first blood |
 | GET | `/api/events/{id}/game` | leaderboard with XP, levels and badges, and the team milestones |
+| GET | `/api/events/{id}/activity` | the newest 50 changes on the board: who did what, and when |
 | POST | `/api/events/{id}/challenges` | admin: add a challenge (name, category, points, estimate) |
 | PUT | `/api/challenges/{id}/details` | admin: change name, category, points and estimate |
 | DELETE | `/api/challenges/{id}` | admin: delete a challenge |

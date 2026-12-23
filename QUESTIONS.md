@@ -25,12 +25,14 @@ on a public server. It is fine for a local practice project, and the page says s
 Now it only keeps the current state of a challenge.
 
 - **A (my pick):** keep an in-memory activity log (status changes, with time and player).
-  It gives an activity feed, an "Unstuck" badge, and a Speedrunner badge that no longer
-  trusts self-logged hours alone.
+  It gives an activity feed and an "Unstuck" badge.
+- I dropped one idea: basing Speedrunner on clock time between "started" and "solved".
+  Clock time is not work time (a card can sit in progress overnight), so it would be less
+  fair than the logged hours, not more. Speedrunner still uses logged hours.
 - **B:** leave it; the board is enough.
 
 **Case against:** more state to keep right, and it is lost on restart like everything else.
-**Cheap to undo:** yes. Status: planned after Q1.
+**Cheap to undo:** yes. Status: built (R3).
 
 ### Q3. Should other open tabs update by themselves?
 

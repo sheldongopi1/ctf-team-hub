@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { ActivityPanel } from './activity-panel';
 import { AdminPanel } from './admin-panel';
 import { AssistantPanel } from './assistant-panel';
 import { BurnupChart } from './burnup-chart';
@@ -16,6 +17,7 @@ import { CapacityPanel } from './capacity-panel';
 import { Celebration, ChallengeCard, STATUSES } from './challenge-card';
 import { GameChanges, NO_CHANGES, gameChanges } from './game-changes';
 import {
+  Activity,
   Capacity,
   Challenge,
   ChallengeDetails,
@@ -42,6 +44,7 @@ const ADMIN_KEY = 'ctfhub.admin';
 @Component({
   selector: 'app-root',
   imports: [
+    ActivityPanel,
     AdminPanel,
     AssistantPanel,
     BurnupChart,
@@ -87,6 +90,16 @@ export class App {
   protected readonly announcement = signal('');
   /** XP, levels, badges and milestones of the selected event; null until loaded. */
   protected readonly game = signal<Game | null>(null);
+  /** The newest changes on the board; null until loaded. */
+  protected readonly activities = signal<Activity[] | null>(null);
+  /** True while a panel of the selected event has not arrived yet. */
+  protected readonly numbersLoading = computed(
+    () =>
+      this.capacity() === null ||
+      this.progress() === null ||
+      this.game() === null ||
+      this.activities() === null,
+  );
   /** What was just gained, for a few seconds, so the leaderboard can animate it. */
   protected readonly gameChanges = signal<GameChanges>(NO_CHANGES);
   /** Short messages about level-ups, badges and milestones. A milestone is the big one. */
@@ -402,6 +415,7 @@ export class App {
     this.capacity.set(null);
     this.progress.set(null);
     this.game.set(null);
+    this.activities.set(null);
     this.error.set('');
     this.hub.getChallenges(eventId).subscribe({
       next: (challenges) => {
@@ -415,7 +429,7 @@ export class App {
     this.loadNumbers(eventId);
   }
 
-  /** Capacity, progress and the game all follow from the board, so they are loaded together. */
+  /** Capacity, progress, the game and the activity follow from the board, so they load together. */
   private loadNumbers(eventId: number): void {
     this.hub.getCapacity(eventId).subscribe({
       next: (capacity) => {
@@ -429,6 +443,14 @@ export class App {
       next: (progress) => {
         if (this.selectedEventId() === eventId) {
           this.progress.set(progress);
+        }
+      },
+      error: () => this.error.set(UNREACHABLE),
+    });
+    this.hub.getActivity(eventId).subscribe({
+      next: (activities) => {
+        if (this.selectedEventId() === eventId) {
+          this.activities.set(activities);
         }
       },
       error: () => this.error.set(UNREACHABLE),

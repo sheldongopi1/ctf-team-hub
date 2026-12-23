@@ -1,0 +1,30 @@
+<aside aria-labelledby="activity-title">
+  <h2 id="activity-title">Activity</h2>
+  <p class="hint">The newest changes on the board, newest first.</p>
+
+  @if (activities().length === 0) {
+    <div class="empty">
+      <img src="art/empty-column.png" alt="" width="120" height="90" />
+      <p>Nothing has happened yet</p>
+    </div>
+  } @else {
+    <ol>
+      @for (activity of visible(); track activity.id) {
+        <li [attr.data-kind]="activity.kind">
+          <time [attr.datetime]="activity.time">{{ activity.time | date: 'EEE HH:mm' }}</time>
+          <span class="text">
+            @if (activity.kind === 'FIRST_BLOOD') {
+              <img src="art/first-blood.png" alt="" width="18" height="18" />
+            }
+            {{ activity.text }}
+          </span>
+        </li>
+      }
+    </ol>
+    @if (hiddenCount() > 0) {
+      <button type="button" [attr.aria-expanded]="showAll()" (click)="showAll.set(!showAll())">
+        {{ showAll() ? 'Show fewer' : 'Show ' + hiddenCount() + ' more' }}
+      </button>
+    }
+  }
+</aside>

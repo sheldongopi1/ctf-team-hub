@@ -104,6 +104,28 @@ export interface Game {
   milestones: Milestone[];
 }
 
+/** One change on the board, as the activity log keeps it. */
+export interface Activity {
+  id: number;
+  eventId: number;
+  time: string;
+  kind:
+    | 'ADDED'
+    | 'EDITED'
+    | 'DELETED'
+    | 'ASSIGNED'
+    | 'STARTED'
+    | 'STUCK'
+    | 'UNSTUCK'
+    | 'SOLVED'
+    | 'FIRST_BLOOD'
+    | 'REOPENED';
+  challengeId: number;
+  challengeName: string;
+  player: string | null;
+  text: string;
+}
+
 /** What the assistant answers, whichever adapter is behind it. */
 export interface Answer {
   text: string;
@@ -175,6 +197,10 @@ export class HubService {
 
   getGame(eventId: number): Observable<Game> {
     return this.http.get<Game>(`/api/events/${eventId}/game`);
+  }
+
+  getActivity(eventId: number): Observable<Activity[]> {
+    return this.http.get<Activity[]>(`/api/events/${eventId}/activity`);
   }
 
   askAssistant(eventId: number, question: string): Observable<Answer> {

@@ -1,0 +1,81 @@
+aside {
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+p {
+  margin: 0;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+ol {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: grid;
+  grid-template-columns: 4.75rem 1fr;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  /* The stripe repeats what the sentence says, so it is decoration only. */
+  border-left: 3px solid var(--hairline);
+  border-radius: 4px;
+  background: var(--card);
+  font-size: 0.875rem;
+}
+
+li[data-kind='SOLVED'],
+li[data-kind='UNSTUCK'] {
+  border-left-color: var(--good);
+}
+
+li[data-kind='STUCK'],
+li[data-kind='FIRST_BLOOD'],
+li[data-kind='DELETED'] {
+  border-left-color: var(--danger);
+}
+
+time {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+
+.text img {
+  vertical-align: text-bottom;
+}
+
+button {
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  padding: 0.5rem 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.empty img {
+  opacity: 0.7;
+}

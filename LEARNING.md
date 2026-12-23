@@ -78,3 +78,11 @@
 - De backend is gebouwd door een aparte bouwer in een eigen worktree, terwijl ik de frontend deed. Dat kon tegelijk omdat we vooraf de vier endpoints hadden afgesproken en geen bestanden deelden.
 - Ik heb het werk van de bouwer zelf gecontroleerd: de diff gelezen en de tests opnieuw gedraaid, voordat ik het overnam.
 - Volgende keer controleer ik eerst vanaf welke commit een worktree start. Deze begon op main in plaats van op mijn branch, en `git add -A` nam de worktree-map bijna mee in een commit.
+
+## Ronde twee: activiteitenlog (23 december 2026)
+
+- De hub onthoudt nu wat er op het bord gebeurt: wie iets oploste, vastliep of weer loskreeg, en wanneer. Dat staat in een paneel Activity, nieuwste bovenaan.
+- Het log wordt op één plek gevuld, in de store, door de challenge voor en na een wijziging te vergelijken. Daardoor kan geen enkele route een wijziging doen zonder dat hij in het log komt.
+- Met het log kon ik de badge Unstuck maken, voor wie een vastgelopen challenge weer in beweging krijgt. Dat beloont helpen in plaats van alleen punten pakken.
+- Ik heb Speedrunner niet op kloktijd gebaseerd. Kloktijd is geen werktijd, want een kaart kan een nacht op bezig blijven staan.
+- Volgende keer bouw ik het log vanaf het begin in. Nu heeft de demodata alleen regels voor wat al opgelost was, en geen geschiedenis van daarvoor.

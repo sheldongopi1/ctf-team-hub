@@ -80,6 +80,18 @@ h1 {
   color: var(--danger-text);
 }
 
+.loading {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  animation: pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.4;
+  }
+}
+
 .insights {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
