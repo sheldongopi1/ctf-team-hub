@@ -1,0 +1,67 @@
+import { Component, computed, input, output } from '@angular/core';
+import { Challenge, ChallengeUpdate, Player, Status } from './hub.service';
+
+export const STATUSES: { status: Status; title: string }[] = [
+  { status: 'OPEN', title: 'Open' },
+  { status: 'IN_PROGRESS', title: 'In progress' },
+  { status: 'STUCK', title: 'Stuck' },
+  { status: 'SOLVED', title: 'Solved' },
+];
+
+export type Celebration = 'solved' | 'first-blood';
+
+/**
+ * One card on the board. It only reports what the user changed; the parent saves it.
+ * Each control jumps back to the saved value right after a change, so the card never
+ * shows something the server did not accept.
+ */
+@Component({
+  selector: 'app-challenge-card',
+  styleUrl: './challenge-card.css',
+  templateUrl: './challenge-card.html',
+})
+export class ChallengeCard {
+  readonly challenge = input.required<Challenge>();
+  readonly players = input.required<Player[]>();
+  /** Set for a moment right after this card was solved, to play the animation. */
+  readonly celebrate = input<Celebration | null>(null);
+  readonly changed = output<Partial<ChallengeUpdate>>();
+
+  protected readonly statuses = STATUSES;
+  /** The category art lives in public/art, one file per category. */
+  protected readonly iconUrl = computed(
+    () => `art/cat-${this.challenge().category.toLowerCase()}.png`,
+  );
+  /** Twelve first-blood sprites, one every 30 degrees. */
+  protected readonly pieces = Array.from({ length: 12 }, (_, i) => i);
+
+  protected onStatus(event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const status = select.value as Status;
+    select.value = this.challenge().status;
+    this.changed.emit({ status });
+  }
+
+  protected onAssignee(event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const assignee = select.value || null;
+    select.value = this.challenge().assignee ?? '';
+    this.changed.emit({ assignee });
+  }
+
+  protected onHours(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const hoursSpent = input.valueAsNumber;
+    input.value = String(this.challenge().hoursSpent);
+    if (Number.isFinite(hoursSpent) && hoursSpent >= 0) {
+      this.changed.emit({ hoursSpent });
+    }
+  }
+
+  protected onFirstBlood(event: Event): void {
+    const checkbox = event.target as HTMLInputElement;
+    const firstBlood = checkbox.checked;
+    checkbox.checked = this.challenge().firstBlood;
+    this.changed.emit({ firstBlood });
+  }
+}

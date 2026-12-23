@@ -1,0 +1,95 @@
+package nl.sheldongopi.ctfhub.event;
+
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import jakarta.validation.Valid;
+import nl.sheldongopi.ctfhub.capacity.Capacity;
+import nl.sheldongopi.ctfhub.capacity.CapacityService;
+import nl.sheldongopi.ctfhub.challenge.Challenge;
+import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
+import nl.sheldongopi.ctfhub.game.Game;
+import nl.sheldongopi.ctfhub.game.GameService;
+import nl.sheldongopi.ctfhub.progress.Progress;
+import nl.sheldongopi.ctfhub.progress.ProgressService;
+
+/** REST endpoints for the event board. */
+@RestController
+@RequestMapping("/api")
+public class EventController {
+
+    private final EventStore store;
+    private final CapacityService capacityService;
+    private final ProgressService progressService;
+    private final GameService gameService;
+
+    public EventController(EventStore store, CapacityService capacityService, ProgressService progressService,
+            GameService gameService) {
+        this.store = store;
+        this.capacityService = capacityService;
+        this.progressService = progressService;
+        this.gameService = gameService;
+    }
+
+    @GetMapping("/events")
+    public List<CtfEvent> events() {
+        return store.events();
+    }
+
+    @GetMapping("/players")
+    public List<Player> players() {
+        return store.players();
+    }
+
+    @GetMapping("/events/{eventId}/challenges")
+    public List<Challenge> challenges(@PathVariable long eventId) {
+        requireEvent(eventId);
+        return store.challenges(eventId);
+    }
+
+    @GetMapping("/events/{eventId}/capacity")
+    public Capacity capacity(@PathVariable long eventId) {
+        requireEvent(eventId);
+        return capacityService.forEvent(eventId);
+    }
+
+    @GetMapping("/events/{eventId}/progress")
+    public Progress progress(@PathVariable long eventId) {
+        return progressService.forEvent(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @GetMapping("/events/{eventId}/game")
+    public Game game(@PathVariable long eventId) {
+        requireEvent(eventId);
+        return gameService.forEvent(eventId);
+    }
+
+    private void requireEvent(long eventId) {
+        if (store.event(eventId).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
+    @PutMapping("/challenges/{challengeId}")
+    public Challenge update(@PathVariable long challengeId, @Valid @RequestBody ChallengeUpdate update) {
+        return store.update(challengeId, update)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** A broken board rule becomes a 400 with the reason in "detail", so the UI can show it. */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ProblemDetail brokenRule(IllegalArgumentException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+}

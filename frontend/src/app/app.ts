@@ -1,30 +1,315 @@
-import { Component, computed, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { Challenge, ChallengeService, Status } from './challenge.service';
+import { AssistantPanel } from './assistant-panel';
+import { BurnupChart } from './burnup-chart';
+import { CapacityPanel } from './capacity-panel';
+import { Celebration, ChallengeCard, STATUSES } from './challenge-card';
+import { GameChanges, NO_CHANGES, gameChanges } from './game-changes';
+import {
+  Capacity,
+  Challenge,
+  ChallengeUpdate,
+  CtfEvent,
+  Game,
+  HubService,
+  Player,
+  Progress,
+  Status,
+  nextUpdate,
+} from './hub.service';
+import { LeaderboardPanel } from './leaderboard-panel';
+import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
+
+const UNREACHABLE = 'Could not load the board. Is the backend running?';
+/** Browser storage keys for the two personal settings. There are no accounts yet. */
+const ME_KEY = 'ctfhub.me';
+const SHORTCUTS_KEY = 'ctfhub.shortcuts';
 
 @Component({
   selector: 'app-root',
+  imports: [AssistantPanel, BurnupChart, CapacityPanel, ChallengeCard, DatePipe, LeaderboardPanel],
   styleUrl: './app.css',
   templateUrl: './app.html',
+  // Listening on the document makes the shortcuts work wherever the focus is.
+  host: { '(document:keydown)': 'onKey($event)' },
 })
 export class App {
-  // toSignal subscribes to the HTTP call and gives the template a signal to read.
-  protected readonly challenges = toSignal(inject(ChallengeService).getAll(), { initialValue: [] as Challenge[] });
+  private readonly hub = inject(HubService);
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  private readonly assistant = viewChild(AssistantPanel);
 
-  protected readonly columns: { status: Status; title: string }[] = [
-    { status: 'OPEN', title: 'Open' },
-    { status: 'IN_PROGRESS', title: 'In progress' },
-    { status: 'SOLVED', title: 'Solved' },
-  ];
+  protected readonly columns = STATUSES;
+  protected readonly shortcutHelp = SHORTCUT_HELP;
+  protected readonly events = signal<CtfEvent[]>([]);
+  // toSignal subscribes to the HTTP call and gives the template a signal to read.
+  protected readonly players = toSignal(this.hub.getPlayers(), { initialValue: [] as Player[] });
+  protected readonly selectedEventId = signal<number | null>(null);
+  /** null while the challenges of the selected event are loading. */
+  protected readonly challenges = signal<Challenge[] | null>(null);
+  /** null until the capacity of the selected event has arrived. */
+  protected readonly capacity = signal<Capacity | null>(null);
+  protected readonly progress = signal<Progress | null>(null);
+  protected readonly error = signal('');
+
+  /** Who is using this browser; used by the "assign to me" shortcut. */
+  protected readonly me = signal(localStorage.getItem(ME_KEY) ?? '');
+  protected readonly shortcutsOn = signal(localStorage.getItem(SHORTCUTS_KEY) !== 'off');
+  protected readonly helpOpen = signal(false);
+  /** The card that was just solved, for a moment, so it can play its animation. */
+  protected readonly celebration = signal<{ id: number; kind: Celebration } | null>(null);
+  /** Read out by screen readers, so the celebration is not only visual. */
+  protected readonly announcement = signal('');
+  /** XP, levels, badges and milestones of the selected event; null until loaded. */
+  protected readonly game = signal<Game | null>(null);
+  /** What was just gained, for a few seconds, so the leaderboard can animate it. */
+  protected readonly gameChanges = signal<GameChanges>(NO_CHANGES);
+  /** Short messages about level-ups, badges and milestones. A milestone is the big one. */
+  protected readonly toasts = signal<{ text: string; big: boolean }[]>([]);
+  private toastTimer?: ReturnType<typeof setTimeout>;
+  protected readonly levels = computed(() =>
+    Object.fromEntries((this.game()?.leaderboard ?? []).map((score) => [score.name, score.level])),
+  );
+  private celebrationTimer?: ReturnType<typeof setTimeout>;
+  private focusBeforeHelp: HTMLElement | null = null;
+
+  protected readonly selectedEvent = computed(() =>
+    this.events().find((e) => e.id === this.selectedEventId()),
+  );
 
   // computed re-runs only when the challenges signal changes.
   protected readonly score = computed(() =>
-    this.challenges()
+    (this.challenges() ?? [])
       .filter((c) => c.status === 'SOLVED')
       .reduce((sum, c) => sum + c.points, 0),
   );
 
+  constructor() {
+    this.hub.getEvents().subscribe({
+      next: (events) => {
+        this.events.set(events);
+        if (events.length > 0) {
+          this.selectEvent(events[0].id);
+        }
+      },
+      error: () => this.error.set(UNREACHABLE),
+    });
+  }
+
+  protected onEventPicked(event: Event): void {
+    this.selectEvent(Number((event.target as HTMLSelectElement).value));
+  }
+
+  protected onMePicked(event: Event): void {
+    const name = (event.target as HTMLSelectElement).value;
+    this.me.set(name);
+    localStorage.setItem(ME_KEY, name);
+  }
+
+  protected onShortcutsToggled(event: Event): void {
+    const on = (event.target as HTMLInputElement).checked;
+    this.shortcutsOn.set(on);
+    localStorage.setItem(SHORTCUTS_KEY, on ? 'on' : 'off');
+  }
+
   protected inColumn(status: Status): Challenge[] {
-    return this.challenges().filter((c) => c.status === status);
+    return (this.challenges() ?? []).filter((c) => c.status === status);
+  }
+
+  protected celebrationFor(challenge: Challenge): Celebration | null {
+    const celebration = this.celebration();
+    return celebration?.id === challenge.id ? celebration.kind : null;
+  }
+
+  /** @param refocus put the keyboard focus back on the card after it moved to another column */
+  protected save(challenge: Challenge, change: Partial<ChallengeUpdate>, refocus = false): void {
+    this.error.set('');
+    this.hub.updateChallenge(challenge.id, nextUpdate(challenge, change)).subscribe({
+      next: (saved) => {
+        this.challenges.update((list) => list?.map((c) => (c.id === saved.id ? saved : c)) ?? null);
+        this.celebrate(challenge, saved);
+        // The backend owns the capacity and progress maths, so ask again instead of recalculating here.
+        this.loadNumbers(challenge.eventId);
+        if (refocus) {
+          // Wait one tick, so the card exists in its new column before it gets the focus.
+          setTimeout(() => this.card(saved.id)?.focus());
+        }
+      },
+      error: (response: HttpErrorResponse) =>
+        this.error.set(
+          `${challenge.name}: ${response.error?.detail ?? 'could not save the change'}`,
+        ),
+    });
+  }
+
+  protected toggleHelp(open = !this.helpOpen()): void {
+    if (open === this.helpOpen()) {
+      return;
+    }
+    if (open) {
+      this.focusBeforeHelp = document.activeElement as HTMLElement | null;
+    }
+    this.helpOpen.set(open);
+    // Move the focus into the dialog when it opens, and back where it was when it closes.
+    setTimeout(() =>
+      open
+        ? this.host.querySelector<HTMLElement>('.help .close')?.focus()
+        : this.focusBeforeHelp?.focus(),
+    );
+  }
+
+  protected onKey(event: KeyboardEvent): void {
+    const shortcut = shortcutFor(event);
+    if (!shortcut) {
+      return;
+    }
+    if (shortcut.kind === 'help') {
+      this.toggleHelp();
+      return;
+    }
+    if (shortcut.kind === 'close') {
+      this.toggleHelp(false);
+      return;
+    }
+    // The help key always works, so the shortcuts can be switched back on from the dialog.
+    if (!this.shortcutsOn() || this.helpOpen()) {
+      return;
+    }
+    if (shortcut.kind === 'assistant') {
+      // Otherwise the "/" would also be typed into the question box.
+      event.preventDefault();
+      this.assistant()?.focus();
+      return;
+    }
+    const cards = [...this.host.querySelectorAll<HTMLElement>('app-challenge-card article')];
+    const focused = cards.indexOf(document.activeElement as HTMLElement);
+    if (shortcut.kind === 'move') {
+      const next =
+        focused === -1 ? (shortcut.step > 0 ? 0 : cards.length - 1) : focused + shortcut.step;
+      cards[Math.min(Math.max(next, 0), cards.length - 1)]?.focus();
+      return;
+    }
+
+    // Everything below acts on the focused card.
+    const challenge = this.challenges()?.find(
+      (c) => String(c.id) === cards[focused]?.dataset['id'],
+    );
+    if (!challenge) {
+      return;
+    }
+    if (shortcut.kind === 'status') {
+      this.save(challenge, { status: shortcut.status }, true);
+    } else if (shortcut.kind === 'assignMe') {
+      if (this.me()) {
+        this.save(challenge, { assignee: this.me() }, true);
+      } else {
+        this.error.set('Pick who you are at the top of the page first, then press m again.');
+      }
+    } else if (shortcut.kind === 'firstBlood' && challenge.status === 'SOLVED') {
+      this.save(challenge, { firstBlood: !challenge.firstBlood }, true);
+    }
+  }
+
+  private card(id: number): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`app-challenge-card article[data-id="${id}"]`);
+  }
+
+  /** Works out what was gained since the last game state and shows it for a few seconds. */
+  private showGains(before: Game, after: Game): void {
+    const changes = gameChanges(before, after);
+    const toasts = [
+      ...changes.milestones.map((percent) => ({
+        text: `Team milestone: ${percent}% of the points!`,
+        big: true,
+      })),
+      ...changes.levelUps.map((levelUp) => ({
+        text: `${levelUp.name} reached level ${levelUp.level}!`,
+        big: false,
+      })),
+      ...changes.badges.map((badge) => ({
+        text: `${badge.name} earned the ${badge.title} badge!`,
+        big: false,
+      })),
+    ];
+    if (toasts.length === 0 && changes.movedUp.length === 0) {
+      return;
+    }
+    this.gameChanges.set(changes);
+    this.toasts.set(toasts);
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.gameChanges.set(NO_CHANGES);
+      this.toasts.set([]);
+    }, 5000);
+  }
+
+  private celebrate(before: Challenge, after: Challenge): void {
+    const solvedNow = after.status === 'SOLVED' && before.status !== 'SOLVED';
+    const firstBloodNow = after.firstBlood && !before.firstBlood;
+    if (!solvedNow && !firstBloodNow) {
+      return;
+    }
+    this.celebration.set({ id: after.id, kind: firstBloodNow ? 'first-blood' : 'solved' });
+    this.announcement.set(
+      firstBloodNow
+        ? `First blood on ${after.name}!`
+        : `${after.name} solved, plus ${after.points} points.`,
+    );
+    clearTimeout(this.celebrationTimer);
+    this.celebrationTimer = setTimeout(() => this.celebration.set(null), 2000);
+  }
+
+  private selectEvent(eventId: number): void {
+    this.selectedEventId.set(eventId);
+    this.challenges.set(null);
+    this.capacity.set(null);
+    this.progress.set(null);
+    this.game.set(null);
+    this.error.set('');
+    this.hub.getChallenges(eventId).subscribe({
+      next: (challenges) => {
+        // Ignore the answer when the user already switched to another event.
+        if (this.selectedEventId() === eventId) {
+          this.challenges.set(challenges);
+        }
+      },
+      error: () => this.error.set(UNREACHABLE),
+    });
+    this.loadNumbers(eventId);
+  }
+
+  /** Capacity, progress and the game all follow from the board, so they are loaded together. */
+  private loadNumbers(eventId: number): void {
+    this.hub.getCapacity(eventId).subscribe({
+      next: (capacity) => {
+        if (this.selectedEventId() === eventId) {
+          this.capacity.set(capacity);
+        }
+      },
+      error: () => this.error.set(UNREACHABLE),
+    });
+    this.hub.getProgress(eventId).subscribe({
+      next: (progress) => {
+        if (this.selectedEventId() === eventId) {
+          this.progress.set(progress);
+        }
+      },
+      error: () => this.error.set(UNREACHABLE),
+    });
+    this.hub.getGame(eventId).subscribe({
+      next: (game) => {
+        if (this.selectedEventId() !== eventId) {
+          return;
+        }
+        const before = this.game();
+        this.game.set(game);
+        // Only a change on the board is a gain; the first load of an event is not.
+        if (before) {
+          this.showGains(before, game);
+        }
+      },
+      error: () => this.error.set(UNREACHABLE),
+    });
   }
 }

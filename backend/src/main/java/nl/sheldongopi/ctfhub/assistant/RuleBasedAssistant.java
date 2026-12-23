@@ -1,0 +1,342 @@
+package nl.sheldongopi.ctfhub.assistant;
+
+import static nl.sheldongopi.ctfhub.challenge.Challenge.Status.*;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Component;
+
+import nl.sheldongopi.ctfhub.assistant.HubReadApi.Session;
+import nl.sheldongopi.ctfhub.capacity.Capacity;
+import nl.sheldongopi.ctfhub.capacity.Capacity.Line;
+import nl.sheldongopi.ctfhub.challenge.Challenge;
+import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
+import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
+import nl.sheldongopi.ctfhub.game.Game;
+import nl.sheldongopi.ctfhub.game.Game.BadgeInfo;
+import nl.sheldongopi.ctfhub.game.Game.Milestone;
+import nl.sheldongopi.ctfhub.game.Game.PlayerScore;
+import nl.sheldongopi.ctfhub.progress.Progress;
+
+/**
+ * The free, default assistant. It looks for keywords to recognise a small set of question
+ * types and builds the answer from the read-only functions. The same question on the same
+ * data always gives the same answer, which makes it testable.
+ */
+@Component
+public class RuleBasedAssistant implements Assistant {
+
+    public static final String NAME = "rule-based";
+
+    static final String HELP = """
+            I can answer a few kinds of questions about this event, for example:
+            - Who still has capacity?
+            - Is anyone overloaded?
+            - Which crypto challenges are stuck?
+            - Which challenges are open?
+            - What should we pick next?
+            - Who is working on what?
+            - How many points do we have?
+            - Who is leading?
+            - Which badges does Maya have?
+            - Which milestones have we reached?
+            - How much time is left?""";
+
+    private final HubReadApi api;
+    private final Clock clock;
+
+    public RuleBasedAssistant(HubReadApi api, Clock clock) {
+        this.api = api;
+        this.clock = clock;
+    }
+
+    @Override
+    public Answer ask(long eventId, String question) {
+        Session data = api.forEvent(eventId);
+        // Lower case with only letters, digits and single spaces, padded so " next " matches whole words.
+        String q = " " + question.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim() + " ";
+        return answer(q, data)
+                .map(text -> new Answer(text, data.used(), NAME))
+                // An unknown question is not based on any data, so it lists no sources.
+                .orElseGet(() -> new Answer(HELP, List.of(), NAME));
+    }
+
+    /** The first rule that matches wins, so the order below matters. */
+    private Optional<String> answer(String q, Session data) {
+        Optional<Category> category = categoryIn(q);
+
+        if (has(q, "badge", "achievement")) {
+            return Optional.of(badges(q, data.getGame()));
+        }
+        if (has(q, "milestone")) {
+            return Optional.of(milestones(data.getGame()));
+        }
+        if (has(q, "leading", "leader", "ranking", " rank ", "winning", " xp ", " level", " mvp ", "top player")) {
+            return Optional.of(leaderboard(data.getGame()));
+        }
+        if (has(q, "overload", "overbook", "too much", "over capacity")) {
+            return Optional.of(overloaded(data.getCapacity()));
+        }
+        if (has(q, "capacity", " room ", " free ", "who has time", "who still has", "hours left")) {
+            return Optional.of(capacity(data.getCapacity()));
+        }
+        if (has(q, "time left", "how long", "how much time", "when does", "deadline", " end ", " ends ")) {
+            return Optional.of(timeLeft(data.getProgress()));
+        }
+        if (has(q, "score", "progress", "how are we doing")
+                || (has(q, "points") && has(q, "how many", "how much", "total"))) {
+            return Optional.of(score(data.getProgress(), category));
+        }
+
+        List<Challenge> challenges = data.getChallenges().stream()
+                .filter(c -> category.isEmpty() || c.category() == category.get())
+                .toList();
+        String scope = category.map(c -> c.name().toLowerCase(Locale.ROOT) + " ").orElse("");
+
+        Optional<Challenge> named = challenges.stream().filter(c -> q.contains(" " + normalise(c.name()) + " ")).findFirst();
+        if (named.isPresent()) {
+            return Optional.of(about(named.get()));
+        }
+        if (has(q, " next ", "pick", "recommend", "priorit", "suggest", "should we")) {
+            return Optional.of(pickNext(challenges, scope, data.getCapacity()));
+        }
+        if (has(q, "stuck", "blocked")) {
+            return Optional.of(list(challenges, STUCK, scope, "stuck"));
+        }
+        if (has(q, "first blood")) {
+            List<Challenge> firstBloods = challenges.stream().filter(Challenge::firstBlood).toList();
+            return Optional.of(firstBloods.isEmpty() ? "No " + scope + "first bloods yet."
+                    : "First blood on:\n" + lines(firstBloods));
+        }
+        if (has(q, "working on", "works on", "who is on", " doing ", "assigned", "in progress", "busy with")) {
+            return Optional.of(workingOn(q, challenges, scope));
+        }
+        if (has(q, " open ", "unassigned", "not started", "nobody", "untouched")) {
+            return Optional.of(list(challenges, OPEN, scope, "open"));
+        }
+        if (has(q, "solved", "finished", "completed", " done ")) {
+            return Optional.of(list(challenges, SOLVED, scope, "solved"));
+        }
+        return Optional.empty();
+    }
+
+    private static String leaderboard(Game game) {
+        List<PlayerScore> scores = game.leaderboard();
+        if (scores.isEmpty() || scores.getFirst().xp() == 0) {
+            return "Nobody has XP yet. Solve a challenge to get on the leaderboard.";
+        }
+        List<String> leaders = scores.stream().filter(s -> s.rank() == 1).map(PlayerScore::name).toList();
+        String lead = leaders.size() == 1 ? leaders.getFirst() + " is leading" : String.join(" and ", leaders) + " share the lead";
+        return lead + " with " + scores.getFirst().xp() + " XP.\n" + scores.stream()
+                .map(s -> "%d. %s: %d XP, level %d, %s".formatted(s.rank(), s.name(), s.xp(), s.level(),
+                        s.solves() == 1 ? "1 solve" : s.solves() + " solves"))
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static String badges(String q, Game game) {
+        Optional<PlayerScore> player = game.leaderboard().stream()
+                .filter(s -> q.contains(" " + normalise(s.name()) + " ")).findFirst();
+        if (player.isPresent()) {
+            List<BadgeInfo> badges = player.get().badges();
+            return badges.isEmpty() ? player.get().name() + " has no badges yet."
+                    : player.get().name() + " has " + (badges.size() == 1 ? "1 badge" : badges.size() + " badges") + ":\n"
+                            + badges.stream().map(b -> "- %s: %s".formatted(b.title(), b.description()))
+                                    .collect(Collectors.joining("\n"));
+        }
+        String all = game.leaderboard().stream().filter(s -> !s.badges().isEmpty())
+                .map(s -> "- %s: %s".formatted(s.name(),
+                        s.badges().stream().map(BadgeInfo::title).collect(Collectors.joining(", "))))
+                .collect(Collectors.joining("\n"));
+        return all.isEmpty() ? "Nobody has a badge yet." : "Badges so far:\n" + all;
+    }
+
+    private static String milestones(Game game) {
+        List<Milestone> reached = game.milestones().stream().filter(Milestone::reached).toList();
+        Optional<Milestone> next = game.milestones().stream().filter(m -> !m.reached()).findFirst();
+        String done = reached.isEmpty() ? "No team milestones reached yet."
+                : "The team reached " + reached.stream().map(m -> m.percent() + "%").collect(Collectors.joining(", "))
+                        + " of the points.";
+        return next.map(m -> done + "\nNext: %d%% at %d points.".formatted(m.percent(), m.points()))
+                .orElse(done + "\nThat is every milestone.");
+    }
+
+    private static String overloaded(Capacity capacity) {
+        List<Line> lines = capacity.players().stream().filter(Line::overloaded).toList();
+        if (lines.isEmpty()) {
+            return "Nobody is overloaded.";
+        }
+        return lines.stream()
+                .map(l -> "%s is overloaded: %s of planned work but only %s left.".formatted(l.name(),
+                        hours(l.plannedHours()), hours(l.remainingHours())))
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static String capacity(Capacity capacity) {
+        List<Line> free = byFreeHours(capacity).stream().filter(l -> freeHours(l) > 0).toList();
+        String overloaded = capacity.players().stream().filter(Line::overloaded).map(Line::name)
+                .collect(Collectors.joining(", "));
+        String text = free.isEmpty() ? "Nobody has capacity left."
+                : (free.size() == 1 ? "1 player still has capacity:\n" : free.size() + " players still have capacity:\n")
+                        + free.stream()
+                                .map(l -> "- %s: %s free (%s left, %s already planned)".formatted(l.name(),
+                                        hours(freeHours(l)), hours(l.remainingHours()), hours(l.plannedHours())))
+                                .collect(Collectors.joining("\n"));
+        return overloaded.isEmpty() ? text : text + "\nOverloaded: " + overloaded + ".";
+    }
+
+    private String timeLeft(Progress progress) {
+        Instant now = clock.instant();
+        if (now.isBefore(progress.start())) {
+            return "The event has not started yet. It starts in " + duration(Duration.between(now, progress.start())) + ".";
+        }
+        if (!now.isBefore(progress.end())) {
+            return "The event has ended.";
+        }
+        return "The event ends in " + duration(Duration.between(now, progress.end())) + ".";
+    }
+
+    private static String score(Progress progress, Optional<Category> category) {
+        Progress.Point latest = progress.points().getLast();
+        if (category.isPresent()) {
+            int total = progress.totalByCategory().getOrDefault(category.get(), 0);
+            int solved = latest.solvedByCategory().getOrDefault(category.get(), 0);
+            return "%s: %d of %d points solved.".formatted(category.get(), solved, total);
+        }
+        String perCategory = progress.totalByCategory().entrySet().stream()
+                .map(e -> "- %s: %d of %d".formatted(e.getKey(), latest.solvedByCategory().getOrDefault(e.getKey(), 0),
+                        e.getValue()))
+                .collect(Collectors.joining("\n"));
+        int percent = progress.totalPoints() == 0 ? 0
+                : Math.round(100f * latest.solvedPoints() / progress.totalPoints());
+        return "The team has %d of %d points (%d%%).\n%s".formatted(latest.solvedPoints(), progress.totalPoints(),
+                percent, perCategory);
+    }
+
+    private static String about(Challenge c) {
+        String who = c.assignee() == null ? "nobody is on it" : "with " + c.assignee();
+        return "%s (%s, %d points) is %s, %s, %s spent of an estimated %s.".formatted(c.name(), c.category(),
+                c.points(), label(c.status()), who, hours(c.hoursSpent()), hours(c.estimateHours()));
+    }
+
+    /** Best value first: the most points per estimated hour. */
+    private static String pickNext(List<Challenge> challenges, String scope, Capacity capacity) {
+        List<Challenge> open = challenges.stream().filter(c -> c.status() == OPEN)
+                .sorted(Comparator.comparingDouble(RuleBasedAssistant::pointsPerHour).reversed()
+                        .thenComparing(Challenge::name))
+                .toList();
+        if (open.isEmpty()) {
+            return "There are no open " + scope + "challenges left to pick.";
+        }
+        Challenge best = open.getFirst();
+        StringBuilder text = new StringBuilder(
+                "Pick %s next (%s, %d points, about %s): it gives the most points per estimated hour of the open %schallenges."
+                        .formatted(best.name(), best.category(), best.points(), hours(best.estimateHours()), scope));
+
+        Line freest = byFreeHours(capacity).getFirst();
+        if (freeHours(freest) >= best.estimateHours()) {
+            text.append("\n%s has the most free time (%s), enough for it.".formatted(freest.name(),
+                    hours(freeHours(freest))));
+        } else if (freeHours(freest) > 0) {
+            text.append("\nNobody has %s free. %s comes closest with %s.".formatted(hours(best.estimateHours()),
+                    freest.name(), hours(freeHours(freest))));
+        } else {
+            text.append("\nNobody has free time left for it.");
+        }
+        if (open.size() > 1) {
+            text.append("\nAfter that: ").append(open.stream().skip(1).limit(2)
+                    .map(c -> "%s (%d points, about %s)".formatted(c.name(), c.points(), hours(c.estimateHours())))
+                    .collect(Collectors.joining(", "))).append(".");
+        }
+        return text.toString();
+    }
+
+    private static String workingOn(String q, List<Challenge> challenges, String scope) {
+        Optional<String> player = challenges.stream().map(Challenge::assignee)
+                .filter(name -> name != null && q.contains(" " + normalise(name) + " ")).findFirst();
+        if (player.isPresent()) {
+            List<Challenge> mine = challenges.stream()
+                    .filter(c -> player.get().equals(c.assignee()) && c.status() != SOLVED).toList();
+            return mine.isEmpty() ? player.get() + " has no unsolved " + scope + "challenges."
+                    : player.get() + " is on:\n" + lines(mine);
+        }
+        return list(challenges, IN_PROGRESS, scope, "in progress");
+    }
+
+    private static String list(List<Challenge> challenges, Status status, String scope, String word) {
+        List<Challenge> matches = challenges.stream().filter(c -> c.status() == status)
+                .sorted(Comparator.comparingInt(Challenge::points).reversed().thenComparing(Challenge::name))
+                .toList();
+        if (matches.isEmpty()) {
+            return "No " + scope + "challenges are " + word + ".";
+        }
+        String count = matches.size() == 1 ? "1 " + scope + "challenge is " : matches.size() + " " + scope + "challenges are ";
+        return count + word + ":\n" + lines(matches);
+    }
+
+    private static String lines(List<Challenge> challenges) {
+        return challenges.stream()
+                .map(c -> "- %s (%s, %d points, %s), %s, %s spent".formatted(c.name(), c.category(), c.points(),
+                        label(c.status()), c.assignee() == null ? "nobody yet" : c.assignee(), hours(c.hoursSpent())))
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static List<Line> byFreeHours(Capacity capacity) {
+        return capacity.players().stream()
+                .sorted(Comparator.comparingDouble(RuleBasedAssistant::freeHours).reversed().thenComparing(Line::name))
+                .toList();
+    }
+
+    /** Hours a player can still take on: what is left minus what is already planned. */
+    private static double freeHours(Line line) {
+        return line.remainingHours() - line.plannedHours();
+    }
+
+    private static double pointsPerHour(Challenge c) {
+        return c.points() / Math.max(c.estimateHours(), 0.25);
+    }
+
+    private static Optional<Category> categoryIn(String q) {
+        if (has(q, " web ")) return Optional.of(Category.WEB);
+        if (has(q, " crypto")) return Optional.of(Category.CRYPTO);
+        if (has(q, " pwn ", " binary ", " exploitation ")) return Optional.of(Category.PWN);
+        if (has(q, " rev ", " revers")) return Optional.of(Category.REVERSING);
+        if (has(q, " forensic")) return Optional.of(Category.FORENSICS);
+        if (has(q, " misc ", " miscellaneous ")) return Optional.of(Category.MISC);
+        return Optional.empty();
+    }
+
+    private static boolean has(String q, String... words) {
+        for (String word : words) {
+            if (q.contains(word)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String normalise(String name) {
+        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
+    private static String label(Status status) {
+        return status.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+    }
+
+    /** 6.0 becomes "6 h" and 2.5 stays "2.5 h". */
+    static String hours(double hours) {
+        double rounded = Math.round(hours * 100) / 100.0;
+        return (rounded == Math.rint(rounded) ? String.valueOf((long) rounded) : String.valueOf(rounded)) + " h";
+    }
+
+    private static String duration(Duration duration) {
+        long minutes = duration.toMinutes();
+        return minutes < 60 ? minutes + " min" : "%d h %d min".formatted(minutes / 60, minutes % 60);
+    }
+}

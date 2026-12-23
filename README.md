@@ -2,7 +2,9 @@
 
 Jira for CTFs. A side project I'm building for fun, to learn Angular, Spring Boot and cloud deployment by making something I'd use myself.
 
-Every challenge in a CTF is a ticket on a board: open, in progress or solved, with its category, points and who is on it. The team score updates as tickets move to solved. Work in progress.
+Every challenge in a CTF is a ticket on a board: open, in progress, stuck or solved, with its category, points, who is on it and the hours spent. Each CTF event has its own board, with a capacity panel that shows per player the hours spent, the work still planned and the hours left, and warns when someone is overloaded. A burn-up chart shows the points solved over time against the points available, for the whole event or one category. The team score updates as tickets move to solved. Work in progress.
+
+Data lives in memory and is filled with invented demo data at startup, so every restart gives a fresh board. The demo event is always placed around the current time.
 
 | Part | Stack |
 |---|---|
@@ -10,11 +12,11 @@ Every challenge in a CTF is a ticket on a board: open, in progress or solved, wi
 | `frontend/` | Angular 22, TypeScript |
 
 Planned:
-- One board per CTF event, with start and end dates (imported from CTFtime).
+- Importing events from CTFtime.
 - Claiming a ticket, so two people don't work on the same challenge.
 - Notes and a writeup per ticket, kept after the competition.
 - Team accounts.
-- A CI/CD pipeline, and deployment to AWS and Kubernetes.
+- Deployment to AWS and Kubernetes.
 
 Inspired by [CTFNote](https://github.com/TFNS/CTFNote), the collaborative tool many CTF teams use. This is my own smaller take on the idea, written from scratch.
 
@@ -44,9 +46,39 @@ docker build -t ctf-team-hub .
 docker run --rm -p 8090:8080 ctf-team-hub   # open http://localhost:8090
 ```
 
-## Tests
+## API
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/api/events` | all events |
+| GET | `/api/players` | the team |
+| GET | `/api/events/{id}/challenges` | the board of one event |
+| GET | `/api/events/{id}/capacity` | hours per player and for the team: available, spent, planned, remaining, overloaded |
+| GET | `/api/events/{id}/progress` | burn-up data: points solved per hour, in total and per category, and the points available |
+| POST | `/api/events/{id}/assistant` | ask the assistant a question; answers with text, the data it used and the adapter |
+| PUT | `/api/challenges/{id}` | change status, assignee, hours spent and first blood |
+
+## Assistant
+
+The chat panel answers questions about the current event, such as "who still has capacity?", "which crypto challenges are stuck?" or "what should we pick next?". Under every answer it shows which data the answer is based on.
+
+- **Rule-based (default):** free and always gives the same answer for the same data. It recognises a small set of question types.
+- **Ollama (optional):** a free model on your own PC. Install [Ollama](https://ollama.com), run `ollama pull llama3.2`, copy `.env.example` to `.env` and set `ASSISTANT_ADAPTER=ollama`. When Ollama is not running, the rule-based assistant answers and the panel says so.
+
+Both adapters can only read hub data through four read-only functions (`getChallenges`, `getCapacity`, `getProgress`, `getGame`). No paid API is used.
+
+The eval set in `tests/ai_eval` checks the answers against fixed facts; see `tests/ai_eval/README.md`.
+
+## Keyboard shortcuts
+
+Press `?` on the board for the list. `j` and `k` move between cards, `o` `p` `x` `s` set the status of the focused card, `m` assigns it to you (pick "I am" first), `b` toggles first blood and `/` jumps to the assistant.
+
+## Lint and tests
 
 ```sh
 cd backend && ./mvnw test
+cd frontend && npm run lint          # Prettier check; npm run format fixes it
 cd frontend && npx ng test --watch=false
 ```
+
+`./mvnw test` also runs the AI eval set with the rule-based assistant. GitHub Actions runs all of this on every push (`.github/workflows/ci.yml`).

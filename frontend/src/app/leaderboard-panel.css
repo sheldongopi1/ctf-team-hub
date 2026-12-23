@@ -1,0 +1,160 @@
+aside {
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+p {
+  margin: 0;
+}
+
+.hint,
+.numbers {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+ol {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+ol > li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--card);
+}
+
+.rank {
+  min-width: 1.5rem;
+  color: var(--muted);
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* The leader gets the accent color; the number itself already says who is first. */
+ol > li:first-child .rank {
+  color: var(--accent);
+}
+
+.details {
+  flex: 1;
+  min-width: 0;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.level {
+  padding: 0 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.xpbar {
+  height: 0.375rem;
+  margin: 0.375rem 0;
+  border-radius: 4px;
+  background: var(--hairline);
+  overflow: hidden;
+}
+
+.xpbar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--cat-web), var(--cat-forensics), var(--cat-reversing));
+  /* The bar grows smoothly when XP is gained. */
+  transition: width 600ms ease-out;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.375rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.badges li {
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* A player who climbs slides up into the new place with a short glow. */
+ol > li.moved-up {
+  animation: climb 700ms ease-out;
+}
+
+@keyframes climb {
+  from {
+    transform: translateY(1.5rem);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  to {
+    transform: translateY(0);
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+/* Level up: the level chip fills with the accent color and bounces three times. */
+li.level-up .level {
+  animation: level-up 500ms ease-in-out 3;
+}
+
+@keyframes level-up {
+  0%,
+  100% {
+    transform: scale(1);
+    background: transparent;
+    color: var(--accent);
+  }
+  50% {
+    transform: scale(1.35);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+}
+
+/* A new badge pops in, a little too big first. */
+.badges li.new {
+  border-color: var(--good);
+  animation: badge-pop 600ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes badge-pop {
+  from {
+    transform: scale(0.2) rotate(-12deg);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}

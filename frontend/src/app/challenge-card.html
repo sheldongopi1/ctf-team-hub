@@ -1,0 +1,84 @@
+<!-- tabindex makes the card itself a keyboard stop, so the board shortcuts know which card is meant. -->
+<article
+  tabindex="0"
+  [attr.data-id]="challenge().id"
+  [attr.data-category]="challenge().category"
+  [attr.aria-label]="
+    challenge().name + ', ' + challenge().category + ', ' + challenge().points + ' points'
+  "
+  [class.celebrate]="celebrate() !== null"
+>
+  <p class="tags">
+    <span class="category">
+      <!-- Decorative: the category name next to it says the same in text. -->
+      <img class="icon" [src]="iconUrl()" alt="" width="24" height="24" />
+      {{ challenge().category }}
+    </span>
+    @if (challenge().firstBlood) {
+      <span class="first-blood">
+        <img src="art/first-blood.png" alt="" width="20" height="20" />
+        First blood
+      </span>
+    }
+  </p>
+  <h3>{{ challenge().name }}</h3>
+  <p class="summary">
+    {{ challenge().points }} points · {{ challenge().assignee ?? 'nobody yet' }} ·
+    {{ challenge().hoursSpent }} h spent
+  </p>
+
+  <div class="controls">
+    <label>
+      Status
+      <select class="status" (change)="onStatus($event)">
+        @for (option of statuses; track option.status) {
+          <option [value]="option.status" [selected]="option.status === challenge().status">
+            {{ option.title }}
+          </option>
+        }
+      </select>
+    </label>
+    <label>
+      Assignee
+      <select class="assignee" (change)="onAssignee($event)">
+        <option value="" [selected]="challenge().assignee === null">Nobody</option>
+        @for (player of players(); track player.name) {
+          <option [value]="player.name" [selected]="player.name === challenge().assignee">
+            {{ player.name }}
+          </option>
+        }
+      </select>
+    </label>
+    <label>
+      Hours spent
+      <input
+        class="hours"
+        type="number"
+        min="0"
+        step="0.25"
+        [value]="challenge().hoursSpent"
+        (change)="onHours($event)"
+      />
+    </label>
+    @if (challenge().status === 'SOLVED') {
+      <label class="check">
+        <input
+          class="first-blood-toggle"
+          type="checkbox"
+          [checked]="challenge().firstBlood"
+          (change)="onFirstBlood($event)"
+        />
+        First blood
+      </label>
+    }
+  </div>
+
+  <!-- Decoration only: the first blood badge and a spoken message carry the meaning. -->
+  @if (celebrate() === 'first-blood') {
+    <span class="burst" aria-hidden="true">
+      @for (piece of pieces; track piece) {
+        <i [style.--i]="piece"></i>
+      }
+    </span>
+  }
+</article>

@@ -1,34 +1,426 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { App } from './app';
+import { Capacity, CapacityLine, Challenge, Game, PlayerScore, Progress } from './hub.service';
+
+const challenge = (id: number, name: string, extra: Partial<Challenge>): Challenge => ({
+  id,
+  eventId: 1,
+  name,
+  category: 'MISC',
+  points: 100,
+  status: 'OPEN',
+  assignee: null,
+  estimateHours: 1,
+  hoursSpent: 0,
+  solvedAt: null,
+  firstBlood: false,
+  ...extra,
+});
+
+const line = (name: string, available: number, spent: number, planned: number): CapacityLine => ({
+  name,
+  availableHours: available,
+  spentHours: spent,
+  plannedHours: planned,
+  remainingHours: available - spent,
+  overloaded: planned > available - spent,
+});
+
+const capacity: Capacity = {
+  players: [line('Sheldon', 10, 3, 1), line('Maya', 8, 7, 3)],
+  team: line('Team', 18, 10, 4),
+};
+
+const progress = (solved: number): Progress => ({
+  start: '2027-01-16T09:00:00Z',
+  end: '2027-01-17T09:00:00Z',
+  totalPoints: 950,
+  totalByCategory: { MISC: 950 },
+  points: [
+    { time: '2027-01-16T09:00:00Z', solvedPoints: 0, solvedByCategory: { MISC: 0 } },
+    { time: '2027-01-16T10:00:00Z', solvedPoints: solved, solvedByCategory: { MISC: solved } },
+  ],
+});
+
+const score = (rank: number, name: string, xp: number, badges: string[] = []): PlayerScore => ({
+  rank,
+  name,
+  xp,
+  level: 1 + Math.floor(xp / 200),
+  xpIntoLevel: xp % 200,
+  xpForNextLevel: 200,
+  solves: 1,
+  firstBloods: 0,
+  badges: badges.map((title) => ({ code: title.toUpperCase(), title, description: 'Earned' })),
+});
+
+/** Before the solve: Maya leads and no milestone is reached. */
+const game: Game = {
+  leaderboard: [score(1, 'Maya', 150), score(2, 'Sheldon', 100)],
+  milestones: [
+    { percent: 25, points: 238, reached: false, reachedAt: null },
+    { percent: 50, points: 475, reached: false, reachedAt: null },
+  ],
+};
+
+/** After Sheldon solves Baby RSA: level 2, first place, a badge and the 25% milestone. */
+const gameAfterSolve: Game = {
+  leaderboard: [score(1, 'Sheldon', 300, ['Specialist']), score(2, 'Maya', 150)],
+  milestones: [
+    { percent: 25, points: 238, reached: true, reachedAt: '2027-01-16T12:00:00Z' },
+    { percent: 50, points: 475, reached: false, reachedAt: null },
+  ],
+};
 
 describe('App', () => {
-  beforeEach(() => {
+  let fixture: ComponentFixture<App>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  const columns = () => [...el.querySelectorAll('section')].map((s) => s.textContent ?? '');
+
+  /** Sets a form control and fires the change event, like a user would. */
+  const change = (selector: string, value: string) => {
+    const control = el.querySelector<HTMLSelectElement | HTMLInputElement>(selector)!;
+    control.value = value;
+    control.dispatchEvent(new Event('change'));
+  };
+
+  beforeEach(async () => {
+    localStorage.clear();
     TestBed.configureTestingModule({
       imports: [App],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
+    fixture = TestBed.createComponent(App);
+    http = TestBed.inject(HttpTestingController);
+    el = fixture.nativeElement as HTMLElement;
+
+    http.expectOne('/api/events').flush([
+      {
+        id: 1,
+        name: 'Nebula Nights CTF',
+        start: '2027-01-16T09:00:00Z',
+        end: '2027-01-17T09:00:00Z',
+      },
+      {
+        id: 2,
+        name: 'Winter Warmup CTF',
+        start: '2026-12-17T09:00:00Z',
+        end: '2026-12-17T21:00:00Z',
+      },
+    ]);
+    http.expectOne('/api/players').flush([
+      { name: 'Sheldon', availableHours: 10 },
+      { name: 'Maya', availableHours: 8 },
+    ]);
+    http
+      .expectOne('/api/events/1/challenges')
+      .flush([
+        challenge(1, 'Cookie Monster', { points: 100, status: 'SOLVED', assignee: 'Sheldon' }),
+        challenge(2, 'Baby RSA', { points: 200, status: 'IN_PROGRESS', assignee: 'Sheldon' }),
+        challenge(3, 'Stack Smash', { points: 300 }),
+        challenge(4, 'Padding Oracle', { points: 350, status: 'STUCK', assignee: 'Maya' }),
+      ]);
+    http.expectOne('/api/events/1/capacity').flush(capacity);
+    http.expectOne('/api/events/1/progress').flush(progress(100));
+    http.expectOne('/api/events/1/game').flush(game);
+    await fixture.whenStable();
   });
 
-  it('puts challenges in their column and counts only solved points', async () => {
-    const fixture = TestBed.createComponent(App);
-    const http = TestBed.inject(HttpTestingController);
+  afterEach(() => http.verify());
 
-    http.expectOne('/api/challenges').flush([
-      { name: 'Cookie Monster', category: 'WEB', points: 100, status: 'SOLVED', assignee: 'Sheldon' },
-      { name: 'Baby RSA', category: 'CRYPTO', points: 200, status: 'IN_PROGRESS', assignee: 'Sheldon' },
-      { name: 'Stack Smash', category: 'PWN', points: 300, status: 'OPEN', assignee: null },
-    ]);
+  it('puts challenges in their column and counts only solved points', () => {
+    expect(columns()[0]).toContain('Stack Smash');
+    expect(columns()[0]).toContain('nobody yet');
+    expect(columns()[1]).toContain('Baby RSA');
+    expect(columns()[2]).toContain('Padding Oracle');
+    expect(columns()[3]).toContain('Cookie Monster');
+    expect(el.querySelector('.score')?.textContent).toContain('100');
+  });
+
+  it('saves a status change and moves the card when the server accepts it', async () => {
+    // The in-progress column holds Baby RSA.
+    change('section:nth-of-type(2) .status', 'SOLVED');
+
+    const request = http.expectOne('/api/challenges/2');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({
+      status: 'SOLVED',
+      assignee: 'Sheldon',
+      hoursSpent: 0,
+      firstBlood: false,
+    });
+    request.flush(
+      challenge(2, 'Baby RSA', {
+        points: 200,
+        status: 'SOLVED',
+        assignee: 'Sheldon',
+        solvedAt: '2027-01-16T12:00:00Z',
+      }),
+    );
+    // A saved change can shift hours, so the capacity is asked again.
+    http.expectOne('/api/events/1/capacity').flush({
+      players: [line('Sheldon', 10, 3, 0), line('Maya', 8, 4, 3)],
+      team: line('Team', 18, 7, 3),
+    });
+    http.expectOne('/api/events/1/progress').flush(progress(300));
+    http.expectOne('/api/events/1/game').flush(gameAfterSolve);
     await fixture.whenStable();
 
-    const el = fixture.nativeElement as HTMLElement;
-    const columns = [...el.querySelectorAll('section')].map((s) => s.textContent ?? '');
-    expect(columns[0]).toContain('Stack Smash');
-    expect(columns[0]).toContain('nobody yet');
-    expect(columns[1]).toContain('Baby RSA');
-    expect(columns[2]).toContain('Cookie Monster');
-    expect(el.querySelector('.score')?.textContent).toContain('100');
-    http.verify();
+    expect(columns()[3]).toContain('Baby RSA');
+    expect(el.querySelector('.score')?.textContent).toContain('300');
+    expect(el.querySelector('app-capacity-panel')?.textContent).not.toContain('Overloaded');
+    expect(el.querySelector('app-burnup-chart')?.textContent).toContain('300 of 950 points');
+  });
+
+  it('shows the capacity of the team and warns about an overloaded player', () => {
+    const lines = [...el.querySelectorAll('app-capacity-panel li')].map((li) => li.textContent);
+
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain('Team');
+    expect(lines[1]).toContain('Sheldon');
+    expect(lines[1]).not.toContain('Overloaded');
+    expect(lines[2]).toContain('Maya');
+    expect(lines[2]).toContain('Overloaded by 2 h');
+  });
+
+  it('shows the reason and leaves the card in place when the server refuses', async () => {
+    change('section:nth-of-type(1) .status', 'SOLVED');
+
+    http
+      .expectOne('/api/challenges/3')
+      .flush(
+        { detail: 'Pick an assignee before setting this status' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await fixture.whenStable();
+
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Pick an assignee');
+    expect(columns()[0]).toContain('Stack Smash');
+    expect(el.querySelector<HTMLSelectElement>('section:nth-of-type(1) .status')?.value).toBe(
+      'OPEN',
+    );
+  });
+
+  it('loads the other board when another event is picked', async () => {
+    change('.event-picker', '2');
+
+    http
+      .expectOne('/api/events/2/challenges')
+      .flush([
+        challenge(9, 'Hello Flag', { eventId: 2, points: 50, status: 'SOLVED', assignee: 'Maya' }),
+      ]);
+    http.expectOne('/api/events/2/capacity').flush(capacity);
+    http.expectOne('/api/events/2/progress').flush(progress(50));
+    http.expectOne('/api/events/2/game').flush(game);
+    await fixture.whenStable();
+
+    expect(columns()[3]).toContain('Hello Flag');
+    // The three columns without cards show the empty-column illustration.
+    expect(el.querySelectorAll('section .empty img')).toHaveLength(3);
+    expect(columns()[0]).toContain('Nothing here');
+    expect(columns().join()).not.toContain('Cookie Monster');
+    expect(el.querySelector('.score')?.textContent).toContain('50');
+  });
+
+  it('shows the leaderboard with levels, and the levels in the capacity panel', () => {
+    const rows = [...el.querySelectorAll('app-leaderboard-panel ol > li')].map(
+      (li) => li.textContent,
+    );
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('Maya');
+    expect(rows[0]).toContain('150 XP');
+    expect(rows[1]).toContain('Level 1');
+    expect(el.querySelector('app-capacity-panel')?.textContent).toContain('Lv 1');
+    // Loading the page is not a gain, so nothing is celebrated yet.
+    expect(el.querySelectorAll('.toast')).toHaveLength(0);
+  });
+
+  it('celebrates a level-up, a badge and a team milestone after a solve', async () => {
+    change('article[data-id="2"] .status', 'SOLVED');
+    http.expectOne('/api/challenges/2').flush(
+      challenge(2, 'Baby RSA', {
+        points: 200,
+        status: 'SOLVED',
+        assignee: 'Sheldon',
+        solvedAt: '2027-01-16T12:00:00Z',
+      }),
+    );
+    http.expectOne('/api/events/1/capacity').flush(capacity);
+    http.expectOne('/api/events/1/progress').flush(progress(300));
+    http.expectOne('/api/events/1/game').flush(gameAfterSolve);
+    await fixture.whenStable();
+
+    const toasts = [...el.querySelectorAll('.toast')].map((toast) => toast.textContent?.trim());
+    expect(toasts).toEqual([
+      'Team milestone: 25% of the points!',
+      'Sheldon reached level 2!',
+      'Sheldon earned the Specialist badge!',
+    ]);
+    // The team milestone is the big one, and screen readers hear the messages too.
+    expect(el.querySelector('.toast.big')?.textContent).toContain('Team milestone');
+    expect(el.querySelector('.toasts')?.getAttribute('role')).toBe('status');
+
+    const first = el.querySelector('app-leaderboard-panel ol > li')!;
+    expect(first.textContent).toContain('Sheldon');
+    expect(first.classList).toContain('moved-up');
+    expect(first.classList).toContain('level-up');
+    expect(first.querySelector('.badges li')?.classList).toContain('new');
+    expect(el.querySelector('.milestones .reached')?.textContent).toContain('25% reached');
+  });
+
+  it('says so when the backend cannot be reached', async () => {
+    change('.event-picker', '2');
+
+    http.expectOne('/api/events/2/challenges').error(new ProgressEvent('error'));
+    http.expectOne('/api/events/2/capacity').error(new ProgressEvent('error'));
+    http.expectOne('/api/events/2/progress').error(new ProgressEvent('error'));
+    http.expectOne('/api/events/2/game').error(new ProgressEvent('error'));
+    await fixture.whenStable();
+
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
+    expect(el.textContent).not.toContain('Loading challenges');
+  });
+
+  describe('polish', () => {
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    /** The title of the card that has the keyboard focus; undefined when no card has it. */
+    const focusedCard = () =>
+      document.activeElement?.closest('article')?.querySelector('h3')?.textContent;
+    const solved = challenge(2, 'Baby RSA', {
+      points: 200,
+      status: 'SOLVED',
+      assignee: 'Sheldon',
+      solvedAt: '2027-01-16T12:00:00Z',
+    });
+    const flushNumbers = () => {
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(300));
+      http.expectOne('/api/events/1/game').flush(gameAfterSolve);
+    };
+
+    beforeEach(() => {
+      // Keyboard focus only works for elements that are in the page.
+      document.body.appendChild(el);
+    });
+    afterEach(() => el.remove());
+
+    it('gives every card its category as a data attribute for the color', () => {
+      const card = el.querySelector('app-challenge-card article')!;
+
+      expect(card.getAttribute('data-category')).toBe('MISC');
+      expect(card.getAttribute('tabindex')).toBe('0');
+      expect(card.querySelector('.icon')?.getAttribute('src')).toBe('art/cat-misc.png');
+      // The icon is decoration, so screen readers skip it and read the category name.
+      expect(card.querySelector('.icon')?.getAttribute('alt')).toBe('');
+      expect(card.querySelector('.category')?.textContent).toContain('MISC');
+    });
+
+    it('walks the cards with j and k', () => {
+      press('j');
+      expect(focusedCard()).toBe('Stack Smash');
+      press('j');
+      expect(focusedCard()).toBe('Baby RSA');
+      press('k');
+      expect(focusedCard()).toBe('Stack Smash');
+      press('k');
+      expect(focusedCard()).toBe('Stack Smash');
+    });
+
+    it('solves the focused card with s, celebrates it and says so for screen readers', async () => {
+      press('j');
+      press('j');
+      press('s');
+
+      const request = http.expectOne('/api/challenges/2');
+      expect(request.request.body.status).toBe('SOLVED');
+      request.flush(solved);
+      flushNumbers();
+      await fixture.whenStable();
+      await new Promise((done) => setTimeout(done));
+
+      const card = el.querySelector('article[data-id="2"]')!;
+      expect(card.classList).toContain('celebrate');
+      expect(card.querySelector('.burst')).toBeNull();
+      expect(el.querySelector('[aria-live=polite].visually-hidden')?.textContent).toBe(
+        'Baby RSA solved, plus 200 points.',
+      );
+      // The card moved to another column, and the focus moved with it.
+      expect(focusedCard()).toBe('Baby RSA');
+    });
+
+    it('throws confetti for a first blood', async () => {
+      el.querySelector<HTMLElement>('article[data-id="1"]')!.focus();
+      press('b');
+
+      const request = http.expectOne('/api/challenges/1');
+      expect(request.request.body.firstBlood).toBe(true);
+      request.flush(
+        challenge(1, 'Cookie Monster', { status: 'SOLVED', assignee: 'Sheldon', firstBlood: true }),
+      );
+      flushNumbers();
+      await fixture.whenStable();
+
+      expect(el.querySelectorAll('article[data-id="1"] .burst i')).toHaveLength(12);
+      expect(el.querySelector('[aria-live=polite].visually-hidden')?.textContent).toBe(
+        'First blood on Cookie Monster!',
+      );
+    });
+
+    it('assigns the focused card to me once I said who I am', async () => {
+      el.querySelector<HTMLElement>('article[data-id="3"]')!.focus();
+      press('m');
+      await fixture.whenStable();
+      expect(el.querySelector('[role=alert]')?.textContent).toContain('Pick who you are');
+
+      change('.me-picker', 'Maya');
+      expect(localStorage.getItem('ctfhub.me')).toBe('Maya');
+      el.querySelector<HTMLElement>('article[data-id="3"]')!.focus();
+      press('m');
+
+      const request = http.expectOne('/api/challenges/3');
+      expect(request.request.body).toMatchObject({ status: 'IN_PROGRESS', assignee: 'Maya' });
+      request.flush(challenge(3, 'Stack Smash', { status: 'IN_PROGRESS', assignee: 'Maya' }));
+      flushNumbers();
+    });
+
+    it('does not act on keys typed in a field', () => {
+      el.querySelector<HTMLInputElement>('article[data-id="2"] .hours')!.focus();
+      press('s');
+
+      http.expectNone('/api/challenges/2');
+    });
+
+    it('opens the help with ?, closes it with Escape and can switch the shortcuts off', async () => {
+      press('?');
+      await fixture.whenStable();
+
+      const help = el.querySelector('.help')!;
+      expect(help.getAttribute('role')).toBe('dialog');
+      expect(help.textContent).toContain('Set the focused card to solved');
+
+      const toggle = help.querySelector<HTMLInputElement>('.shortcuts-toggle')!;
+      toggle.checked = false;
+      toggle.dispatchEvent(new Event('change'));
+      press('Escape');
+      await fixture.whenStable();
+      expect(el.querySelector('.help')).toBeNull();
+
+      (document.activeElement as HTMLElement | null)?.blur();
+      press('j');
+      expect(focusedCard()).toBeUndefined();
+      expect(localStorage.getItem('ctfhub.shortcuts')).toBe('off');
+    });
+
+    it('jumps to the assistant with /', () => {
+      press('/');
+
+      expect(document.activeElement?.id).toBe('assistant-question');
+    });
   });
 });

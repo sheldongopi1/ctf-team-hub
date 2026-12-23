@@ -1,13 +1,40 @@
 package nl.sheldongopi.ctfhub.challenge;
 
+import java.time.Instant;
+
 /**
- * One challenge from a CTF competition, as the team sees it on the board.
+ * One challenge from a CTF event, as the team sees it on the board.
  *
- * @param assignee who on the team is working on it; null while nobody has picked it up
+ * @param assignee      who on the team is working on it; null while nobody has picked it up
+ * @param estimateHours how long the team expects it to take (used for capacity planning)
+ * @param hoursSpent    hours the team has put in so far
+ * @param solvedAt      when it was solved; null while it is not solved
+ * @param firstBlood    true when our team was the first of all teams to solve it
  */
-public record Challenge(String name, Category category, int points, Status status, String assignee) {
+public record Challenge(long id, long eventId, String name, Category category, int points, Status status,
+        String assignee, double estimateHours, double hoursSpent, Instant solvedAt, boolean firstBlood) {
 
     public enum Category { WEB, CRYPTO, PWN, REVERSING, FORENSICS, MISC }
 
-    public enum Status { OPEN, IN_PROGRESS, SOLVED }
+    public enum Status { OPEN, IN_PROGRESS, STUCK, SOLVED }
+
+    /**
+     * Returns a copy with the update applied. The board rules live here, so they are the same
+     * for every caller and can be tested without Spring.
+     *
+     * @throws IllegalArgumentException when the update breaks a board rule
+     */
+    public Challenge apply(ChallengeUpdate update, Instant now) {
+        Status newStatus = update.status();
+        // An open challenge belongs to nobody, so going back to open drops the assignee.
+        String newAssignee = newStatus == Status.OPEN ? null : update.assignee();
+        if (newAssignee == null && (newStatus == Status.IN_PROGRESS || newStatus == Status.SOLVED)) {
+            throw new IllegalArgumentException("Pick an assignee before setting this status");
+        }
+        boolean solved = newStatus == Status.SOLVED;
+        // Keep the first solve time when a solved challenge is only edited (for example its hours).
+        Instant newSolvedAt = !solved ? null : (solvedAt != null ? solvedAt : now);
+        return new Challenge(id, eventId, name, category, points, newStatus, newAssignee, estimateHours,
+                update.hoursSpent(), newSolvedAt, solved && update.firstBlood());
+    }
 }

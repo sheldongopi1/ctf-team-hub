@@ -1,0 +1,40 @@
+import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
+
+const press = (key: string, extra: Partial<Parameters<typeof shortcutFor>[0]> = {}) =>
+  shortcutFor({ key, ctrlKey: false, metaKey: false, altKey: false, target: null, ...extra });
+
+describe('shortcutFor', () => {
+  it('maps the board keys', () => {
+    expect(press('j')).toEqual({ kind: 'move', step: 1 });
+    expect(press('k')).toEqual({ kind: 'move', step: -1 });
+    expect(press('s')).toEqual({ kind: 'status', status: 'SOLVED' });
+    expect(press('x')).toEqual({ kind: 'status', status: 'STUCK' });
+    expect(press('m')).toEqual({ kind: 'assignMe' });
+    expect(press('?')).toEqual({ kind: 'help' });
+    expect(press('q')).toBeNull();
+  });
+
+  it('stays out of the way of browser shortcuts', () => {
+    expect(press('s', { ctrlKey: true })).toBeNull();
+    expect(press('k', { metaKey: true })).toBeNull();
+    expect(press('j', { altKey: true })).toBeNull();
+  });
+
+  it('ignores keys typed in a form control, except Escape', () => {
+    const input = document.createElement('input');
+    const select = document.createElement('select');
+
+    expect(press('s', { target: input })).toBeNull();
+    expect(press('j', { target: select })).toBeNull();
+    expect(press('Escape', { target: input })).toEqual({ kind: 'close' });
+  });
+
+  it('documents every key in the help list', () => {
+    const documented = SHORTCUT_HELP.flatMap((row) => row.keys);
+
+    for (const key of ['j', 'k', 'o', 'p', 'x', 's', 'm', 'b', '/', '?']) {
+      expect(documented).toContain(key);
+      expect(press(key)).not.toBeNull();
+    }
+  });
+});

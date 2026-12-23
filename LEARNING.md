@@ -1,0 +1,64 @@
+# Leerlogboek
+
+## Stap 1: Event board (23 december 2026)
+
+- Ik heb per CTF-event een bord gebouwd met vier kolommen (open, bezig, vast, opgelost), en per challenge de categorie, punten, wie eraan werkt en de bestede uren.
+- De bordregels staan op één plek in de backend (`Challenge.apply`), bijvoorbeeld dat een opgeloste challenge een eigenaar nodig heeft. Daardoor kan ik ze testen zonder Spring en geldt voor elke client dezelfde regel.
+- De data staat in het geheugen achter één klasse (`EventStore`). Dat is de kleinste oplossing die schrijven mogelijk maakt, en later kan ik alleen die klasse vervangen door een database.
+- De kaart toont pas een nieuwe waarde als de server die heeft geaccepteerd. Zo laat het scherm nooit iets zien dat niet is opgeslagen.
+- Volgende keer start ik de backend eerst en wacht ik tot die klaar is. Bij het uitproberen bleef de pagina op "Loading" staan, en daardoor heb ik alsnog een duidelijke foutmelding toegevoegd.
+
+## Stap 2: Capaciteit (23 december 2026)
+
+- Ik heb per speler en voor het team een overzicht gebouwd van beschikbare uren, bestede uren, nog geplande uren en resterende uren, met een waarschuwing bij overbelasting.
+- De berekening staat alleen in de backend (`CapacityService`). Het scherm vraagt de cijfers na elke wijziging opnieuw op, zodat het bord en straks de assistent altijd hetzelfde antwoord geven.
+- Iemand is overbelast als het geplande werk niet meer past in de uren die over zijn. Alleen de schatting vergelijken met de beschikbare uren zou iemand missen die al bijna al zijn uren heeft gebruikt.
+- De waarschuwing bestaat uit tekst, een symbool en een rand, en de balk gebruikt een streeppatroon. Zo hangt de betekenis niet alleen van kleur af.
+- Volgende keer zou ik uren per speler bijhouden en niet per challenge. Nu verhuizen de bestede uren mee als ik een challenge aan iemand anders geef, en dat klopt niet helemaal.
+
+## Stap 3: Voortgang in de tijd (23 december 2026)
+
+- Ik heb een burn-up grafiek gebouwd die laat zien hoeveel punten er op elk moment zijn opgelost, met een stippellijn voor het totaal dat te halen is. Je kunt het hele event of één categorie kiezen.
+- De backend maakt de reeks (`ProgressService`): één meetpunt per heel uur en één op dit moment. Daardoor zie je een nieuwe oplossing direct en loopt de lijn nooit de toekomst in.
+- De grafiek is zelf getekende SVG zonder bibliotheek. Voor één lijn is dat genoeg, en ik heb geleerd hoe schalen, assen en een viewBox werken.
+- De grafiek heeft een tabel met dezelfde cijfers en je kunt met de pijltjestoetsen een moment aflezen. Zo werkt hij ook zonder muis en met een schermlezer.
+- Volgende keer zou ik de tijd als invoer aan de berekening blijven meegeven, zoals nu. Dat maakte de tests eenvoudig, want ik kon elk tijdstip nabootsen zonder te wachten.
+
+## Stap 4: AI-assistent (23 december 2026)
+
+- Ik heb een chatpaneel gebouwd dat vragen over het event beantwoordt. Achter één `Assistant` interface zitten twee adapters: een gratis regelgebaseerde en een optionele met een lokaal model via Ollama.
+- Beide adapters krijgen data alleen via drie leesfuncties (`getChallenges`, `getCapacity`, `getProgress`). Er bestaat geen schrijffunctie, dus een model kan nooit iets aanpassen, ook niet als iemand het daartoe probeert te verleiden.
+- De leeslaag houdt zelf bij welke functies zijn aangeroepen. Daardoor is "gebaseerd op" in het scherm een feit en geen bewering van het model.
+- Als Ollama niet draait, antwoordt de regelgebaseerde adapter en staat dat erbij. De gebruiker krijgt dus altijd een antwoord en ziet waar het vandaan komt.
+- Volgende keer zou ik eerder testen met een nepserver, zoals ik hier voor Ollama deed. Zo kon ik de adapter bouwen en testen zonder dat het echte programma was geïnstalleerd.
+
+## Stap 5: AI-evalset (23 december 2026)
+
+- Ik heb 22 vaste vragen gemaakt met de feiten die in een goed antwoord moeten staan, en een script dat per vraag geslaagd of gezakt meldt.
+- De test kijkt naar feiten en niet naar de precieze zin. Daardoor werkt dezelfde set voor de regelgebaseerde adapter en voor een taalmodel dat elke keer anders formuleert.
+- Een feit telt alleen als heel woord of heel getal. Anders zou "6" ook gevonden worden in "36" en slaagt een fout antwoord per ongeluk.
+- De data is bevroren op één moment met een vaste klok, dus het goede antwoord verandert nooit. De regelgebaseerde adapter moet in CI slagen, Ollama draai ik met de hand omdat een model niet elke keer hetzelfde zegt.
+- Volgende keer schrijf ik de evalvragen voordat ik de assistent bouw. Dan weet ik vooraf welke vragen hij moet kunnen en bouw ik niets wat niemand vraagt.
+
+## Stap 6: Visuele afwerking (23 december 2026)
+
+- Ik heb een donker thema gebouwd met een vaste kleur per categorie, een animatie bij een opgeloste challenge, confetti bij first blood en sneltoetsen voor het bord.
+- Alle kleuren staan als variabelen op één plek. Het contrast heb ik uitgerekend in plaats van geschat, en de categorie staat altijd ook als tekst op de kaart, zodat niemand op kleur alleen hoeft te vertrouwen.
+- Een viering wordt ook uitgesproken voor schermlezers, en wie in zijn systeem minder beweging heeft gevraagd krijgt geen animatie.
+- Sneltoetsen doen niets terwijl je typt en je kunt ze uitzetten. Losse lettertoetsen kunnen anders mensen met spraakbesturing in de weg zitten.
+- Volgende keer kijk ik eerder naar een echte schermafbeelding. De lijn in de grafiek was onzichtbaar door een kleurvariabele op de verkeerde plek, en dat zag geen enkele test maar ik wel meteen in beeld.
+
+## Extra: eigen illustraties (23 december 2026)
+
+- Ik heb negen eigen plaatjes toegevoegd: een icoon per categorie, een first-blood figuurtje, een logo en een illustratie voor een lege kolom.
+- De plaatjes zijn alleen versiering. Ze hebben een lege alt-tekst en de categorie staat nog steeds als tekst op de kaart, zodat een schermlezer niets dubbel voorleest en niemand informatie mist.
+- De bestanden staan in `frontend/public/art` met vaste namen. De kaart bouwt de bestandsnaam uit de categorie, dus voor een nieuw icoon hoef ik alleen het bestand te vervangen.
+- Volgende keer spreek ik vooraf de bestandsnamen, maten en achtergrondkleur af, zoals nu. Daardoor pasten de plaatjes in één keer en hoefde ik niets bij te snijden.
+
+## Extra: spelelementen (23 december 2026)
+
+- Ik heb een spellaag gebouwd: XP en levels per speler, een ranglijst, vier badges en teammijlpalen op 25, 50, 75 en 100 procent van de punten.
+- Alles wordt uitgerekend uit het bord en er wordt niets extra opgeslagen. Daardoor kan de ranglijst nooit afwijken van de challenges, en heb ik geen nieuwe database nodig.
+- Gelogde uren geven geen XP, want dan beloon je het invullen van grote getallen. De teammijlpaal krijgt de grootste animatie, zodat samenwerken belangrijker voelt dan de persoonlijke ranglijst.
+- De frontend vergelijkt de stand voor en na een wijziging en viert alleen winst. De animaties zijn alleen CSS en staan uit als iemand minder beweging wil.
+- Volgende keer bewaar ik de geschiedenis van statuswijzigingen. Dan kan ik ook badges geven voor het loskrijgen van een vastgelopen challenge, en hoeft de Speedrunner badge niet te vertrouwen op zelf ingevulde uren.

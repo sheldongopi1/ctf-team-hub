@@ -1,0 +1,179 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+
+export type Category = 'WEB' | 'CRYPTO' | 'PWN' | 'REVERSING' | 'FORENSICS' | 'MISC';
+export type Status = 'OPEN' | 'IN_PROGRESS' | 'STUCK' | 'SOLVED';
+
+/** One CTF competition with a fixed start and end. Dates arrive as ISO strings. */
+export interface CtfEvent {
+  id: number;
+  name: string;
+  start: string;
+  end: string;
+}
+
+export interface Player {
+  name: string;
+  availableHours: number;
+}
+
+/** One CTF challenge, as the Spring Boot API returns it. */
+export interface Challenge {
+  id: number;
+  eventId: number;
+  name: string;
+  category: Category;
+  points: number;
+  status: Status;
+  assignee: string | null;
+  estimateHours: number;
+  hoursSpent: number;
+  solvedAt: string | null;
+  firstBlood: boolean;
+}
+
+/** Hours of one player, or of the whole team. Calculated by the backend. */
+export interface CapacityLine {
+  name: string;
+  availableHours: number;
+  spentHours: number;
+  plannedHours: number;
+  remainingHours: number;
+  overloaded: boolean;
+}
+
+export interface Capacity {
+  players: CapacityLine[];
+  team: CapacityLine;
+}
+
+/** Cumulative points solved at one moment. */
+export interface ProgressPoint {
+  time: string;
+  solvedPoints: number;
+  solvedByCategory: Partial<Record<Category, number>>;
+}
+
+/** Burn-up data of one event. Calculated by the backend. */
+export interface Progress {
+  start: string;
+  end: string;
+  totalPoints: number;
+  totalByCategory: Partial<Record<Category, number>>;
+  points: ProgressPoint[];
+}
+
+export interface Badge {
+  code: string;
+  title: string;
+  description: string;
+}
+
+/** One player on the leaderboard. Calculated by the backend from the solved challenges. */
+export interface PlayerScore {
+  rank: number;
+  name: string;
+  xp: number;
+  level: number;
+  xpIntoLevel: number;
+  xpForNextLevel: number;
+  solves: number;
+  firstBloods: number;
+  badges: Badge[];
+}
+
+/** A share of the event's points that the whole team works towards. */
+export interface Milestone {
+  percent: number;
+  points: number;
+  reached: boolean;
+  reachedAt: string | null;
+}
+
+export interface Game {
+  leaderboard: PlayerScore[];
+  milestones: Milestone[];
+}
+
+/** What the assistant answers, whichever adapter is behind it. */
+export interface Answer {
+  text: string;
+  /** The read-only functions the answer is based on, for example "getCapacity". */
+  sources: string[];
+  adapter: string;
+}
+
+/** The fields a team member can change on the board. All of them are always sent. */
+export interface ChallengeUpdate {
+  status: Status;
+  assignee: string | null;
+  hoursSpent: number;
+  firstBlood: boolean;
+}
+
+/**
+ * Turns one change on a card into the full update for the API.
+ * Kept as a plain function so the board rules can be tested without a component.
+ */
+export function nextUpdate(
+  challenge: Challenge,
+  change: Partial<ChallengeUpdate>,
+): ChallengeUpdate {
+  const update: ChallengeUpdate = {
+    status: challenge.status,
+    assignee: challenge.assignee,
+    hoursSpent: challenge.hoursSpent,
+    firstBlood: challenge.firstBlood,
+    ...change,
+  };
+  // Picking someone for an open challenge means they start on it.
+  if (change.assignee && challenge.status === 'OPEN' && change.status === undefined) {
+    update.status = 'IN_PROGRESS';
+  }
+  if (update.status === 'OPEN') {
+    update.assignee = null;
+  }
+  if (update.status !== 'SOLVED') {
+    update.firstBlood = false;
+  }
+  return update;
+}
+
+/** Talks to the backend. During `ng serve` the dev proxy forwards /api to Spring Boot. */
+@Injectable({ providedIn: 'root' })
+export class HubService {
+  private readonly http = inject(HttpClient);
+
+  getEvents(): Observable<CtfEvent[]> {
+    return this.http.get<CtfEvent[]>('/api/events');
+  }
+
+  getPlayers(): Observable<Player[]> {
+    return this.http.get<Player[]>('/api/players');
+  }
+
+  getChallenges(eventId: number): Observable<Challenge[]> {
+    return this.http.get<Challenge[]>(`/api/events/${eventId}/challenges`);
+  }
+
+  getCapacity(eventId: number): Observable<Capacity> {
+    return this.http.get<Capacity>(`/api/events/${eventId}/capacity`);
+  }
+
+  getProgress(eventId: number): Observable<Progress> {
+    return this.http.get<Progress>(`/api/events/${eventId}/progress`);
+  }
+
+  getGame(eventId: number): Observable<Game> {
+    return this.http.get<Game>(`/api/events/${eventId}/game`);
+  }
+
+  askAssistant(eventId: number, question: string): Observable<Answer> {
+    return this.http.post<Answer>(`/api/events/${eventId}/assistant`, { question });
+  }
+
+  updateChallenge(id: number, update: ChallengeUpdate): Observable<Challenge> {
+    return this.http.put<Challenge>(`/api/challenges/${id}`, update);
+  }
+}

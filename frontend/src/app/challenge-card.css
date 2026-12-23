@@ -1,0 +1,127 @@
+article {
+  position: relative;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  /* The category color as a stripe; the category name next to it says the same in text. */
+  border-left: 4px solid var(--cat);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+h3 {
+  margin: 0.25rem 0;
+  font-size: 1rem;
+}
+
+p {
+  margin: 0;
+}
+
+.summary {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.category {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.first-blood {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--danger);
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+label {
+  display: grid;
+  gap: 0.125rem;
+}
+
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+select,
+input[type='number'] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.25rem;
+  background: var(--panel);
+}
+
+/* Solved: the card pops once and a green ring fades out. */
+article.celebrate {
+  animation: solved-pop 700ms ease-out;
+}
+
+@keyframes solved-pop {
+  0% {
+    transform: scale(0.96);
+    box-shadow: 0 0 0 0 var(--good);
+  }
+  40% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+/* First blood: twelve small sprites fly out from the middle of the card. */
+.burst {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  pointer-events: none;
+}
+
+.burst i {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px;
+  background: url('/art/first-blood.png') center / contain no-repeat;
+  opacity: 0;
+  animation: fly 900ms ease-out;
+}
+
+@keyframes fly {
+  from {
+    transform: rotate(calc(var(--i) * 30deg)) translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: rotate(calc(var(--i) * 30deg)) translateY(-96px) scale(0.4);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .burst {
+    display: none;
+  }
+}

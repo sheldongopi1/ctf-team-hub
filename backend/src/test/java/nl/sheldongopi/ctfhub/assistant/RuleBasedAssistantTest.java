@@ -1,0 +1,157 @@
+package nl.sheldongopi.ctfhub.assistant;
+
+import static nl.sheldongopi.ctfhub.event.EventStore.LIVE_EVENT_ID;
+import static nl.sheldongopi.ctfhub.event.EventStore.PAST_EVENT_ID;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
+import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
+
+class RuleBasedAssistantTest {
+
+    private final TestHub hub = new TestHub();
+
+    private Answer ask(String question) {
+        return hub.ruleBased.ask(LIVE_EVENT_ID, question);
+    }
+
+    @Test
+    void capacityListsFreePlayersMostFreeFirstAndNamesTheOverloaded() {
+        Answer answer = ask("Who still has capacity?");
+
+        assertThat(answer.text()).startsWith("3 players still have capacity:")
+                .containsSubsequence("Sheldon: 6 h free", "Maya: 5.5 h free", "Noor: 3.5 h free")
+                .endsWith("Overloaded: Jax.");
+        assertThat(answer.sources()).containsExactly("getCapacity");
+        assertThat(answer.adapter()).isEqualTo("rule-based");
+    }
+
+    @Test
+    void overloadedExplainsWhy() {
+        assertThat(ask("Is anyone overloaded?").text())
+                .isEqualTo("Jax is overloaded: 3 h of planned work but only 0.5 h left.");
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "is anyone overloaded").text()).isEqualTo("Nobody is overloaded.");
+    }
+
+    @Test
+    void stuckCanBeNarrowedToACategory() {
+        assertThat(ask("Which challenges are stuck?").text())
+                .startsWith("2 challenges are stuck:").contains("Heap of Trouble", "Padding Oracle");
+
+        Answer crypto = ask("Which crypto challenges are stuck?");
+        assertThat(crypto.text()).startsWith("1 crypto challenge is stuck:")
+                .contains("Padding Oracle (CRYPTO, 350 points, stuck), Noor, 5 h spent")
+                .doesNotContain("Heap of Trouble");
+        assertThat(crypto.sources()).containsExactly("getChallenges");
+
+        assertThat(ask("Any web challenges stuck?").text()).isEqualTo("No web challenges are stuck.");
+    }
+
+    @Test
+    void pickNextPrefersPointsPerHourAndChecksWhoHasTime() {
+        Answer answer = ask("What should we pick next?");
+
+        // Lattice Lunch gives 450 / 6 = 75 points per hour, more than the other open challenges.
+        assertThat(answer.text()).startsWith("Pick Lattice Lunch next (CRYPTO, 450 points, about 6 h)")
+                .contains("Sheldon has the most free time (6 h), enough for it.")
+                .contains("After that: Crackme 1", "Stack Smash");
+        assertThat(answer.sources()).containsExactly("getChallenges", "getCapacity");
+    }
+
+    @Test
+    void pickNextSaysSoWhenNothingIsOpen() {
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "what should we pick next").text())
+                .isEqualTo("There are no open challenges left to pick.");
+    }
+
+    @Test
+    void scoreGivesTheTotalAndEveryCategory() {
+        Answer answer = ask("How many points do we have?");
+
+        assertThat(answer.text()).startsWith("The team has 600 of 2800 points (21%).")
+                .contains("- WEB: 350 of 350", "- CRYPTO: 0 of 1000");
+        assertThat(answer.sources()).containsExactly("getProgress");
+        assertThat(ask("What is our crypto score?").text()).isEqualTo("CRYPTO: 0 of 1000 points solved.");
+    }
+
+    @Test
+    void timeLeftUsesTheClock() {
+        assertThat(ask("How much time is left?").text()).isEqualTo("The event ends in 13 h 30 min.");
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "how much time is left").text()).isEqualTo("The event has ended.");
+    }
+
+    @Test
+    void workingOnListsInProgressOrOnePlayer() {
+        assertThat(ask("Who is working on what?").text())
+                .startsWith("3 challenges are in progress:").contains("Baby RSA", "Hidden in Plain Sight", "Log Jam");
+        assertThat(ask("What is Noor working on?").text())
+                .startsWith("Noor is on:").contains("Padding Oracle", "Log Jam").doesNotContain("Packet Soup");
+    }
+
+    @Test
+    void aChallengeNameGivesThatChallenge() {
+        assertThat(ask("Who is working on Baby RSA?").text())
+                .isEqualTo("Baby RSA (CRYPTO, 200 points) is in progress, with Sheldon, 2 h spent of an estimated 3 h.");
+    }
+
+    @Test
+    void openSolvedAndFirstBlood() {
+        assertThat(ask("Which challenges are open?").text())
+                .startsWith("3 challenges are open:").containsSubsequence("Lattice Lunch", "Stack Smash", "Crackme 1");
+        assertThat(ask("What have we solved?").text()).startsWith("4 challenges are solved:");
+        assertThat(ask("Did we get a first blood?").text()).startsWith("First blood on:").contains("Sanity Check");
+    }
+
+    @Test
+    void leaderboardRanksByXpAndCountsTheFirstBloodBonus() {
+        Answer answer = ask("Who is leading?");
+
+        // Jax solved 250 points; Maya has 50 points plus the 100 XP first blood bonus.
+        assertThat(answer.text()).startsWith("Jax is leading with 250 XP.")
+                .containsSubsequence("1. Jax: 250 XP, level 2, 1 solve", "2. Noor: 200 XP, level 2",
+                        "3. Maya: 150 XP, level 1", "4. Sheldon: 100 XP, level 1");
+        assertThat(answer.sources()).containsExactly("getGame");
+    }
+
+    @Test
+    void badgesForOnePlayerOrEveryone() {
+        assertThat(ask("Which badges does Maya have?").text())
+                .isEqualTo("Maya has 1 badge:\n- First Blood: Solved a challenge before every other team");
+        assertThat(ask("Which badges does Sheldon have?").text()).isEqualTo("Sheldon has no badges yet.");
+        assertThat(ask("Who has badges?").text()).startsWith("Badges so far:")
+                .contains("- Jax: Speedrunner", "- Maya: First Blood");
+    }
+
+    @Test
+    void milestonesSayWhatIsReachedAndWhatIsNext() {
+        assertThat(ask("Which milestones have we reached?").text())
+                .isEqualTo("No team milestones reached yet.\nNext: 25% at 700 points.");
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "which milestones have we reached").text())
+                .isEqualTo("The team reached 25%, 50% of the points.\nNext: 75% at 488 points.");
+    }
+
+    @Test
+    void anUnknownQuestionGetsHelpAndNoSources() {
+        Answer answer = ask("What is the weather like?");
+
+        assertThat(answer.text()).startsWith("I can answer a few kinds of questions");
+        assertThat(answer.sources()).isEmpty();
+    }
+
+    @Test
+    void answersFollowTheBoard() {
+        // Jax hands Heap of Trouble back, so he is no longer overloaded.
+        hub.store.update(9, new ChallengeUpdate(Status.OPEN, null, 3, false));
+
+        assertThat(ask("Is anyone overloaded?").text()).isEqualTo("Nobody is overloaded.");
+    }
+
+    @Test
+    void hoursAreShortButExact() {
+        assertThat(RuleBasedAssistant.hours(6)).isEqualTo("6 h");
+        assertThat(RuleBasedAssistant.hours(2.5)).isEqualTo("2.5 h");
+        assertThat(RuleBasedAssistant.hours(0.1 + 0.2)).isEqualTo("0.3 h");
+    }
+}

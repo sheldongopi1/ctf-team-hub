@@ -1,0 +1,50 @@
+<aside aria-labelledby="assistant-title">
+  <h2 id="assistant-title">Assistant</h2>
+  <p class="hint">Ask about this event. Answers come only from the hub's own data.</p>
+
+  <!-- aria-live makes screen readers read a new answer when it arrives -->
+  <ol class="log" aria-live="polite">
+    @for (exchange of exchanges(); track $index) {
+      <li>
+        <p class="question">{{ exchange.question }}</p>
+        @if (exchange.answer; as answer) {
+          <p class="answer">{{ answer.text }}</p>
+          <p class="meta">
+            Based on:
+            @for (source of answer.sources; track source) {
+              <code>{{ source }}</code>
+            } @empty {
+              no hub data
+            }
+            · Answered by: {{ answer.adapter }}
+          </p>
+        } @else if (exchange.failed) {
+          <p class="answer failed">The assistant could not be reached. Is the backend running?</p>
+        } @else {
+          <p class="answer pending">Thinking…</p>
+        }
+      </li>
+    }
+  </ol>
+
+  <div class="examples">
+    @for (example of examples; track example) {
+      <button type="button" [disabled]="waiting()" (click)="ask(example)">{{ example }}</button>
+    }
+  </div>
+
+  <form (submit)="submit($event)">
+    <label for="assistant-question">Your question</label>
+    <div class="row">
+      <input
+        #box
+        id="assistant-question"
+        type="text"
+        maxlength="500"
+        autocomplete="off"
+        placeholder="Who still has capacity?"
+      />
+      <button type="submit" [disabled]="waiting()">Ask</button>
+    </div>
+  </form>
+</aside>

@@ -1,0 +1,89 @@
+aside {
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+p {
+  margin: 0;
+}
+
+.hint,
+.numbers {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  padding: 0.5rem 0.75rem;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: var(--card);
+}
+
+li.overloaded {
+  border-color: var(--danger);
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.warning {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.bar {
+  position: relative;
+  display: flex;
+  height: 0.5rem;
+  margin: 0.375rem 0;
+  border-radius: 4px;
+  background: var(--hairline);
+  overflow: hidden;
+}
+
+.spent {
+  background: var(--accent);
+}
+
+/* Striped, so planned differs from spent by pattern and not only by color. */
+.planned {
+  background: repeating-linear-gradient(45deg, var(--accent) 0 3px, var(--hairline) 3px 7px);
+}
+
+.limit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--text);
+}
+
+.level {
+  margin-left: 0.25rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.6875rem;
+}

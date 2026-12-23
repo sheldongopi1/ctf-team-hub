@@ -1,0 +1,154 @@
+# Plan: CTF Team Hub, "Flamboyant" edition
+
+Status: **approved on 2026-12-23**, with the recommended answer to every open question. Branch: `flamboyant`.
+
+| Step | State |
+|---|---|
+| 1. Event board | done |
+| 2. Capacity | done |
+| 3. Progress over time | done |
+| 4. AI assistant | done |
+| 5. AI eval set and CI | done |
+| 6. Visual polish | done |
+
+Not verified yet: the Ollama adapter against a real model (Ollama is not installed on this PC), the CI workflow on GitHub (nothing was pushed) and the Docker image (Docker was not running).
+
+Changes to the plan made in step 1:
+- The update endpoint is `PUT /api/challenges/{id}` with all editable fields, not `PATCH`. Reason: a null assignee then clearly means "nobody".
+- Status and assignee are changed with dropdowns, not buttons. Reason: a native dropdown is keyboard accessible and takes less room on a card.
+- The demo event is placed around the current time instead of on fixed dates, so new solves fall inside the event. Tests use a fixed clock.
+- (Step 2) Planned hours are the work left on unsolved challenges (estimate minus hours spent, never below zero), and a player is overloaded when planned is more than the hours left (available minus spent). Reason: comparing the full estimate with the full availability would miss someone who already used most of their hours.
+- (Step 3) The burn-up series has one sample per full hour plus one at "now", so a fresh solve shows up at once and the line never runs into the future.
+- From step 3 on the steps run without a stop in between, as Sheldon asked on 2026-12-23.
+- (Step 4) The read-only API records which functions an adapter called, so the sources shown in the UI are a fact and not a claim by the adapter.
+- (Step 5) The eval runner is a JUnit test with one dynamic test per question. CI calls Maven as `sh ./mvnw`, because `mvnw` is not marked executable in git.
+- (Step 6) Single-key shortcuts can be switched off in the help dialog, and the theme is dark only.
+- The "I am" dropdown moves to step 6, where the "assign to me" shortcut needs it.
+
+## 1. What exists now
+
+| Part | What is there |
+|---|---|
+| Backend | Java 25, Spring Boot 4.1.1 (webmvc, validation, actuator), Maven wrapper. One record `Challenge(name, category, points, status, assignee)` and one endpoint `GET /api/challenges` that returns six hard-coded challenges. |
+| Frontend | Angular 22 (standalone, signals), TypeScript 6, Vitest. One `App` component: three columns (open, in progress, solved) and a team score. Plain CSS, light theme. |
+| Data | **No database and no write actions.** Everything is a fixed list in `ChallengeController`. There are no events, no players, no hours and no timestamps. |
+| Run | `backend: ./mvnw spring-boot:run` (port 8081), `frontend: npm start` (port 4200, proxies `/api`). One Docker image holds both. |
+| Tests | Backend: 2 tests (context loads, one controller test). Frontend: 1 component test. All pass today. |
+| Build | `./mvnw package` and `npx ng build`. Both pass today. |
+| Lint | **None.** Prettier is installed but has no script, and `prettier --check` currently fails on 9 files. |
+| CI | **None.** There is no `.github/workflows`. |
+| Secrets | `.env` is already in `.gitignore` and `.dockerignore`. There is no `.env.example` yet. |
+
+### Important difference with the master prompt
+The master prompt describes the internship stack (React, Python engine). This repo is **Angular + Spring Boot**. I keep this stack, as the prompt asks. In practice:
+
+- The "Python data engine" becomes plain Java service classes in the backend.
+- The read-only functions get Java names: `getChallenges`, `getCapacity`, `getProgress`.
+- The eval "script" becomes a JUnit test plus a Maven command, so no second language is needed.
+
+None of the six features is impossible in this stack, so I do not need to add anything new.
+
+## 2. How each feature fits
+
+### Foundation (part of step 1)
+The features need data that does not exist yet, so step 1 starts with the model:
+
+- `CtfEvent(id, name, start, end)`
+- `Player(name, availableHours)`
+- `Challenge` gains: `id`, `eventId`, status `STUCK`, `estimateHours`, `hoursSpent`, `solvedAt`, `firstBlood`.
+- An `EventStore` class that keeps everything **in memory**, filled with invented demo data at startup. Reason: the rules say no new database, and an in-memory store behind one class is the smallest thing that allows write actions. A real database can replace that one class later.
+
+### 1. Event board
+- Backend: `GET /api/events`, `GET /api/events/{id}/challenges`, `PATCH /api/challenges/{id}` (status, assignee, hours spent). Validation with the existing validation starter.
+- Frontend: event picker, a fourth column "Stuck", and per card: category, points, assignee, hours spent, with buttons to change status and assignee.
+- Reason for buttons and not drag and drop: buttons work with a keyboard out of the box and need no library.
+
+### 2. Capacity
+- Backend: `CapacityService` computes per player: available hours, planned hours (sum of estimates of their unsolved challenges), spent hours, remaining hours, and an `overloaded` flag. Team totals are the sum. `GET /api/events/{id}/capacity`.
+- Frontend: a capacity panel with one bar per player and a warning label (text and icon, not only color) when planned is more than available.
+- Reason for computing in the backend: the assistant needs the same numbers, so one source prevents two different answers.
+
+### 3. Progress over time
+- Backend: `ProgressService` builds a burn-up series from `solvedAt`: cumulative points per hour of the event, in total and per category, plus the total points available as the target line. `GET /api/events/{id}/progress`.
+- Frontend: a hand-written SVG line chart component with a category toggle and a data table as text alternative.
+- Reason for hand-written SVG: one line chart does not justify a chart library (YAGNI, no new dependency).
+
+### 4. AI assistant (free)
+- Backend, package `assistant`:
+  - `interface Assistant { Answer ask(long eventId, String question); }`
+  - `Answer(text, sources, adapter)` where `sources` lists which read-only functions were used.
+  - `HubReadApi` with only `getChallenges`, `getCapacity`, `getProgress`. Both adapters get only this object, so they cannot write or run SQL.
+  - `RuleBasedAssistant` (default): keyword matching for a small set of question types (who has capacity, who is overloaded, stuck per category, open per category, what to pick next, score and progress, who works on what). Unknown questions get an honest "I can answer these kinds of questions" reply.
+  - `OllamaAssistant` (optional): calls the local Ollama HTTP API with the JDK `HttpClient`, sends the hub data as context, and falls back to the rule-based adapter when Ollama does not answer.
+  - `POST /api/events/{id}/assistant`.
+- Frontend: a chat panel; under each answer a line "Based on: getCapacity, getChallenges" and which adapter answered.
+- Config: `OLLAMA_URL`, `OLLAMA_MODEL`, `ASSISTANT_ADAPTER` in `.env`, loaded with Spring's `spring.config.import=optional:file:.env[.properties]`. Add `.env.example`. Reason: Spring can read the file itself, so no dotenv package is needed.
+- A paid adapter later only needs a third class that implements `Assistant`.
+
+### 5. AI eval set
+- `tests/ai_eval/questions.json`: about 20 questions, each with `mustContain` (and where useful `mustNotContain`) facts, against a fixed eval event so the answers never change.
+- `tests/ai_eval/README.md`: how to run and how to read the report.
+- Runner: a JUnit test in the backend that reads the JSON and prints pass or fail per question.
+  - Rule-based: runs in the normal `./mvnw test`, so it runs in CI.
+  - Ollama: `./mvnw test -Dai.eval.adapter=ollama`, by hand.
+- CI: add `.github/workflows/ci.yml` (backend tests, frontend format check, tests and build). GitHub Actions is free for a public repo.
+- Reason for JUnit and not a Python script: it reuses the existing test tooling and needs no second runtime.
+
+### 6. Visual polish
+- Dark theme with CSS variables, one color per category, checked for WCAG AA contrast. Category is always also shown as text.
+- Short CSS animation when a card moves to solved, a small CSS-only confetti burst for first blood.
+- Keyboard shortcuts: move between cards, change status, assign to me, open the assistant, `?` for a help overlay.
+- Visible focus states, and `prefers-reduced-motion` switches all animation off.
+- Reason for CSS only: no animation library is needed for two small effects.
+
+## 3. Proposed order
+
+I keep the order of the master prompt: **1 → 2 → 3 → 4 → 5 → 6**, one step at a time, stopping after each.
+
+1. **Event board** first, because it creates the data model and write actions that everything else reads.
+2. **Capacity** next, because it needs hours and assignees from step 1.
+3. **Progress**, because it needs `solvedAt` from step 1.
+4. **Assistant** after 1 to 3, because its three read-only functions are exactly the outputs of those steps.
+5. **Eval set** right after the assistant, while the question types are fresh. CI is added here.
+6. **Polish** last, so the styling is done once on a stable UI and not redone after each feature.
+
+One small addition to step 1: a `lint` script (`prettier --check`) and a one-time format run, so "run lint" means something from the start.
+
+## 4. Risks
+
+| Risk | What I do about it |
+|---|---|
+| In-memory data is lost on restart. | Accepted for a practice project; demo data is reseeded. The store sits behind one class. |
+| Burn-up needs solve times spread over an event. | The demo event gets invented `solvedAt` values, with fixed dates so tests are stable. |
+| Rule-based matching is brittle for free wording. | Keep the question set small, answer honestly when a question is not recognized, and let the eval set guard it. |
+| Ollama is not installed on this PC. | I test the adapter against a fake HTTP server. A real run needs you to install Ollama (free) and run the eval by hand. |
+| Local model answers are not deterministic. | That is why only the rule-based adapter must pass in CI. |
+| Prettier fails on 9 files today, probably Windows line endings. | Fix once in step 1 with a `.gitattributes` or `endOfLine` setting, as a separate small change. |
+| Angular 22 and Spring Boot 4 are very new. | I check the installed versions' APIs instead of assuming older ones. |
+| `App` component grows too big. | Split into small standalone components (board, capacity, chart, chat) as each feature arrives. No router and no state library. |
+| README mentions CTFNote and a CTFtime import. | Out of scope here. I use only your code and invented demo data. |
+
+## 5. Open questions
+
+Each has my recommendation; say "ok" to accept them all.
+
+1. **Persistence:** in-memory with demo data (recommended), or do you want a database now? A database would be a new dependency and needs your approval.
+2. **Assignee:** one player per challenge (recommended, keeps capacity maths simple), or several?
+3. **Time spent:** typed in as hours per challenge (recommended), or a start/stop timer?
+4. **Planned capacity:** each challenge gets an `estimateHours` field and planned = sum of estimates of a player's unsolved challenges. Agree?
+5. **First blood:** the hub has no data about other teams, so I propose a "first blood" checkbox when you mark a challenge solved. Agree?
+6. **CI:** add GitHub Actions in step 5 (recommended), or already in step 1?
+7. **"Me":** there are no accounts, so "assign to me" needs a simple "I am: [player]" dropdown stored in the browser. Agree? Real accounts stay out of scope.
+8. **Language:** UI and code stay in English, `LEARNING.md` in Dutch. Agree?
+
+## Extra after the six steps: art and game layer (23 December 2026)
+
+Not in the master prompt; asked for afterwards.
+
+- **Art:** nine PNG files in `frontend/public/art` (category icons, first-blood sprite, logo, empty column). Decoration only, empty alt text.
+- **Game layer:** `game/GameService` works out XP, levels, a leaderboard, four badges and four team milestones from the board. Nothing extra is stored. Endpoint: `GET /api/events/{id}/game`.
+- **Deviation from the master prompt:** the assistant got a fourth read-only function, `getGame`, next to the three the prompt names. It only reads, like the others.
+- **Rules:** XP = points of solved challenges + 100 per first blood; a level every 200 XP; hours logged give no XP. Milestones at 25, 50, 75 and 100% of the event's points.
+- **Frontend:** leaderboard panel, level chip in the capacity panel, milestone marks on the burn-up chart, toasts and CSS animations for level-up, badge, rank change and milestone. All switch off with reduced motion.
+- **Eval:** five game questions added, 27 in total.
+- **Known limits:** "Speedrunner" trusts the hours a player logs; milestones use solve order, so reopening a challenge can un-reach one; celebrations only show for changes made in this browser tab.

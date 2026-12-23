@@ -1,0 +1,36 @@
+<aside aria-labelledby="leaderboard-title">
+  <h2 id="leaderboard-title">Leaderboard</h2>
+  <p class="hint">XP comes from solved points, plus 100 for a first blood. A level every 200 XP.</p>
+
+  <ol>
+    @for (score of game().leaderboard; track score.name) {
+      <li [class.moved-up]="movedUp(score.name)" [class.level-up]="leveledUp(score.name)">
+        <span class="rank" [attr.aria-label]="'Rank ' + score.rank">{{ score.rank }}</span>
+        <div class="details">
+          <p class="who">
+            <strong>{{ score.name }}</strong>
+            <span class="level">Level {{ score.level }}</span>
+          </p>
+          <!-- The numbers below say the same as the bar, so the bar is hidden from screen readers. -->
+          <div class="xpbar" aria-hidden="true">
+            <span [style.width.%]="levelProgress(score)"></span>
+          </div>
+          <p class="numbers">
+            {{ score.xp }} XP · {{ score.xpIntoLevel }} of {{ score.xpForNextLevel }} to level
+            {{ score.level + 1 }} · {{ score.solves }} solved · {{ score.firstBloods }} first blood
+          </p>
+          @if (score.badges.length > 0) {
+            <ul class="badges" [attr.aria-label]="'Badges of ' + score.name">
+              @for (badge of score.badges; track badge.code) {
+                <li [class.new]="isNew(score.name, badge.code)" [title]="badge.description">
+                  {{ badge.title }}
+                  <span class="visually-hidden">: {{ badge.description }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      </li>
+    }
+  </ol>
+</aside>
