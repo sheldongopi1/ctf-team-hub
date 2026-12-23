@@ -3,6 +3,7 @@ package nl.sheldongopi.ctfhub.event;
 import static nl.sheldongopi.ctfhub.challenge.Challenge.Status.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.entry;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -15,6 +16,7 @@ import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
+import nl.sheldongopi.ctfhub.challenge.Note;
 
 class EventStoreTest {
 
@@ -145,5 +147,37 @@ class EventStoreTest {
         assertThat(store.players()).contains(new Player("Maya", 9));
         assertThat(store.update(10, new ChallengeUpdate(IN_PROGRESS, "Maya", 0, false))).isPresent();
         assertThat(store.setAvailableHours("Mallory", 9)).isEmpty();
+    }
+
+    @Test
+    void aNoteIsStoredTrimmed() {
+        assertThat(store.setNote(1, "  see notes.txt \n")).contains(new Note(1, "see notes.txt"));
+
+        assertThat(store.notes(EventStore.LIVE_EVENT_ID)).containsEntry(1L, "see notes.txt");
+        assertThat(store.setNote(999, "x")).isEmpty();
+    }
+
+    @Test
+    void aBlankNoteClearsIt() {
+        assertThat(store.setNote(8, " \n ")).contains(new Note(8, ""));
+
+        assertThat(store.notes(EventStore.LIVE_EVENT_ID)).containsOnlyKeys(9L);
+    }
+
+    @Test
+    void deletingAChallengeRemovesItsNote() {
+        store.delete(8);
+
+        assertThat(store.notes(EventStore.LIVE_EVENT_ID)).containsOnlyKeys(9L);
+        assertThat(store.setNote(8, "x")).isEmpty();
+    }
+
+    @Test
+    void notesOfAnotherEventAreNotReturned() {
+        // 13 is a challenge of the past event.
+        store.setNote(13, "old");
+
+        assertThat(store.notes(EventStore.LIVE_EVENT_ID)).containsOnlyKeys(8L, 9L);
+        assertThat(store.notes(EventStore.PAST_EVENT_ID)).containsExactly(entry(13L, "old"));
     }
 }

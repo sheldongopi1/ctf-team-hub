@@ -6,10 +6,12 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -366,5 +369,48 @@ class EventApiTest {
     @Test
     void theActivityOfAnUnknownEventIsNotFound() throws Exception {
         mvc.perform(get("/api/events/999/activity")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void theSeededNotesOfTheLiveEventAreReturned() throws Exception {
+        mvc.perform(get("/api/events/1/notes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$['8']").value(startsWith("Tried a padding oracle script")))
+                .andExpect(jsonPath("$['9']").value(startsWith("Use-after-free")));
+        mvc.perform(get("/api/events/2/notes"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{}", JsonCompareMode.STRICT));
+        mvc.perform(get("/api/events/999/notes")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aNoteCanBeWrittenAndCleared() throws Exception {
+        mvc.perform(put("/api/challenges/10/notes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\": \"  files in pwn/stack  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.challengeId").value(10))
+                .andExpect(jsonPath("$.text").value("files in pwn/stack"));
+        mvc.perform(get("/api/events/1/notes")).andExpect(jsonPath("$['10']").value("files in pwn/stack"));
+
+        mvc.perform(put("/api/challenges/10/notes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\": \"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value(""));
+        mvc.perform(get("/api/events/1/notes")).andExpect(jsonPath("$['10']").doesNotExist());
+    }
+
+    @Test
+    void aBadNoteIsRejected() throws Exception {
+        String longest = "{\"text\": \"" + "a".repeat(2000) + "\"}";
+        mvc.perform(put("/api/challenges/10/notes").contentType(MediaType.APPLICATION_JSON).content(longest))
+                .andExpect(status().isOk());
+        for (String body : new String[] {longest.replace("\"}", "a\"}"), "{}", "{\"text\": null}"}) {
+            mvc.perform(put("/api/challenges/10/notes").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(put("/api/challenges/999/notes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\": \"x\"}"))
+                .andExpect(status().isNotFound());
     }
 }

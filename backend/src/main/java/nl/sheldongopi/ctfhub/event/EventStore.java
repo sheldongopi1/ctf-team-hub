@@ -25,6 +25,7 @@ import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
+import nl.sheldongopi.ctfhub.challenge.Note;
 
 /**
  * Keeps all hub data in memory, filled with invented demo data at startup. Everything is lost
@@ -53,6 +54,8 @@ public class EventStore {
     private final Map<Long, Challenge> challenges = new LinkedHashMap<>();
     // Only counts up, so the id of a deleted challenge is never given to another one.
     private long lastId;
+    // Challenge id to note. Kept apart from Challenge because notes are not part of the board rules.
+    private final Map<Long, String> notes = new HashMap<>();
     // Newest first; the id decides between entries of the same moment.
     private static final Comparator<Activity> NEWEST_FIRST =
             Comparator.comparing(Activity::time).thenComparingLong(Activity::id).reversed();
@@ -86,6 +89,10 @@ public class EventStore {
         seed(PAST_EVENT_ID, "Caesar Salad", CRYPTO, 100, SOLVED, "Sheldon", 1, 1, pastStart.plus(Duration.ofHours(2)), true);
         seed(PAST_EVENT_ID, "Login Bypass", WEB, 200, SOLVED, "Maya", 2, 3, pastStart.plus(Duration.ofHours(5)), false);
         seed(PAST_EVENT_ID, "Tiny Overflow", PWN, 300, STUCK, "Noor", 4, 6, null, false);
+
+        // The two stuck challenges of the live event: Padding Oracle and Heap of Trouble.
+        notes.put(8L, "Tried a padding oracle script, but the server blocks us after 50 requests; see scripts/oracle.py.");
+        notes.put(9L, "Use-after-free found in the delete option, no libc leak yet; the gdb log is in pwn/heap/.");
     }
 
     private void seed(long eventId, String name, Category category, int points, Status status, String assignee,
@@ -118,6 +125,36 @@ public class EventStore {
 
     public synchronized List<Challenge> challenges(long eventId) {
         return challenges.values().stream().filter(c -> c.eventId() == eventId).toList();
+    }
+
+    /** @return challenge id to note, only for the challenges of this event that have one */
+    public synchronized Map<Long, String> notes(long eventId) {
+        Map<Long, String> ofEvent = new LinkedHashMap<>();
+        for (Challenge c : challenges(eventId)) {
+            String note = notes.get(c.id());
+            if (note != null) {
+                ofEvent.put(c.id(), note);
+            }
+        }
+        return ofEvent;
+    }
+
+    /**
+     * Stores the note trimmed; a blank text removes it.
+     *
+     * @return the stored note, or empty when the challenge does not exist
+     */
+    public synchronized Optional<Note> setNote(long challengeId, String text) {
+        if (!challenges.containsKey(challengeId)) {
+            return Optional.empty();
+        }
+        String stripped = text.strip();
+        if (stripped.isEmpty()) {
+            notes.remove(challengeId);
+        } else {
+            notes.put(challengeId, stripped);
+        }
+        return Optional.of(new Note(challengeId, stripped));
     }
 
     /** @return the entries of one event, newest first */
@@ -170,6 +207,7 @@ public class EventStore {
         if (removed == null) {
             return false;
         }
+        notes.remove(challengeId);
         log(Kind.DELETED, removed, clock.instant());
         return true;
     }

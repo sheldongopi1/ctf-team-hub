@@ -1,6 +1,7 @@
 package nl.sheldongopi.ctfhub.event;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -23,6 +24,8 @@ import nl.sheldongopi.ctfhub.capacity.CapacityService;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
+import nl.sheldongopi.ctfhub.challenge.Note;
+import nl.sheldongopi.ctfhub.challenge.NoteText;
 import nl.sheldongopi.ctfhub.game.Game;
 import nl.sheldongopi.ctfhub.game.GameService;
 import nl.sheldongopi.ctfhub.progress.Progress;
@@ -86,6 +89,12 @@ public class EventController {
         return store.activity(eventId).stream().limit(EventStore.FEED_SIZE).toList();
     }
 
+    @GetMapping("/events/{eventId}/notes")
+    public Map<Long, String> notes(@PathVariable long eventId) {
+        requireEvent(eventId);
+        return store.notes(eventId);
+    }
+
     private void requireEvent(long eventId) {
         if (store.event(eventId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -95,6 +104,12 @@ public class EventController {
     @PutMapping("/challenges/{challengeId}")
     public Challenge update(@PathVariable long challengeId, @Valid @RequestBody ChallengeUpdate update) {
         return store.update(challengeId, update)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @PutMapping("/challenges/{challengeId}/notes")
+    public Note setNote(@PathVariable long challengeId, @Valid @RequestBody NoteText note) {
+        return store.setNote(challengeId, note.text())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
