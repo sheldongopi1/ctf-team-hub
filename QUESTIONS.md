@@ -119,16 +119,17 @@ backend restarts. I left edit and delete out until you want them.
   asked for dark, and every new color now has to be picked twice. It is one block in
   `styles.css` and one switch, so it is cheap to remove.
 
-### Q11. Three checks that need you (not done)
+### Q11. Two checks that need you (Docker is done)
 
 I checked what this PC allows on 23 Dec 2026. What I could verify: the jar built the way
 the `Dockerfile` builds it (frontend copied into `resources/static`) starts and serves the
 page, the art, the API, the health check and the assistant; every step of the CI workflow
 passes when run by hand; `npm ci` accepts the lock file; `mvnw` is stored with LF endings.
 
-- **Docker image:** Docker is installed but Docker Desktop is not running, and a build pulls
-  three base images (about 1 GB). My pick: start Docker Desktop and run
-  `docker build -t ctf-team-hub .` once. Case against: none, it is free and local.
+- **Docker image:** verified on 23 Dec 2026. I started Docker Desktop, built the image
+  (`ctf-team-hub:local`, 521 MB) and ran it: page, art, API, health check and assistant all
+  answer on one port, and the process runs as the user `app`, not root. The image is still
+  on this PC; `docker rmi ctf-team-hub:local` removes it.
 - **Ollama with a real model:** Ollama is not installed. It needs an install and a model
   download of about 2 GB. My pick: only if you want to demo it; the adapter and its fallback
   are covered by tests against a fake server. Case against: a real model may answer in a

@@ -140,3 +140,9 @@
 - De tellers voor nieuwe id's gaan verder boven de geladen id's, zodat een nieuwe challenge nooit het id van een oude krijgt.
 - Ik heb het getest door te bewaren, een challenge te verwijderen en het bestand te laden. Daarna was de stand precies gelijk aan het bestand.
 - Volgende keer spreek ik bij twee bouwers die tegelijk werken eerst het contract tussen hun delen af, zoals hier. Daardoor pasten backend en frontend in één keer.
+
+## Docker image gecontroleerd (23 december 2026)
+
+- Het image is gebouwd uit de Dockerfile en gestart. De pagina, de plaatjes, de API en de assistent werken vanaf één poort, en het proces draait als gewone gebruiker.
+- Eerder had ik alleen de jar los getest. Dat zei niets over de basis-images en de gebruiker in de container, dus het echte image bouwen was nodig.
+- Volgende keer bouw ik het image meteen na elke wijziging aan de Dockerfile.

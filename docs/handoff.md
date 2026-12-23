@@ -30,8 +30,7 @@ running and next.
 - The plan is empty. What is left needs Sheldon's call and is listed in `QUESTIONS.md`:
   Q4 (database), Q5 (badge art), Q11 (Docker, CI, Ollama), and whether he agrees with the picks already built (Q1, Q8).
 - Not verified, and why, in `QUESTIONS.md` Q11: Ollama with a real model (not installed),
-  the CI workflow on GitHub (needs a push), the Docker image (Docker Desktop not running).
-  The jar built the Dockerfile's way was run and serves page, art and API.
+  the CI workflow on GitHub (needs a push). The Docker image was built and run on 23 Dec.
 - Builders: the Agent tool's worktree starts from `main`; every brief must tell the builder
   to `git merge --ff-only flamboyant` in its own worktree first. Take a builder's commit
   with `git cherry-pick`, run the tests yourself, then remove its worktree and branch.
