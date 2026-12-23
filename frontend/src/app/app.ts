@@ -152,7 +152,15 @@ export class App {
   /** Asks for the players and the events, and shows the first event. */
   private loadEvents(): void {
     this.hub.getPlayers().subscribe({
-      next: (players) => this.players.set(players),
+      next: (players) => {
+        this.players.set(players);
+        // A loaded file can have other players. A remembered name that no longer exists
+        // would show as "Not set" while "Only mine" and the shortcuts still used it.
+        if (this.me() && !players.some((p) => p.name === this.me())) {
+          this.me.set('');
+          localStorage.removeItem(ME_KEY);
+        }
+      },
       error: () => this.error.set(UNREACHABLE),
     });
     this.hub.getEvents().subscribe({

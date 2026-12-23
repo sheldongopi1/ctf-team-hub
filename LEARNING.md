@@ -166,3 +166,9 @@
 - Het laden controleert nu eerst of elk onderdeel zijn verplichte velden heeft. Pas daarna wordt er iets vervangen, zodat alles of niets echt klopt.
 - Een bestaande test verwachtte dat de oudere meldingen eerst komen. Ik heb mijn controle daarom na die meldingen gezet en de test niet aangepast.
 - Volgende keer schrijf ik bij alles of niets meteen een test met kapotte invoer voor elk onderdeel.
+
+## "I am" na het laden van een bestand (24 december 2026)
+
+- Na het laden van een bestand kon de onthouden naam bij "I am" naar een speler wijzen die niet meer bestaat. De keuzelijst toonde dan "Not set", terwijl "Only mine" en de sneltoetsen de oude naam nog gebruikten.
+- De pagina wist de onthouden naam nu zodra de spelerslijst hem niet meer bevat.
+- Volgende keer loop ik bij het vervangen van gegevens na welke onthouden keuzes daarnaar verwijzen.

@@ -576,6 +576,11 @@ describe('App', () => {
         'Could not load the file: This file has version 2',
       );
 
+      const me = el.querySelector<HTMLSelectElement>('.me-picker')!;
+      me.value = 'Sheldon';
+      me.dispatchEvent(new Event('change'));
+      expect(localStorage.getItem('ctfhub.me')).toBe('Sheldon');
+
       await pick('{"version":1}');
       const request = http.expectOne('/api/state');
       expect(request.request.method).toBe('PUT');
@@ -597,6 +602,8 @@ describe('App', () => {
 
       const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
       expect(picker.selectedOptions[0].textContent?.trim()).toBe('Loaded CTF');
+      // Sheldon was picked as "I am" but is not in the loaded file, so the choice is dropped.
+      expect(localStorage.getItem('ctfhub.me')).toBeNull();
       expect(el.querySelector('[role=alert]')).toBeNull();
       confirm.mockRestore();
     });
