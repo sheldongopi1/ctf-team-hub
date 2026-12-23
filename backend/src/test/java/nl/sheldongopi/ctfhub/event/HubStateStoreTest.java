@@ -113,6 +113,22 @@ class HubStateStoreTest {
     }
 
     @Test
+    void aFileWithAMissingFieldChangesNothing() {
+        List<CtfEvent> events = List.of(EVENT);
+        List<Player> players = List.of(PLAYER);
+        String damaged = "The file is damaged: an entry misses a field.";
+        refused(state(List.of(new CtfEvent(40, "No end", NOW, null)), players, null), damaged);
+        refused(state(events, List.of(new Player(" ", 4)), null), damaged);
+        refused(state(events, players,
+                List.of(new Challenge(1, 40, null, Category.WEB, 100, Challenge.Status.OPEN, null, 1, 0, null,
+                        false))),
+                damaged);
+        // This one used to fail halfway, after the old state was already cleared.
+        refused(new HubState(1, events, players, null, null,
+                List.of(new Activity(1, 40, null, Activity.Kind.ADDED, 70, "Loaded one", null, "text"))), damaged);
+    }
+
+    @Test
     void aRefusedFileChangesNothing() {
         List<CtfEvent> events = List.of(EVENT);
         List<Player> players = List.of(PLAYER);

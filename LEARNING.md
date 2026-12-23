@@ -159,3 +159,10 @@
 - Ik wilde Ollama met een echt model testen via een container. De schijf C: was al bijna vol en de download maakte hem helemaal vol. Ik heb de download, de container en Docker gestopt.
 - Ik had vooraf niet gekeken hoeveel ruimte er vrij was. Bij Docker zie je dat niet vanzelf, omdat alles in één groot schijfbestand terechtkomt.
 - Volgende keer controleer ik de vrije ruimte voordat ik iets groots download, en ik vraag het eerst als het om meer dan een paar honderd megabyte gaat.
+
+## Nalopen van de code van vandaag (24 december 2026)
+
+- Bij het nalezen van het laden van een bestand vond ik een gat: een regel in het logboek zonder tijd liet het laden halverwege stoppen, nadat de oude stand al was gewist.
+- Het laden controleert nu eerst of elk onderdeel zijn verplichte velden heeft. Pas daarna wordt er iets vervangen, zodat alles of niets echt klopt.
+- Een bestaande test verwachtte dat de oudere meldingen eerst komen. Ik heb mijn controle daarom na die meldingen gezet en de test niet aangepast.
+- Volgende keer schrijf ik bij alles of niets meteen een test met kapotte invoer voor elk onderdeel.

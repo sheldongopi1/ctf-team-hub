@@ -158,6 +158,17 @@ public class EventStore {
             }
         }
 
+        // A hand-edited file can miss a field. Without this check the load would fail halfway,
+        // after the old state is gone, or the board would break later on a missing name.
+        boolean complete = newEvents.stream().allMatch(e -> e.name() != null && e.start() != null && e.end() != null)
+                && newPlayers.stream().allMatch(p -> p.name() != null && !p.name().isBlank())
+                && newChallenges.stream()
+                        .allMatch(c -> c.name() != null && c.category() != null && c.status() != null)
+                && newActivities.stream().allMatch(act -> act.time() != null && act.kind() != null);
+        if (!complete) {
+            throw new IllegalArgumentException("The file is damaged: an entry misses a field.");
+        }
+
         events.clear();
         events.addAll(newEvents);
         players.clear();
