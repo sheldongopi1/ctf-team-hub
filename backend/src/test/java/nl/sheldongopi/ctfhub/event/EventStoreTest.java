@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
@@ -43,6 +44,35 @@ class EventStoreTest {
             assertThat(challenges).filteredOn(c -> c.status() != SOLVED)
                     .allSatisfy(c -> assertThat(c.solvedAt()).isNull());
         }
+    }
+
+    @Test
+    void anAddedEventComesLastWithANewIdAndNothingOnIt() {
+        var before = store.events();
+
+        CtfEvent added = store.addEvent(new EventDetails("Spring Fling CTF", NOW, NOW.plus(Duration.ofDays(7))));
+
+        assertThat(added.id()).isEqualTo(3);
+        assertThat(store.events()).hasSize(3).endsWith(added);
+        assertThat(store.event(3)).contains(added);
+        assertThat(store.challenges(3)).isEmpty();
+        assertThat(store.activity(3)).isEmpty();
+        // A list handed out earlier does not change under its reader.
+        assertThat(before).hasSize(2);
+        assertThat(store.add(3, DETAILS)).isPresent();
+        assertThat(store.activity(3)).hasSize(1);
+    }
+
+    @Test
+    void anEventWithAnImpossiblePeriodIsRejectedAndNotStored() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> store.addEvent(new EventDetails("X", NOW, NOW)))
+                .withMessage("The end must be after the start.");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> store.addEvent(new EventDetails("X", NOW, NOW.plus(Duration.ofDays(7)).plusSeconds(1))))
+                .withMessage("An event can last at most 7 days.");
+
+        assertThat(store.events()).hasSize(2);
     }
 
     @Test

@@ -100,6 +100,12 @@ public class EventController {
 
     // Admin mode. There is no login, so anyone who can reach the API can call these.
 
+    @PostMapping("/events")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CtfEvent addEvent(@Valid @RequestBody EventDetails details) {
+        return store.addEvent(details);
+    }
+
     @PostMapping("/events/{eventId}/challenges")
     @ResponseStatus(HttpStatus.CREATED)
     public Challenge add(@PathVariable long eventId, @Valid @RequestBody ChallengeDetails details) {

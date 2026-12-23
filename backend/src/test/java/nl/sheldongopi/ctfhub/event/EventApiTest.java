@@ -1,7 +1,9 @@
 package nl.sheldongopi.ctfhub.event;
 
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -50,6 +52,77 @@ class EventApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(4)))
                 .andExpect(jsonPath("$[*].status", hasItem("STUCK")));
+    }
+
+    private static final String EVENT = """
+            {"name": "Spring Fling CTF", "start": "2027-03-01T09:00:00Z", "end": "2027-03-02T09:00:00Z"}""";
+
+    @Test
+    void anAddedEventIsListedAfterTheExistingOnes() throws Exception {
+        mvc.perform(post("/api/events").contentType(MediaType.APPLICATION_JSON).content(EVENT))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(3))
+                .andExpect(jsonPath("$.name").value("Spring Fling CTF"))
+                .andExpect(jsonPath("$.start").value("2027-03-01T09:00:00Z"))
+                .andExpect(jsonPath("$.end").value("2027-03-02T09:00:00Z"));
+
+        mvc.perform(get("/api/events"))
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[2].id").value(3));
+    }
+
+    @Test
+    void anEmptyEventAnswersWithEmptyAndZeroValues() throws Exception {
+        // One event long ago and one far ahead, because the burn-up depends on "now".
+        for (String body : new String[] {EVENT.replace("2027", "2020"), EVENT.replace("2027", "2099")}) {
+            mvc.perform(post("/api/events").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isCreated());
+        }
+
+        for (int id : new int[] {3, 4}) {
+            mvc.perform(get("/api/events/" + id + "/challenges")).andExpect(jsonPath("$", hasSize(0)));
+            mvc.perform(get("/api/events/" + id + "/capacity"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.team.spentHours").value(0.0))
+                    .andExpect(jsonPath("$.team.plannedHours").value(0.0))
+                    .andExpect(jsonPath("$.team.overloaded").value(false));
+            mvc.perform(get("/api/events/" + id + "/progress"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalPoints").value(0))
+                    .andExpect(jsonPath("$.totalByCategory").isEmpty())
+                    .andExpect(jsonPath("$.points[-1:].solvedPoints").value(0));
+            mvc.perform(get("/api/events/" + id + "/game"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.leaderboard[*].xp", everyItem(is(0))))
+                    .andExpect(jsonPath("$.milestones[*].points", everyItem(is(0))))
+                    .andExpect(jsonPath("$.milestones[*].reached", everyItem(is(false))));
+            mvc.perform(get("/api/events/" + id + "/activity"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$", hasSize(0)));
+        }
+    }
+
+    @Test
+    void invalidEventDetailsAreABadRequest() throws Exception {
+        for (String body : new String[] {
+                EVENT.replace("Spring Fling CTF", " "),
+                EVENT.replace("Spring Fling CTF", "x".repeat(61)),
+                EVENT.replace("\"name\": \"Spring Fling CTF\", ", ""),
+                EVENT.replace("\"start\": \"2027-03-01T09:00:00Z\", ", ""),
+                EVENT.replace(", \"end\": \"2027-03-02T09:00:00Z\"", "")}) {
+            mvc.perform(post("/api/events").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/api/events").contentType(MediaType.APPLICATION_JSON)
+                        .content(EVENT.replace("2027-03-02", "2027-03-01")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("The end must be after the start."));
+        mvc.perform(post("/api/events").contentType(MediaType.APPLICATION_JSON)
+                        .content(EVENT.replace("2027-03-02", "2027-03-09")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("An event can last at most 7 days."));
+
+        mvc.perform(get("/api/events")).andExpect(jsonPath("$", hasSize(2)));
     }
 
     @Test

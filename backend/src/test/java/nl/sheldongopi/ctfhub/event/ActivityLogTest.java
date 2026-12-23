@@ -111,6 +111,18 @@ class ActivityLogTest {
     }
 
     @Test
+    void aFloodInOneEventLeavesTheLogOfAnotherAlone() {
+        var details = new ChallengeDetails("New One", Category.WEB, 150, 2);
+        store.edit(13, details); // 13 is the first challenge of the past event
+        List<Activity> past = store.activity(EventStore.PAST_EVENT_ID);
+        for (int i = 0; i < 250; i++) {
+            store.edit(STACK, details);
+        }
+
+        assertThat(store.activity(EventStore.PAST_EVENT_ID)).isEqualTo(past);
+    }
+
+    @Test
     void onlyTheNewestTwoHundredEntriesAreKept() {
         var details = new ChallengeDetails("New One", Category.WEB, 150, 2);
         for (int i = 0; i < 250; i++) {
@@ -119,7 +131,8 @@ class ActivityLogTest {
 
         // The demo entries are the oldest, so they are the first to go.
         assertThat(live()).hasSize(EventStore.ACTIVITY_LIMIT).allSatisfy(a -> assertThat(a.kind()).isEqualTo(Kind.EDITED));
-        assertThat(store.activity(EventStore.PAST_EVENT_ID)).isEmpty();
+        // The cap is per event, so the other event keeps its four demo entries.
+        assertThat(store.activity(EventStore.PAST_EVENT_ID)).hasSize(4);
         assertThat(live().getFirst().id()).isGreaterThan(live().getLast().id());
     }
 }

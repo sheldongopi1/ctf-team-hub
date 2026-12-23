@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,10 +38,13 @@ public class EventStore {
     public static final long PAST_EVENT_ID = 2;
     /** How many entries a reader of the activity feed gets. */
     public static final int FEED_SIZE = 50;
+    /** How many log entries are kept per event, so a busy event cannot push out another one's. */
     static final int ACTIVITY_LIMIT = 200;
+    static final Duration MAX_EVENT_LENGTH = Duration.ofDays(7);
 
     private final Clock clock;
     private final List<CtfEvent> events;
+    private long lastEventId = PAST_EVENT_ID;
     private final List<Player> players = new ArrayList<>(List.of(
             new Player("Sheldon", 10),
             new Player("Maya", 8),
@@ -50,8 +54,10 @@ public class EventStore {
     // Only counts up, so the id of a deleted challenge is never given to another one.
     private long lastId;
     // Newest first; the id decides between entries of the same moment.
-    private final TreeSet<Activity> activities = new TreeSet<>(
-            Comparator.comparing(Activity::time).thenComparingLong(Activity::id).reversed());
+    private static final Comparator<Activity> NEWEST_FIRST =
+            Comparator.comparing(Activity::time).thenComparingLong(Activity::id).reversed();
+    // One log per event id.
+    private final Map<Long, TreeSet<Activity>> activities = new HashMap<>();
     private long lastActivityId;
 
     public EventStore(Clock clock) {
@@ -59,9 +65,9 @@ public class EventStore {
         // The demo event is placed around "now", so it is always running when you start the app.
         Instant liveStart = clock.instant().truncatedTo(ChronoUnit.HOURS).minus(Duration.ofHours(10));
         Instant pastStart = liveStart.minus(Duration.ofDays(30));
-        events = List.of(
+        events = new ArrayList<>(List.of(
                 new CtfEvent(LIVE_EVENT_ID, "Nebula Nights CTF", liveStart, liveStart.plus(Duration.ofHours(24))),
-                new CtfEvent(PAST_EVENT_ID, "Winter Warmup CTF", pastStart, pastStart.plus(Duration.ofHours(12))));
+                new CtfEvent(PAST_EVENT_ID, "Winter Warmup CTF", pastStart, pastStart.plus(Duration.ofHours(12)))));
 
         seed(LIVE_EVENT_ID, "Sanity Check", MISC, 50, SOLVED, "Maya", 0.5, 0.5, liveStart.plus(Duration.ofMinutes(20)), true);
         seed(LIVE_EVENT_ID, "Cookie Monster", WEB, 100, SOLVED, "Sheldon", 1, 1, liveStart.plus(Duration.ofHours(1)), false);
@@ -97,8 +103,8 @@ public class EventStore {
         }
     }
 
-    public List<CtfEvent> events() {
-        return events;
+    public synchronized List<CtfEvent> events() {
+        return List.copyOf(events);
     }
 
     public synchronized List<Player> players() {
@@ -106,7 +112,7 @@ public class EventStore {
         return List.copyOf(players);
     }
 
-    public Optional<CtfEvent> event(long eventId) {
+    public synchronized Optional<CtfEvent> event(long eventId) {
         return events.stream().filter(e -> e.id() == eventId).findFirst();
     }
 
@@ -116,7 +122,24 @@ public class EventStore {
 
     /** @return the entries of one event, newest first */
     public synchronized List<Activity> activity(long eventId) {
-        return activities.stream().filter(a -> a.eventId() == eventId).toList();
+        return List.copyOf(activities.getOrDefault(eventId, new TreeSet<>(NEWEST_FIRST)));
+    }
+
+    /**
+     * Adds an event without challenges.
+     *
+     * @throws IllegalArgumentException when the end is not after the start or the event is too long
+     */
+    public synchronized CtfEvent addEvent(EventDetails details) {
+        if (!details.end().isAfter(details.start())) {
+            throw new IllegalArgumentException("The end must be after the start.");
+        }
+        if (Duration.between(details.start(), details.end()).compareTo(MAX_EVENT_LENGTH) > 0) {
+            throw new IllegalArgumentException("An event can last at most 7 days.");
+        }
+        CtfEvent added = new CtfEvent(++lastEventId, details.name(), details.start(), details.end());
+        events.add(added);
+        return added;
     }
 
     /** @return the new open challenge, or empty when the event does not exist */
@@ -212,10 +235,11 @@ public class EventStore {
     private void log(Kind kind, Challenge c, Instant time) {
         // A deleted challenge has no assignee any more.
         String player = kind == Kind.DELETED ? null : c.assignee();
-        activities.add(new Activity(++lastActivityId, c.eventId(), time, kind, c.id(), c.name(), player,
+        TreeSet<Activity> ofEvent = activities.computeIfAbsent(c.eventId(), id -> new TreeSet<>(NEWEST_FIRST));
+        ofEvent.add(new Activity(++lastActivityId, c.eventId(), time, kind, c.id(), c.name(), player,
                 sentence(kind, c, player)));
-        if (activities.size() > ACTIVITY_LIMIT) {
-            activities.pollLast();
+        if (ofEvent.size() > ACTIVITY_LIMIT) {
+            ofEvent.pollLast();
         }
     }
 
