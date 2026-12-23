@@ -25,11 +25,10 @@ running and next.
 
 ## Where it stands (23 Dec 2026, late evening)
 
-- Round two steps R1 to R9 are done, tested and committed on `flamboyant`. Nothing is pushed.
+- Round two steps R1 to R11 are done, tested and committed on `flamboyant`. Nothing is pushed.
 - No builder is running and no worktree is left. Preview servers are stopped.
 - The plan is empty. What is left needs Sheldon's call and is listed in `QUESTIONS.md`:
-  Q4 (database), Q5 (badge art), Q10 (edit and delete an event, save and load state as
-  JSON, a light theme), and whether he agrees with the picks already built (Q1, Q8).
+  Q4 (database), Q5 (badge art), Q10 (save and load state as JSON), Q11 (Docker, CI, Ollama), and whether he agrees with the picks already built (Q1, Q8).
 - Not verified, and why, in `QUESTIONS.md` Q11: Ollama with a real model (not installed),
   the CI workflow on GitHub (needs a push), the Docker image (Docker Desktop not running).
   The jar built the Dockerfile's way was run and serves page, art and API.

@@ -1,5 +1,18 @@
-import { Component, input, output } from '@angular/core';
-import { Category, Challenge, ChallengeDetails, EventDetails, Player } from './hub.service';
+import { Component, ElementRef, effect, input, output, viewChild } from '@angular/core';
+import {
+  Category,
+  Challenge,
+  ChallengeDetails,
+  CtfEvent,
+  EventDetails,
+  Player,
+} from './hub.service';
+
+/** An ISO time as the value a datetime-local field wants: local time, to the minute. */
+export function toLocalInput(iso: string): string {
+  const date = new Date(iso);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
 
 export const CATEGORIES: Category[] = ['WEB', 'CRYPTO', 'PWN', 'REVERSING', 'FORENSICS', 'MISC'];
 
@@ -20,6 +33,28 @@ export class AdminPanel {
   readonly cancelled = output<void>();
   readonly hoursChanged = output<Player>();
   readonly eventAdded = output<EventDetails>();
+  /** The event on screen, for the form that changes or deletes it. */
+  readonly event = input<CtfEvent | null>(null);
+  /** False for the last event: the page always needs one to show. */
+  readonly canDeleteEvent = input(true);
+  readonly eventChanged = output<EventDetails>();
+  readonly eventDeleted = output<void>();
+
+  protected readonly toLocalInput = toLocalInput;
+  private readonly addEventForm = viewChild<ElementRef<HTMLFormElement>>('addEventForm');
+  private shownEventId: number | undefined;
+
+  constructor() {
+    // After a successful add the page switches to the new event; that is the moment to
+    // empty the form. A refused add keeps what was typed, so it can be corrected.
+    effect(() => {
+      const id = this.event()?.id;
+      if (this.shownEventId !== undefined && id !== this.shownEventId) {
+        this.addEventForm()?.nativeElement.reset();
+      }
+      this.shownEventId = id;
+    });
+  }
 
   protected readonly categories = CATEGORIES;
 
@@ -45,6 +80,21 @@ export class AdminPanel {
   }
 
   protected onEventSubmit(event: Event): void {
+    const details = this.readEvent(event);
+    if (details) {
+      this.eventAdded.emit(details);
+    }
+  }
+
+  protected onEventEditSubmit(event: Event): void {
+    const details = this.readEvent(event);
+    if (details) {
+      this.eventChanged.emit(details);
+    }
+  }
+
+  /** Reads an event form; null when the name or a date is missing. */
+  private readEvent(event: Event): EventDetails | null {
     event.preventDefault();
     const data = new FormData(event.target as HTMLFormElement);
     const name = String(data.get('eventName') ?? '').trim();
@@ -52,10 +102,10 @@ export class AdminPanel {
     const start = new Date(String(data.get('start')));
     const end = new Date(String(data.get('end')));
     if (!name || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-      return;
+      return null;
     }
     // The server checks that the end is after the start, and explains it when it is not.
-    this.eventAdded.emit({ name, start: start.toISOString(), end: end.toISOString() });
+    return { name, start: start.toISOString(), end: end.toISOString() };
   }
 
   protected onHours(player: Player, event: Event): void {

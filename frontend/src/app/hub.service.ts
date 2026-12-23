@@ -234,6 +234,14 @@ export class HubService {
     return this.http.post<CtfEvent>('/api/events', details);
   }
 
+  updateEvent(eventId: number, details: EventDetails): Observable<CtfEvent> {
+    return this.http.put<CtfEvent>(`/api/events/${eventId}`, details);
+  }
+
+  deleteEvent(eventId: number): Observable<void> {
+    return this.http.delete<void>(`/api/events/${eventId}`);
+  }
+
   createChallenge(eventId: number, details: ChallengeDetails): Observable<Challenge> {
     return this.http.post<Challenge>(`/api/events/${eventId}/challenges`, details);
   }

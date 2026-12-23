@@ -104,13 +104,18 @@ backend restarts. I left edit and delete out until you want them.
 
 ### Q10. What next? (not built, your call)
 
-- **Edit and delete an event.** Small, but deleting an event with challenges needs a rule.
+- **Edit and delete an event:** built (R11). Deleting takes the challenges, notes and log
+  with it after a confirm; the last event cannot be deleted. Case against: there is no undo,
+  and moving the period of an event with solves can leave solves outside the progress line
+  (solve times are not moved along). I left that as it is; say so if you want a rule for it.
 - **Save and load the whole state as a JSON file.** Keeps admin work across restarts without
   a database, which answers part of Q4. My pick if you want persistence without a database.
 - **Notes per challenge** (what was tried, where the files are): built (R9), because it was
   cheap to undo and the most useful for a real team. Case against: without accounts a note
   has no author, and two people editing the same note overwrite each other (last one wins).
-- **A second theme (light).** The master prompt asked for dark; this is extra.
+- **Light theme:** built (R10), dark stays the default. Case against: the master prompt
+  asked for dark, and every new color now has to be picked twice. It is one block in
+  `styles.css` and one switch, so it is cheap to remove.
 
 ### Q11. Three checks that need you (not done)
 

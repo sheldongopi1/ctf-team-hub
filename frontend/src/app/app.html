@@ -137,6 +137,10 @@
         (cancelled)="editing.set(null)"
         (hoursChanged)="saveHours($event)"
         (eventAdded)="addEvent($event)"
+        [event]="selectedEvent() ?? null"
+        [canDeleteEvent]="events().length > 1"
+        (eventChanged)="saveEvent($event)"
+        (eventDeleted)="removeEvent()"
       />
     }
   </div>

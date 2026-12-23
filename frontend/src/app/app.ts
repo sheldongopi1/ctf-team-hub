@@ -264,6 +264,45 @@ export class App {
     });
   }
 
+  /** Saves a new name or new dates for the event on screen. */
+  protected saveEvent(details: EventDetails): void {
+    const eventId = this.selectedEventId();
+    if (eventId === null) {
+      return;
+    }
+    this.error.set('');
+    this.hub.updateEvent(eventId, details).subscribe({
+      next: (saved) => {
+        this.events.update((events) => events.map((e) => (e.id === saved.id ? saved : e)));
+        this.announcement.set(`${saved.name} saved.`);
+        // The progress line runs from start to end, so the numbers have to be asked again.
+        this.reload(eventId);
+      },
+      error: (response: HttpErrorResponse) =>
+        this.error.set(`${details.name}: ${response.error?.detail ?? 'could not save the event'}`),
+    });
+  }
+
+  protected removeEvent(): void {
+    const event = this.selectedEvent();
+    if (
+      !event ||
+      !confirm(`Delete ${event.name} with all its challenges? This cannot be undone.`)
+    ) {
+      return;
+    }
+    this.error.set('');
+    this.hub.deleteEvent(event.id).subscribe({
+      next: () => {
+        this.events.update((events) => events.filter((e) => e.id !== event.id));
+        this.announcement.set(`${event.name} deleted.`);
+        this.selectEvent(this.events()[0].id);
+      },
+      error: (response: HttpErrorResponse) =>
+        this.error.set(`${event.name}: ${response.error?.detail ?? 'could not delete the event'}`),
+    });
+  }
+
   protected removeChallenge(challenge: Challenge): void {
     // Deleting cannot be undone, so the admin confirms it first.
     if (!confirm(`Delete "${challenge.name}"? This cannot be undone.`)) {

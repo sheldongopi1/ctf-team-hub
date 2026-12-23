@@ -500,6 +500,52 @@ describe('App', () => {
       expect(columns()[0]).toContain('Nothing here');
     });
 
+    it('saves a new name for the event on screen', async () => {
+      const form = el.querySelector<HTMLFormElement>('app-admin-panel .event-edit-form')!;
+      form.querySelector<HTMLInputElement>('[name=eventName]')!.value = 'Nebula Nights II';
+      form.dispatchEvent(new Event('submit'));
+      const request = http.expectOne('/api/events/1');
+      expect(request.request.method).toBe('PUT');
+      expect(request.request.body.name).toBe('Nebula Nights II');
+      request.flush({
+        id: 1,
+        name: 'Nebula Nights II',
+        start: '2027-01-16T09:00:00Z',
+        end: '2027-01-17T09:00:00Z',
+      });
+      flushBoard([]);
+      await fixture.whenStable();
+
+      const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
+      expect(picker.selectedOptions[0].textContent?.trim()).toBe('Nebula Nights II');
+    });
+
+    it('deletes the event on screen after a confirm and shows the next one', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+      const button = () =>
+        el.querySelector<HTMLButtonElement>('app-admin-panel .event-edit-form .danger')!;
+      button().click();
+      http.expectNone('/api/events/1');
+
+      confirm.mockReturnValueOnce(true);
+      button().click();
+      const request = http.expectOne('/api/events/1');
+      expect(request.request.method).toBe('DELETE');
+      request.flush(null);
+      http.expectOne('/api/events/2/challenges').flush([]);
+      http.expectOne('/api/events/2/capacity').flush(capacity);
+      http.expectOne('/api/events/2/progress').flush(progress(0));
+      http.expectOne('/api/events/2/game').flush(game);
+      http.expectOne('/api/events/2/notes').flush({});
+      http.expectOne('/api/events/2/activity').flush([]);
+      await fixture.whenStable();
+
+      const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
+      expect(picker.options.length).toBe(1);
+      expect(button().disabled).toBe(true);
+      confirm.mockRestore();
+    });
+
     it('saves new hours for a player and asks for the capacity again', async () => {
       const maya = el.querySelector<HTMLInputElement>('app-admin-panel [data-player=Maya]')!;
       maya.value = '12';

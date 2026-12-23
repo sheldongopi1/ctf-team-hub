@@ -124,3 +124,11 @@
 - De stappen van de CI heb ik met de hand gedraaid. Het echte Docker image, de CI op GitHub en Ollama met een echt model kon ik niet controleren, omdat daarvoor een download of een push nodig is.
 - Ik heb opgeschreven wat wel en niet gecontroleerd is, zodat "niet getest" niet op "werkt" lijkt.
 - Volgende keer controleer ik zulke onderdelen meteen bij het bouwen, niet aan het eind.
+
+## Ronde twee: licht thema, en een event wijzigen of verwijderen (23 december 2026)
+
+- Het lichte thema kostte weinig werk, omdat elke kleur in de app al een variabele was. Alleen de waarden van die variabelen wisselen.
+- De kleuren heb ik niet op het oog gekozen. Het contrast is uitgerekend en de categoriekleuren zijn met een script gecontroleerd op kleurenblindheid.
+- Een beheerder kan een event nu hernoemen, de periode aanpassen en het verwijderen. Het laatste event blijft altijd staan, omdat de pagina er één nodig heeft.
+- Door het zelf te gebruiken zag ik dat het formulier na het toevoegen gevuld bleef. Nu wordt het leeg na een geslaagde toevoeging, en bij een weigering blijft staan wat je typte.
+- Volgende keer bedenk ik bij elk formulier vooraf wat er na een geslaagde en na een geweigerde actie met de invoer gebeurt.

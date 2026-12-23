@@ -52,7 +52,7 @@
     </div>
   </form>
 
-  <form class="event-form" (submit)="onEventSubmit($event)">
+  <form #addEventForm class="event-form" (submit)="onEventSubmit($event)">
     <h3>Add an event</h3>
     <label class="name">
       Name
@@ -70,6 +70,38 @@
       <button type="submit">Add event</button>
     </div>
   </form>
+
+  @if (event(); as current) {
+    <form class="event-form event-edit-form" (submit)="onEventEditSubmit($event)">
+      <h3>This event</h3>
+      <label class="name">
+        Name
+        <input name="eventName" type="text" required maxlength="60" [value]="current.name" />
+      </label>
+      <label>
+        Start
+        <input name="start" type="datetime-local" required [value]="toLocalInput(current.start)" />
+      </label>
+      <label>
+        End
+        <input name="end" type="datetime-local" required [value]="toLocalInput(current.end)" />
+      </label>
+      <div class="actions">
+        <button type="submit">Save event</button>
+        <button
+          type="button"
+          class="danger"
+          [disabled]="!canDeleteEvent()"
+          (click)="eventDeleted.emit()"
+        >
+          Delete event
+        </button>
+      </div>
+      @if (!canDeleteEvent()) {
+        <p class="hint">The last event cannot be deleted.</p>
+      }
+    </form>
+  }
 
   <h3>Available hours</h3>
   <div class="hours">

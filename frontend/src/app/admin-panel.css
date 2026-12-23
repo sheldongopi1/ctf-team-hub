@@ -65,3 +65,14 @@ button[type='submit'] {
   color: var(--on-accent);
   font-weight: 600;
 }
+
+.actions .danger {
+  border-color: var(--danger);
+  background: transparent;
+  color: var(--danger);
+}
+
+.actions .danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

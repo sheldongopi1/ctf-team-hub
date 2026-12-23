@@ -62,6 +62,8 @@ docker run --rm -p 8090:8080 ctf-team-hub   # open http://localhost:8090
 | GET | `/api/events/{id}/notes` | the notes of the challenges of one event, per challenge id |
 | PUT | `/api/challenges/{id}/notes` | set or clear the note of a challenge (at most 2000 characters) |
 | POST | `/api/events` | admin: add an event (name, start, end; at most 7 days) |
+| PUT | `/api/events/{id}` | admin: change the name and period of an event |
+| DELETE | `/api/events/{id}` | admin: delete an event with its challenges, notes and log (not the last one) |
 | POST | `/api/events/{id}/challenges` | admin: add a challenge (name, category, points, estimate) |
 | PUT | `/api/challenges/{id}/details` | admin: change name, category, points and estimate |
 | DELETE | `/api/challenges/{id}` | admin: delete a challenge |

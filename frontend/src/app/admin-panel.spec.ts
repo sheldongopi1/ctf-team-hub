@@ -123,6 +123,61 @@ describe('AdminPanel', () => {
     expect(count).toBe(0);
   });
 
+  describe('the event on screen', () => {
+    const current = {
+      id: 1,
+      name: 'Nebula Nights CTF',
+      start: '2026-12-23T11:00:00Z',
+      end: '2026-12-24T11:00:00Z',
+    };
+    const editForm = () => el.querySelector<HTMLFormElement>('.event-edit-form')!;
+    const editField = (name: string) =>
+      editForm().querySelector<HTMLInputElement>(`[name=${name}]`)!;
+
+    beforeEach(async () => {
+      fixture.componentRef.setInput('event', current);
+      await fixture.whenStable();
+    });
+
+    it('fills the form with the event and reports a change', () => {
+      let changed: unknown;
+      fixture.componentInstance.eventChanged.subscribe((details) => (changed = details));
+      expect(editField('eventName').value).toBe('Nebula Nights CTF');
+      // Shown in local time, so reading it back gives the same moment.
+      expect(new Date(editField('start').value).toISOString()).toBe('2026-12-23T11:00:00.000Z');
+
+      editField('eventName').value = 'Nebula Nights II';
+      editForm().dispatchEvent(new Event('submit'));
+
+      expect(changed).toEqual({
+        name: 'Nebula Nights II',
+        start: '2026-12-23T11:00:00.000Z',
+        end: '2026-12-24T11:00:00.000Z',
+      });
+    });
+
+    it('empties the add form when another event comes on screen', async () => {
+      field('eventName').value = 'Spring Fling CTF';
+      fixture.componentRef.setInput('event', { ...current, id: 3, name: 'Spring Fling CTF' });
+      await fixture.whenStable();
+
+      expect(field('eventName').value).toBe('');
+    });
+
+    it('reports a delete, but not for the last event', async () => {
+      let deleted = 0;
+      fixture.componentInstance.eventDeleted.subscribe(() => deleted++);
+      const button = () => editForm().querySelector<HTMLButtonElement>('.danger')!;
+      button().click();
+      expect(deleted).toBe(1);
+
+      fixture.componentRef.setInput('canDeleteEvent', false);
+      await fixture.whenStable();
+      expect(button().disabled).toBe(true);
+      expect(editForm().textContent).toContain('The last event cannot be deleted.');
+    });
+  });
+
   it('reports new hours for a player and ignores a value outside 0 to 48', () => {
     const maya = el.querySelector<HTMLInputElement>('[data-player=Maya]')!;
     maya.value = '9.5';
