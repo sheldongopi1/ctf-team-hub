@@ -129,6 +129,54 @@ class EventApiTest {
     }
 
     @Test
+    void anEventCanBeEditedAndKeepsItsChallenges() throws Exception {
+        mvc.perform(put("/api/events/2").contentType(MediaType.APPLICATION_JSON).content(EVENT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(2))
+                .andExpect(jsonPath("$.name").value("Spring Fling CTF"))
+                .andExpect(jsonPath("$.start").value("2027-03-01T09:00:00Z"))
+                .andExpect(jsonPath("$.end").value("2027-03-02T09:00:00Z"));
+
+        mvc.perform(get("/api/events"))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[1].name").value("Spring Fling CTF"));
+        mvc.perform(get("/api/events/2/challenges")).andExpect(jsonPath("$", hasSize(4)));
+        mvc.perform(put("/api/events/999").contentType(MediaType.APPLICATION_JSON).content(EVENT))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anInvalidEventEditIsABadRequest() throws Exception {
+        mvc.perform(put("/api/events/1").contentType(MediaType.APPLICATION_JSON)
+                        .content(EVENT.replace("Spring Fling CTF", " ")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/events/1").contentType(MediaType.APPLICATION_JSON)
+                        .content(EVENT.replace("2027-03-02", "2027-03-01")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("The end must be after the start."));
+        mvc.perform(put("/api/events/1").contentType(MediaType.APPLICATION_JSON)
+                        .content(EVENT.replace("2027-03-02", "2027-03-09")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("An event can last at most 7 days."));
+
+        mvc.perform(get("/api/events")).andExpect(jsonPath("$[0].name").value("Nebula Nights CTF"));
+    }
+
+    @Test
+    void aDeletedEventIsGoneButTheLastOneStays() throws Exception {
+        mvc.perform(delete("/api/events/999")).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/events/2")).andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/events")).andExpect(jsonPath("$", hasSize(1)));
+        mvc.perform(get("/api/events/2/challenges")).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/events/2")).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/events/1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("The last event cannot be deleted."));
+        mvc.perform(get("/api/events/1/challenges")).andExpect(jsonPath("$", hasSize(12)));
+    }
+
+    @Test
     void anUnknownEventIsNotFound() throws Exception {
         mvc.perform(get("/api/events/999/challenges")).andExpect(status().isNotFound());
     }

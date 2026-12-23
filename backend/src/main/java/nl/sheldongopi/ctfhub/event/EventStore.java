@@ -168,15 +168,61 @@ public class EventStore {
      * @throws IllegalArgumentException when the end is not after the start or the event is too long
      */
     public synchronized CtfEvent addEvent(EventDetails details) {
+        checkPeriod(details);
+        CtfEvent added = new CtfEvent(++lastEventId, details.name(), details.start(), details.end());
+        events.add(added);
+        return added;
+    }
+
+    /**
+     * Changes the name and period; what happened on the board stays as it was.
+     *
+     * @return the changed event, or empty when the event does not exist
+     * @throws IllegalArgumentException when the end is not after the start or the event is too long
+     */
+    public synchronized Optional<CtfEvent> editEvent(long eventId, EventDetails details) {
+        for (int i = 0; i < events.size(); i++) {
+            if (events.get(i).id() == eventId) {
+                checkPeriod(details);
+                CtfEvent changed = new CtfEvent(eventId, details.name(), details.start(), details.end());
+                events.set(i, changed);
+                return Optional.of(changed);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Removes an event with its challenges, their notes and its log.
+     *
+     * @return false when the event does not exist
+     * @throws IllegalArgumentException when it is the only event left
+     */
+    public synchronized boolean deleteEvent(long eventId) {
+        Optional<CtfEvent> found = event(eventId);
+        if (found.isEmpty()) {
+            return false;
+        }
+        // The page always needs one event to show.
+        if (events.size() == 1) {
+            throw new IllegalArgumentException("The last event cannot be deleted.");
+        }
+        for (Challenge c : challenges(eventId)) {
+            challenges.remove(c.id());
+            notes.remove(c.id());
+        }
+        activities.remove(eventId);
+        events.remove(found.get());
+        return true;
+    }
+
+    private static void checkPeriod(EventDetails details) {
         if (!details.end().isAfter(details.start())) {
             throw new IllegalArgumentException("The end must be after the start.");
         }
         if (Duration.between(details.start(), details.end()).compareTo(MAX_EVENT_LENGTH) > 0) {
             throw new IllegalArgumentException("An event can last at most 7 days.");
         }
-        CtfEvent added = new CtfEvent(++lastEventId, details.name(), details.start(), details.end());
-        events.add(added);
-        return added;
     }
 
     /** @return the new open challenge, or empty when the event does not exist */

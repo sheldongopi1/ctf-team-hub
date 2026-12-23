@@ -121,6 +121,20 @@ public class EventController {
         return store.addEvent(details);
     }
 
+    @PutMapping("/events/{eventId}")
+    public CtfEvent editEvent(@PathVariable long eventId, @Valid @RequestBody EventDetails details) {
+        return store.editEvent(eventId, details)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @DeleteMapping("/events/{eventId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteEvent(@PathVariable long eventId) {
+        if (!store.deleteEvent(eventId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
     @PostMapping("/events/{eventId}/challenges")
     @ResponseStatus(HttpStatus.CREATED)
     public Challenge add(@PathVariable long eventId, @Valid @RequestBody ChallengeDetails details) {

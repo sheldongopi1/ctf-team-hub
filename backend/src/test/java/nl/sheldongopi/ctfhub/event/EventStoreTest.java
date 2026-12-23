@@ -78,6 +78,75 @@ class EventStoreTest {
     }
 
     @Test
+    void anEditedEventKeepsItsPlaceAndItsBoard() {
+        var challenges = store.challenges(EventStore.LIVE_EVENT_ID);
+        var notes = store.notes(EventStore.LIVE_EVENT_ID);
+        var activity = store.activity(EventStore.LIVE_EVENT_ID);
+        var details = new EventDetails("Renamed CTF", NOW, NOW.plus(Duration.ofDays(7)));
+
+        CtfEvent edited = store.editEvent(EventStore.LIVE_EVENT_ID, details).orElseThrow();
+
+        assertThat(edited).isEqualTo(
+                new CtfEvent(EventStore.LIVE_EVENT_ID, "Renamed CTF", NOW, NOW.plus(Duration.ofDays(7))));
+        assertThat(store.events()).hasSize(2).first().isEqualTo(edited);
+        assertThat(store.challenges(EventStore.LIVE_EVENT_ID)).isEqualTo(challenges);
+        assertThat(store.notes(EventStore.LIVE_EVENT_ID)).isEqualTo(notes);
+        assertThat(store.activity(EventStore.LIVE_EVENT_ID)).isEqualTo(activity);
+        assertThat(store.editEvent(999, details)).isEmpty();
+    }
+
+    @Test
+    void anEditWithAnImpossiblePeriodChangesNothing() {
+        var before = store.events();
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> store.editEvent(1, new EventDetails("X", NOW, NOW)))
+                .withMessage("The end must be after the start.");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> store.editEvent(1,
+                        new EventDetails("X", NOW, NOW.plus(Duration.ofDays(7)).plusSeconds(1))))
+                .withMessage("An event can last at most 7 days.");
+
+        assertThat(store.events()).isEqualTo(before);
+    }
+
+    @Test
+    void aDeletedEventTakesOnlyItsOwnDataWithIt() {
+        // 13 is a challenge of the past event.
+        store.setNote(13, "old");
+        var liveChallenges = store.challenges(EventStore.LIVE_EVENT_ID);
+        var liveNotes = store.notes(EventStore.LIVE_EVENT_ID);
+        var liveActivity = store.activity(EventStore.LIVE_EVENT_ID);
+
+        assertThat(store.deleteEvent(EventStore.PAST_EVENT_ID)).isTrue();
+
+        assertThat(store.events()).extracting(CtfEvent::id).containsExactly(EventStore.LIVE_EVENT_ID);
+        assertThat(store.challenges(EventStore.PAST_EVENT_ID)).isEmpty();
+        assertThat(store.activity(EventStore.PAST_EVENT_ID)).isEmpty();
+        // Gone for good, not just hidden: the challenge can no longer be reached.
+        assertThat(store.setNote(13, "x")).isEmpty();
+        assertThat(store.notes(EventStore.PAST_EVENT_ID)).isEmpty();
+        assertThat(store.challenges(EventStore.LIVE_EVENT_ID)).isEqualTo(liveChallenges);
+        assertThat(store.notes(EventStore.LIVE_EVENT_ID)).isEqualTo(liveNotes);
+        assertThat(store.activity(EventStore.LIVE_EVENT_ID)).isEqualTo(liveActivity);
+        assertThat(store.deleteEvent(EventStore.PAST_EVENT_ID)).isFalse();
+    }
+
+    @Test
+    void theLastEventCannotBeDeleted() {
+        store.deleteEvent(EventStore.PAST_EVENT_ID);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> store.deleteEvent(EventStore.LIVE_EVENT_ID))
+                .withMessage("The last event cannot be deleted.");
+
+        assertThat(store.events()).hasSize(1);
+        assertThat(store.challenges(EventStore.LIVE_EVENT_ID)).hasSize(12);
+        // An unknown id stays "not found", also when only one event is left.
+        assertThat(store.deleteEvent(999)).isFalse();
+    }
+
+    @Test
     void anUpdateIsStoredAndStampedWithTheClock() {
         Challenge open = store.challenges(EventStore.LIVE_EVENT_ID).stream()
                 .filter(c -> c.status() == OPEN).findFirst().orElseThrow();
