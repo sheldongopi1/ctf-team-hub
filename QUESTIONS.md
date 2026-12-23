@@ -102,14 +102,16 @@ and they are now further down. If you demo this for your internship, B or C may 
 backend restarts. I left edit and delete out until you want them.
 **Cheap to undo:** yes. Status: built (R8).
 
-### Q10. What next? (not built, your call)
+### Q10. What next? (all four built, cheap to undo; say which to drop)
 
 - **Edit and delete an event:** built (R11). Deleting takes the challenges, notes and log
   with it after a confirm; the last event cannot be deleted. Case against: there is no undo,
   and moving the period of an event with solves can leave solves outside the progress line
   (solve times are not moved along). I left that as it is; say so if you want a rule for it.
-- **Save and load the whole state as a JSON file.** Keeps admin work across restarts without
-  a database, which answers part of Q4. My pick if you want persistence without a database.
+- **Save and load the whole state as a JSON file:** built (R12). The admin panel downloads
+  one file and loads it back; a refused file changes nothing. Case against: it is a manual
+  step, so a crash still loses what was not saved, and loading replaces what teammates did
+  since the save. It answers part of Q4 without a database.
 - **Notes per challenge** (what was tried, where the files are): built (R9), because it was
   cheap to undo and the most useful for a real team. Case against: without accounts a note
   has no author, and two people editing the same note overwrite each other (last one wins).

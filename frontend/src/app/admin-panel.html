@@ -103,6 +103,19 @@
     </form>
   }
 
+  <h3>Save and load</h3>
+  <p class="hint">
+    Everything is lost when the backend restarts. Save it to a file first, and load that file
+    afterwards.
+  </p>
+  <div class="actions state-actions">
+    <button type="button" class="save-state" (click)="stateSaveAsked.emit()">Save to file</button>
+    <label class="load-state">
+      Load from file
+      <input type="file" accept=".json,application/json" (change)="onStateFile($event)" />
+    </label>
+  </div>
+
   <h3>Available hours</h3>
   <div class="hours">
     @for (player of players(); track player.name) {

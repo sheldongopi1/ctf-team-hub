@@ -76,3 +76,19 @@ button[type='submit'] {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.state-actions {
+  align-items: end;
+  flex-wrap: wrap;
+}
+
+.load-state {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.load-state input {
+  max-width: 100%;
+  font: inherit;
+}

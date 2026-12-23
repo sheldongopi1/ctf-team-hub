@@ -178,6 +178,22 @@ describe('AdminPanel', () => {
     });
   });
 
+  it('asks for a save, and reports the text of a picked file', async () => {
+    let asked = 0;
+    let picked = '';
+    fixture.componentInstance.stateSaveAsked.subscribe(() => asked++);
+    fixture.componentInstance.stateFilePicked.subscribe((text) => (picked = text));
+
+    el.querySelector<HTMLButtonElement>('.save-state')!.click();
+    expect(asked).toBe(1);
+
+    const input = el.querySelector<HTMLInputElement>('.load-state input')!;
+    const file = new File(['{"version":1}'], 'state.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(picked).toBe('{"version":1}'));
+  });
+
   it('reports new hours for a player and ignores a value outside 0 to 48', () => {
     const maya = el.querySelector<HTMLInputElement>('[data-player=Maya]')!;
     maya.value = '9.5';

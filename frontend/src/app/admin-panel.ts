@@ -39,6 +39,9 @@ export class AdminPanel {
   readonly canDeleteEvent = input(true);
   readonly eventChanged = output<EventDetails>();
   readonly eventDeleted = output<void>();
+  readonly stateSaveAsked = output<void>();
+  /** The text of the file the admin picked; the page checks and loads it. */
+  readonly stateFilePicked = output<string>();
 
   protected readonly toLocalInput = toLocalInput;
   private readonly addEventForm = viewChild<ElementRef<HTMLFormElement>>('addEventForm');
@@ -77,6 +80,18 @@ export class AdminPanel {
       // Ready for the next challenge; category, points and estimate often stay the same.
       form.querySelector<HTMLInputElement>('[name=name]')!.value = '';
     }
+  }
+
+  protected async onStateFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) {
+      return;
+    }
+    const text = await file.text();
+    // Empty the field, so picking the same file again counts as a change.
+    input.value = '';
+    this.stateFilePicked.emit(text);
   }
 
   protected onEventSubmit(event: Event): void {

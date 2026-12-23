@@ -546,6 +546,77 @@ describe('App', () => {
       confirm.mockRestore();
     });
 
+    it('loads a saved state after a confirm and shows the events from it', async () => {
+      const pick = async (text: string) => {
+        const input = el.querySelector<HTMLInputElement>('app-admin-panel .load-state input')!;
+        Object.defineProperty(input, 'files', {
+          value: [new File([text], 'state.json')],
+          configurable: true,
+        });
+        input.dispatchEvent(new Event('change'));
+        // Reading the file takes a moment.
+        await new Promise((done) => setTimeout(done, 20));
+        await fixture.whenStable();
+      };
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+      await pick('not json');
+      http.expectNone('/api/state');
+      expect(el.querySelector('[role=alert]')?.textContent).toContain('it is not JSON');
+
+      await pick('{"version":2}');
+      http
+        .expectOne('/api/state')
+        .flush(
+          { detail: 'This file has version 2, this hub reads version 1.' },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      await fixture.whenStable();
+      expect(el.querySelector('[role=alert]')?.textContent).toContain(
+        'Could not load the file: This file has version 2',
+      );
+
+      await pick('{"version":1}');
+      const request = http.expectOne('/api/state');
+      expect(request.request.method).toBe('PUT');
+      expect(request.request.body).toEqual({ version: 1 });
+      request.flush(null);
+      http.expectOne('/api/players').flush([{ name: 'Maya', availableHours: 8 }]);
+      http
+        .expectOne('/api/events')
+        .flush([
+          { id: 7, name: 'Loaded CTF', start: '2027-01-16T09:00:00Z', end: '2027-01-17T09:00:00Z' },
+        ]);
+      http.expectOne('/api/events/7/challenges').flush([]);
+      http.expectOne('/api/events/7/capacity').flush(capacity);
+      http.expectOne('/api/events/7/progress').flush(progress(0));
+      http.expectOne('/api/events/7/game').flush(game);
+      http.expectOne('/api/events/7/notes').flush({});
+      http.expectOne('/api/events/7/activity').flush([]);
+      await fixture.whenStable();
+
+      const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
+      expect(picker.selectedOptions[0].textContent?.trim()).toBe('Loaded CTF');
+      expect(el.querySelector('[role=alert]')).toBeNull();
+      confirm.mockRestore();
+    });
+
+    it('saves the state as a file download', async () => {
+      const create = vi.fn(() => 'blob:state');
+      const revoke = vi.fn();
+      Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+      el.querySelector<HTMLButtonElement>('app-admin-panel .save-state')!.click();
+      http.expectOne('/api/state').flush({ version: 1, events: [] });
+      await fixture.whenStable();
+
+      expect(create).toHaveBeenCalledOnce();
+      expect(click).toHaveBeenCalledOnce();
+      expect(revoke).toHaveBeenCalledWith('blob:state');
+      click.mockRestore();
+    });
+
     it('saves new hours for a player and asks for the capacity again', async () => {
       const maya = el.querySelector<HTMLInputElement>('app-admin-panel [data-player=Maya]')!;
       maya.value = '12';

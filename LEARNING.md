@@ -132,3 +132,11 @@
 - Een beheerder kan een event nu hernoemen, de periode aanpassen en het verwijderen. Het laatste event blijft altijd staan, omdat de pagina er één nodig heeft.
 - Door het zelf te gebruiken zag ik dat het formulier na het toevoegen gevuld bleef. Nu wordt het leeg na een geslaagde toevoeging, en bij een weigering blijft staan wat je typte.
 - Volgende keer bedenk ik bij elk formulier vooraf wat er na een geslaagde en na een geweigerde actie met de invoer gebeurt.
+
+## Ronde twee: de stand bewaren en laden (23 december 2026)
+
+- Een beheerder kan de hele stand als één JSON-bestand bewaren en later weer laden. Zo overleeft het werk een herstart zonder database.
+- Het laden is alles of niets: de backend controleert eerst het hele bestand en past daarna pas iets aan. Een geweigerd bestand verandert dus niets.
+- De tellers voor nieuwe id's gaan verder boven de geladen id's, zodat een nieuwe challenge nooit het id van een oude krijgt.
+- Ik heb het getest door te bewaren, een challenge te verwijderen en het bestand te laden. Daarna was de stand precies gelijk aan het bestand.
+- Volgende keer spreek ik bij twee bouwers die tegelijk werken eerst het contract tussen hun delen af, zoals hier. Daardoor pasten backend en frontend in één keer.

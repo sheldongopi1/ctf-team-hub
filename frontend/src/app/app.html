@@ -141,6 +141,8 @@
         [canDeleteEvent]="events().length > 1"
         (eventChanged)="saveEvent($event)"
         (eventDeleted)="removeEvent()"
+        (stateSaveAsked)="saveState()"
+        (stateFilePicked)="loadState($event)"
       />
     }
   </div>

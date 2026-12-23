@@ -234,6 +234,16 @@ export class HubService {
     return this.http.post<CtfEvent>('/api/events', details);
   }
 
+  /** The whole state of the hub, as the backend wants it back in loadState. */
+  getState(): Observable<unknown> {
+    return this.http.get<unknown>('/api/state');
+  }
+
+  /** Replaces the whole state of the hub. */
+  loadState(state: unknown): Observable<void> {
+    return this.http.put<void>('/api/state', state);
+  }
+
   updateEvent(eventId: number, details: EventDetails): Observable<CtfEvent> {
     return this.http.put<CtfEvent>(`/api/events/${eventId}`, details);
   }

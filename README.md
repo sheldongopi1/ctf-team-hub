@@ -61,6 +61,8 @@ docker run --rm -p 8090:8080 ctf-team-hub   # open http://localhost:8090
 | GET | `/api/events/{id}/activity` | the newest 50 changes on the board: who did what, and when |
 | GET | `/api/events/{id}/notes` | the notes of the challenges of one event, per challenge id |
 | PUT | `/api/challenges/{id}/notes` | set or clear the note of a challenge (at most 2000 characters) |
+| GET | `/api/state` | admin: the whole state as one JSON object, to save as a file |
+| PUT | `/api/state` | admin: replace the whole state with a saved one (all or nothing) |
 | POST | `/api/events` | admin: add an event (name, start, end; at most 7 days) |
 | PUT | `/api/events/{id}` | admin: change the name and period of an event |
 | DELETE | `/api/events/{id}` | admin: delete an event with its challenges, notes and log (not the last one) |

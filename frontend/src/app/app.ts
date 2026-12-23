@@ -144,12 +144,17 @@ export class App {
     effect(() => {
       document.documentElement.dataset['theme'] = this.light() ? 'light' : 'dark';
     });
+    const timer = setInterval(() => this.refresh(), REFRESH_MS);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    this.loadEvents();
+  }
+
+  /** Asks for the players and the events, and shows the first event. */
+  private loadEvents(): void {
     this.hub.getPlayers().subscribe({
       next: (players) => this.players.set(players),
       error: () => this.error.set(UNREACHABLE),
     });
-    const timer = setInterval(() => this.refresh(), REFRESH_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
     this.hub.getEvents().subscribe({
       next: (events) => {
         this.events.set(events);
@@ -300,6 +305,51 @@ export class App {
       },
       error: (response: HttpErrorResponse) =>
         this.error.set(`${event.name}: ${response.error?.detail ?? 'could not delete the event'}`),
+    });
+  }
+
+  /** Downloads the whole state as a JSON file. */
+  protected saveState(): void {
+    this.error.set('');
+    this.hub.getState().subscribe({
+      next: (state) => {
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }),
+        );
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `ctf-team-hub-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+        URL.revokeObjectURL(url);
+        this.announcement.set('State saved to a file.');
+      },
+      error: () => this.error.set('Could not save the state. Is the backend running?'),
+    });
+  }
+
+  /** Replaces everything in the hub with the content of a saved file. */
+  protected loadState(text: string): void {
+    let state: unknown;
+    try {
+      state = JSON.parse(text);
+    } catch {
+      this.error.set('That file is not a saved hub state: it is not JSON.');
+      return;
+    }
+    if (!confirm('Replace everything in the hub with this file? This cannot be undone.')) {
+      return;
+    }
+    this.error.set('');
+    this.hub.loadState(state).subscribe({
+      next: () => {
+        this.editing.set(null);
+        this.announcement.set('State loaded from the file.');
+        this.loadEvents();
+      },
+      error: (response: HttpErrorResponse) =>
+        this.error.set(
+          `Could not load the file: ${response.error?.detail ?? 'the server refused it'}`,
+        ),
     });
   }
 
