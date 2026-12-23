@@ -29,6 +29,8 @@ running and next.
 - No builder is running and no worktree is left. Preview servers are stopped.
 - The plan is empty. What is left needs Sheldon's call and is listed in `QUESTIONS.md`:
   Q4 (database), Q5 (badge art), Q11 (Docker, CI, Ollama), and whether he agrees with the picks already built (Q1, Q8).
+- DISK: C: is nearly full. Start no Docker work or downloads without Sheldon's word
+  (see `QUESTIONS.md` Q11). Docker Desktop is stopped.
 - Not verified, and why, in `QUESTIONS.md` Q11: Ollama with a real model (not installed),
   the CI workflow on GitHub (needs a push; its steps pass in Linux containers). The Docker image was built and run on 23 Dec.
 - Builders: the Agent tool's worktree starts from `main`; every brief must tell the builder

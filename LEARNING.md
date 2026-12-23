@@ -153,3 +153,9 @@
 - De eerste keer vond de frontend geen tests. Dat lag niet aan de code maar aan de gedeelde Windows-map in de container. Met de bestanden in de container zelf slaagden alle 93 tests.
 - Een fout in de testopstelling lijkt dus op een fout in het project. Ik heb eerst uitgezocht welke van de twee het was voordat ik iets aanpaste.
 - Volgende keer kopieer ik de code meteen in de container in plaats van een Windows-map te delen.
+
+## Wat misging met Ollama in Docker (23 december 2026)
+
+- Ik wilde Ollama met een echt model testen via een container. De schijf C: was al bijna vol en de download maakte hem helemaal vol. Ik heb de download, de container en Docker gestopt.
+- Ik had vooraf niet gekeken hoeveel ruimte er vrij was. Bij Docker zie je dat niet vanzelf, omdat alles in één groot schijfbestand terechtkomt.
+- Volgende keer controleer ik de vrije ruimte voordat ik iets groots download, en ik vraag het eerst als het om meer dan een paar honderd megabyte gaat.

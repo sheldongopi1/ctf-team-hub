@@ -130,10 +130,16 @@ passes when run by hand; `npm ci` accepts the lock file; `mvnw` is stored with L
   (`ctf-team-hub:local`, 521 MB) and ran it: page, art, API, health check and assistant all
   answer on one port, and the process runs as the user `app`, not root. The image is still
   on this PC; `docker rmi ctf-team-hub:local` removes it.
-- **Ollama with a real model:** Ollama is not installed. It needs an install and a model
-  download of about 2 GB. My pick: only if you want to demo it; the adapter and its fallback
-  are covered by tests against a fake server. Case against: a real model may answer in a
-  way the tests do not predict.
+- **Ollama with a real model:** still not verified, and my attempt went wrong. Late on
+  23 Dec 2026 I ran Ollama in a Docker container and started pulling a small model. Drive C:
+  was already almost full and the download filled it (0.6 GB free); another session warned
+  me and I stopped the pull, the container and Docker Desktop. C: was back at about 3 GB
+  free. Docker's data on C: still holds the images I pulled (maven, node, `ctf-team-hub:local`
+  and part of `ollama/ollama`); with the disk full the engine did not start, so I could not
+  remove them. My pick: free space on C: or move Docker's data to D: first (your call), then
+  `docker system prune -a` if you use Docker for nothing else. No more downloads from me
+  without your word. Case against trying Ollama again: the adapter and its fallback are
+  covered by tests against a fake server, and the demo works with the rule-based assistant.
 - **CI on GitHub:** it only runs after a push, which is yours to do. On 23 Dec 2026 I ran
   the workflow's exact steps in Linux containers (the Maven and Node images) on a clean copy
   of the last commit: backend 149 tests and 29 eval questions pass, frontend `npm ci`, lint,
