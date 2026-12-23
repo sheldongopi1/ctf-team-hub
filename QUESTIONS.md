@@ -134,7 +134,11 @@ passes when run by hand; `npm ci` accepts the lock file; `mvnw` is stored with L
   download of about 2 GB. My pick: only if you want to demo it; the adapter and its fallback
   are covered by tests against a fake server. Case against: a real model may answer in a
   way the tests do not predict.
-- **CI on GitHub:** it only runs after a push, which is yours to do.
+- **CI on GitHub:** it only runs after a push, which is yours to do. On 23 Dec 2026 I ran
+  the workflow's exact steps in Linux containers (the Maven and Node images) on a clean copy
+  of the last commit: backend 149 tests and 29 eval questions pass, frontend `npm ci`, lint,
+  93 tests and build pass. So I expect it green; what this cannot show is the GitHub side
+  (the `setup-java` and `setup-node` actions and their caches).
 
 ## Answered
 

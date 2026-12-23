@@ -146,3 +146,10 @@
 - Het image is gebouwd uit de Dockerfile en gestart. De pagina, de plaatjes, de API en de assistent werken vanaf één poort, en het proces draait als gewone gebruiker.
 - Eerder had ik alleen de jar los getest. Dat zei niets over de basis-images en de gebruiker in de container, dus het echte image bouwen was nodig.
 - Volgende keer bouw ik het image meteen na elke wijziging aan de Dockerfile.
+
+## De CI-stappen op Linux gedraaid (23 december 2026)
+
+- Zonder te pushen heb ik de stappen van de CI in Linux-containers gedraaid, op een schone kopie van de laatste commit. Backend en frontend slagen daar allebei.
+- De eerste keer vond de frontend geen tests. Dat lag niet aan de code maar aan de gedeelde Windows-map in de container. Met de bestanden in de container zelf slaagden alle 93 tests.
+- Een fout in de testopstelling lijkt dus op een fout in het project. Ik heb eerst uitgezocht welke van de twee het was voordat ik iets aanpaste.
+- Volgende keer kopieer ik de code meteen in de container in plaats van een Windows-map te delen.
