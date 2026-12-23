@@ -107,8 +107,9 @@ backend restarts. I left edit and delete out until you want them.
 - **Edit and delete an event.** Small, but deleting an event with challenges needs a rule.
 - **Save and load the whole state as a JSON file.** Keeps admin work across restarts without
   a database, which answers part of Q4. My pick if you want persistence without a database.
-- **Notes and links per challenge** (what was tried, where the files are). The most useful
-  one for a real CTF team, I think; it needs a text field in the model and on the card.
+- **Notes per challenge** (what was tried, where the files are): built (R9), because it was
+  cheap to undo and the most useful for a real team. Case against: without accounts a note
+  has no author, and two people editing the same note overwrite each other (last one wins).
 - **A second theme (light).** The master prompt asked for dark; this is extra.
 
 ## Answered

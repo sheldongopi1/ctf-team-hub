@@ -109,3 +109,11 @@
 - Het activiteitenlog bewaart nu per event de laatste 200 regels. Eerst deelden alle events één limiet, waardoor een druk event de regels van een ander kon wegdrukken.
 - Een leeg event liet zien wat ik nog niet had bedacht: mijlpalen op nul punten en een lege grafiek. De grafiek zegt nu dat er nog niets te tonen is.
 - Volgende keer test ik elke nieuwe functie ook met lege gegevens, niet alleen met de demodata.
+
+## Ronde twee: notities per challenge (23 december 2026)
+
+- Op elke kaart kan het team nu een notitie zetten: wat er geprobeerd is en waar de bestanden staan. De notitie wordt bewaard zodra je het veld verlaat.
+- De notities staan in een eigen lijst naast de challenges, niet als veld in de challenge zelf. Een notitie hoort niet bij de regels van het bord, en zo hoefde ik de bestaande code en tests niet aan te passen.
+- Een kaart met een notitie zegt dat in woorden, "1 note", zodat het niet alleen van kleur afhangt.
+- Zonder accounts heeft een notitie geen schrijver, en als twee mensen tegelijk dezelfde notitie bewerken wint de laatste. Voor een klein team is dat goed genoeg.
+- Volgende keer denk ik bij elk nieuw gegeven eerst na of het bij een bestaand model hoort of er los naast kan staan.

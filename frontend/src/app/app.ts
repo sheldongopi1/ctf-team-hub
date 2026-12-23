@@ -101,6 +101,8 @@ export class App {
     (this.challenges() ?? []).filter((c) => matches(c, this.filter(), this.me())),
   );
   protected readonly game = signal<Game | null>(null);
+  /** Notes per challenge id. Missing means no note. */
+  protected readonly notes = signal<Record<number, string>>({});
   /** The newest changes on the board; null until loaded. */
   protected readonly activities = signal<Activity[] | null>(null);
   /** True while a panel of the selected event has not arrived yet. */
@@ -233,6 +235,18 @@ export class App {
       },
       error: (response: HttpErrorResponse) =>
         this.error.set(`${details.name}: ${response.error?.detail ?? 'could not add the event'}`),
+    });
+  }
+
+  protected saveNote(challenge: Challenge, text: string): void {
+    this.error.set('');
+    this.hub.setNote(challenge.id, text).subscribe({
+      next: (saved) => {
+        this.notes.update((notes) => ({ ...notes, [saved.challengeId]: saved.text }));
+        this.announcement.set(`Note for ${challenge.name} ${saved.text ? 'saved' : 'cleared'}.`);
+      },
+      error: (response: HttpErrorResponse) =>
+        this.error.set(`${challenge.name}: ${response.error?.detail ?? 'could not save the note'}`),
     });
   }
 
@@ -441,6 +455,7 @@ export class App {
     this.progress.set(null);
     this.game.set(null);
     this.activities.set(null);
+    this.notes.set({});
     this.error.set('');
     this.hub.getChallenges(eventId).subscribe({
       next: (challenges) => {
@@ -468,6 +483,14 @@ export class App {
       next: (progress) => {
         if (this.selectedEventId() === eventId) {
           this.progress.set(progress);
+        }
+      },
+      error: () => this.error.set(UNREACHABLE),
+    });
+    this.hub.getNotes(eventId).subscribe({
+      next: (notes) => {
+        if (this.selectedEventId() === eventId) {
+          this.notes.set(notes);
         }
       },
       error: () => this.error.set(UNREACHABLE),

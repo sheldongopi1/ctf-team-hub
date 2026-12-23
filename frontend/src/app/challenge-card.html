@@ -73,6 +73,27 @@
     }
   </div>
 
+  <details class="notes">
+    <summary>
+      Notes
+      @if (note()) {
+        <!-- A mark in words, so it does not depend on color: this card has a note. -->
+        <span class="has-note">· 1 note</span>
+      }
+    </summary>
+    <label>
+      <span class="visually-hidden">Notes for {{ challenge().name }}</span>
+      <textarea
+        rows="3"
+        maxlength="2000"
+        placeholder="What was tried, where the files are…"
+        [value]="note()"
+        (change)="onNote($event)"
+      ></textarea>
+    </label>
+    <p class="notes-hint">Saved when you leave the field.</p>
+  </details>
+
   @if (admin()) {
     <div class="admin-actions">
       <button type="button" class="edit" (click)="edit.emit()">

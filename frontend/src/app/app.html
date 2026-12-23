@@ -88,6 +88,8 @@
               [players]="players()"
               [celebrate]="celebrationFor(challenge)"
               [admin]="admin()"
+              [note]="notes()[challenge.id] ?? ''"
+              (noteChanged)="saveNote(challenge, $event)"
               (changed)="save(challenge, $event)"
               (edit)="startEditing(challenge)"
               (remove)="removeChallenge(challenge)"

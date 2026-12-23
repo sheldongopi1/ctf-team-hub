@@ -95,6 +95,9 @@ const activities: Activity[] = [
   },
 ];
 
+/** Padding Oracle (id 4) has a note; the other cards have none. */
+const notes: Record<number, string> = { 4: 'Server rate limits after 50 requests.' };
+
 describe('App', () => {
   let fixture: ComponentFixture<App>;
   let http: HttpTestingController;
@@ -148,6 +151,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/capacity').flush(capacity);
     http.expectOne('/api/events/1/progress').flush(progress(100));
     http.expectOne('/api/events/1/game').flush(game);
+    http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     await fixture.whenStable();
   });
@@ -190,6 +194,7 @@ describe('App', () => {
     });
     http.expectOne('/api/events/1/progress').flush(progress(300));
     http.expectOne('/api/events/1/game').flush(gameAfterSolve);
+    http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     await fixture.whenStable();
 
@@ -239,6 +244,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/capacity').flush(capacity);
     http.expectOne('/api/events/2/progress').flush(progress(50));
     http.expectOne('/api/events/2/game').flush(game);
+    http.expectOne('/api/events/2/notes').flush(notes);
     http.expectOne('/api/events/2/activity').flush(activities);
     await fixture.whenStable();
 
@@ -277,6 +283,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/capacity').flush(capacity);
     http.expectOne('/api/events/1/progress').flush(progress(300));
     http.expectOne('/api/events/1/game').flush(gameAfterSolve);
+    http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     await fixture.whenStable();
 
@@ -310,6 +317,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/capacity').flush(capacity);
     http.expectOne('/api/events/1/progress').flush(progress(300));
     http.expectOne('/api/events/1/game').flush(gameAfterSolve);
+    http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     await fixture.whenStable();
 
@@ -334,6 +342,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/capacity').flush(capacity);
     http.expectOne('/api/events/1/progress').flush(progress(100));
     http.expectOne('/api/events/1/game').flush(game);
+    http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     await fixture.whenStable();
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
@@ -343,6 +352,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/capacity').flush(capacity);
     http.expectOne('/api/events/1/progress').flush(progress(100));
     http.expectOne('/api/events/1/game').flush(game);
+    http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     await fixture.whenStable();
     expect(el.querySelector('[role=alert]')).toBeNull();
@@ -354,6 +364,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/capacity').flush(capacity);
       http.expectOne('/api/events/1/progress').flush(progress(100));
       http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush(notes);
       http.expectOne('/api/events/1/activity').flush(activities);
     };
     const submitForm = (name: string) => {
@@ -478,6 +489,7 @@ describe('App', () => {
       http.expectOne('/api/events/3/capacity').flush(capacity);
       http.expectOne('/api/events/3/progress').flush(progress(0));
       http.expectOne('/api/events/3/game').flush(game);
+      http.expectOne('/api/events/3/notes').flush(notes);
       http.expectOne('/api/events/3/activity').flush([]);
       await fixture.whenStable();
 
@@ -499,6 +511,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/capacity').flush(capacity);
       http.expectOne('/api/events/1/progress').flush(progress(100));
       http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush(notes);
       http.expectOne('/api/events/1/activity').flush(activities);
       await fixture.whenStable();
 
@@ -526,6 +539,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/capacity').flush(capacity);
     http.expectOne('/api/events/2/progress').flush(progress(0));
     http.expectOne('/api/events/2/game').flush(game);
+    http.expectOne('/api/events/2/notes').flush(notes);
     http.expectOne('/api/events/2/activity').flush([]);
     await fixture.whenStable();
 
@@ -572,6 +586,36 @@ describe('App', () => {
     expect(el.querySelector('app-event-countdown')?.textContent).toMatch(/^(Starts in|Ended)/);
   });
 
+  it('shows the note of a challenge and saves a changed one', async () => {
+    const noted = el.querySelector('article[data-id="4"] .notes')!;
+    const area = noted.querySelector('textarea')!;
+    expect(noted.querySelector('summary')?.textContent).toContain('1 note');
+    expect(area.value).toBe('Server rate limits after 50 requests.');
+    expect(el.querySelector('article[data-id="3"] .has-note')).toBeNull();
+
+    // Leaving the field unchanged saves nothing.
+    area.dispatchEvent(new Event('change'));
+    http.expectNone('/api/challenges/4/notes');
+
+    area.value = ' Try the timing side channel. ';
+    area.dispatchEvent(new Event('change'));
+    const request = http.expectOne('/api/challenges/4/notes');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ text: 'Try the timing side channel.' });
+    request.flush({ challengeId: 4, text: 'Try the timing side channel.' });
+    await fixture.whenStable();
+
+    expect(el.querySelector('[aria-live]')?.textContent).toContain(
+      'Note for Padding Oracle saved.',
+    );
+
+    area.value = '';
+    area.dispatchEvent(new Event('change'));
+    http.expectOne('/api/challenges/4/notes').flush({ challengeId: 4, text: '' });
+    await fixture.whenStable();
+    expect(el.querySelector('article[data-id="4"] .has-note')).toBeNull();
+  });
+
   it('says so when the backend cannot be reached', async () => {
     change('.event-picker', '2');
 
@@ -579,6 +623,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/capacity').error(new ProgressEvent('error'));
     http.expectOne('/api/events/2/progress').error(new ProgressEvent('error'));
     http.expectOne('/api/events/2/game').error(new ProgressEvent('error'));
+    http.expectOne('/api/events/2/notes').error(new ProgressEvent('error'));
     http.expectOne('/api/events/2/activity').error(new ProgressEvent('error'));
     await fixture.whenStable();
 
@@ -607,6 +652,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/capacity').flush(capacity);
       http.expectOne('/api/events/1/progress').flush(progress(300));
       http.expectOne('/api/events/1/game').flush(gameAfterSolve);
+      http.expectOne('/api/events/1/notes').flush(notes);
       http.expectOne('/api/events/1/activity').flush(activities);
     };
 

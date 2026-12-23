@@ -26,6 +26,9 @@ export class ChallengeCard {
   /** Set for a moment right after this card was solved, to play the animation. */
   readonly celebrate = input<Celebration | null>(null);
   readonly changed = output<Partial<ChallengeUpdate>>();
+  /** What the team wrote down about this challenge; empty when there is no note. */
+  readonly note = input('');
+  readonly noteChanged = output<string>();
   /** Admin mode adds an edit and a delete button to the card. */
   readonly admin = input(false);
   readonly edit = output<void>();
@@ -59,6 +62,14 @@ export class ChallengeCard {
     input.value = String(this.challenge().hoursSpent);
     if (Number.isFinite(hoursSpent) && hoursSpent >= 0) {
       this.changed.emit({ hoursSpent });
+    }
+  }
+
+  protected onNote(event: Event): void {
+    const text = (event.target as HTMLTextAreaElement).value.trim();
+    // Leaving the field without a change saves nothing.
+    if (text !== this.note()) {
+      this.noteChanged.emit(text);
     }
   }
 

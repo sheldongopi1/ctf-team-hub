@@ -206,6 +206,18 @@ export class HubService {
     return this.http.get<Game>(`/api/events/${eventId}/game`);
   }
 
+  /** Notes per challenge id; a challenge without a note is not in it. */
+  getNotes(eventId: number): Observable<Record<number, string>> {
+    return this.http.get<Record<number, string>>(`/api/events/${eventId}/notes`);
+  }
+
+  setNote(challengeId: number, text: string): Observable<{ challengeId: number; text: string }> {
+    return this.http.put<{ challengeId: number; text: string }>(
+      `/api/challenges/${challengeId}/notes`,
+      { text },
+    );
+  }
+
   getActivity(eventId: number): Observable<Activity[]> {
     return this.http.get<Activity[]>(`/api/events/${eventId}/activity`);
   }

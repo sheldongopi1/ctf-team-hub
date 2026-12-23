@@ -23,11 +23,15 @@ For a fresh chat, or for me after a summary. Read `PLAN-flamboyant.md` and `QUES
 See the table at the bottom of `PLAN-flamboyant.md`; it is the single list of what is done,
 running and next.
 
-## Where it stopped (23 Dec 2026, evening, usage limit)
+## Where it stands (23 Dec 2026, late evening)
 
-- Round two steps R1 to R6 are done, tested and committed on `flamboyant`. Nothing is pushed.
+- Round two steps R1 to R9 are done, tested and committed on `flamboyant`. Nothing is pushed.
 - No builder is running and no worktree is left. Preview servers are stopped.
-- Next, in this order: a final pass in the browser over everything together (member and
-  admin, desktop and phone), then new proposals in `QUESTIONS.md`. Ideas not yet written
-  there: admin can add an event, and the 200-entry activity cap is shared by both events.
+- The plan is empty. What is left needs Sheldon's call and is listed in `QUESTIONS.md`:
+  Q4 (database), Q5 (badge art), Q10 (edit and delete an event, save and load state as
+  JSON, a light theme), and whether he agrees with the picks already built (Q1, Q8).
 - Not verified: Ollama with a real model, the CI workflow on GitHub, the Docker image.
+- Builders: the Agent tool's worktree starts from `main`; every brief must tell the builder
+  to `git merge --ff-only flamboyant` in its own worktree first. Take a builder's commit
+  with `git cherry-pick`, run the tests yourself, then remove its worktree and branch.
+- Never use `git add -A` while a worktree exists outside `.gitignore` (it is ignored now).
