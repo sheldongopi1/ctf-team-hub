@@ -1,0 +1,64 @@
+# Questions
+
+Open questions for Sheldon. I do not wait for an answer: each has my pick, and I only act on
+a pick when it is cheap to undo. Change the pick here or tell me, and I follow that.
+
+## Open
+
+### Q1. What is "an admin" in this app?
+
+The goal says: use each feature "as a team member and as an admin". The hub has no accounts
+and no roles, and the master prompt says no auth rewrite without approval.
+
+- **A (my pick):** an "Admin mode" switch in the page, stored in the browser like "I am".
+  With it on you can add, edit and delete challenges and set a player's available hours.
+  It is a view, not security: anyone can switch it on.
+- **B:** real accounts with a login and roles.
+- **C:** no admin at all; challenges stay demo data.
+
+**Case against my pick:** a switch looks like protection but is none, so it would be wrong
+on a public server. It is fine for a local practice project, and the page says so.
+**Cheap to undo:** yes, it is one panel and a few endpoints. Status: building it.
+
+### Q2. Should the hub remember who did what, and when?
+
+Now it only keeps the current state of a challenge.
+
+- **A (my pick):** keep an in-memory activity log (status changes, with time and player).
+  It gives an activity feed, an "Unstuck" badge, and a Speedrunner badge that no longer
+  trusts self-logged hours alone.
+- **B:** leave it; the board is enough.
+
+**Case against:** more state to keep right, and it is lost on restart like everything else.
+**Cheap to undo:** yes. Status: planned after Q1.
+
+### Q3. Should other open tabs update by themselves?
+
+Now a teammate's change only shows after a reload.
+
+- **A (my pick):** refresh the board every 10 seconds while the tab is visible. Simple, no
+  new dependency.
+- **B:** server push (SSE or WebSocket). Instant, but more moving parts.
+- **C:** leave it.
+
+**Case against:** polling is wasteful with many users and can overwrite a field while you
+type; I pause it while a field has focus.
+**Cheap to undo:** yes. Status: planned.
+
+### Q4. Data is lost on every restart. Add a database?
+
+- **A (my pick):** not now. The master prompt says no new database without approval.
+- **B:** H2 file database with Spring Data, so events survive a restart.
+
+**Case against my pick:** admin edits (Q1) disappear on restart, which is confusing.
+**Cheap to undo:** B is not, so I will not build it without your word.
+
+### Q5. Badge icons and a level-up sprite
+
+Badges are text chips. Four icons (First Blood, Speedrunner, Specialist, All-rounder) and a
+level-up sprite in the same style as your nine files would fit. Only you can make those.
+My pick: keep text chips until the files exist in `frontend/public/art/`.
+
+## Answered
+
+(none yet)

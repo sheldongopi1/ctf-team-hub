@@ -111,3 +111,18 @@ kbd {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* On a touch screen every control is at least 44 px high, so a thumb can hit it. */
+@media (pointer: coarse) {
+  button,
+  select,
+  summary,
+  input:not([type='checkbox']) {
+    min-height: 44px;
+  }
+
+  input[type='checkbox'] {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}

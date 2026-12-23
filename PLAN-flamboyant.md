@@ -152,3 +152,19 @@ Not in the master prompt; asked for afterwards.
 - **Frontend:** leaderboard panel, level chip in the capacity panel, milestone marks on the burn-up chart, toasts and CSS animations for level-up, badge, rank change and milestone. All switch off with reduced motion.
 - **Eval:** five game questions added, 27 in total.
 - **Known limits:** "Speedrunner" trusts the hours a player logs; milestones use solve order, so reopening a challenge can un-reach one; celebrations only show for changes made in this browser tab.
+
+## Round two (from 23 December 2026, goal until Sat 26 Dec 03:00)
+
+Each step is done when: backend tests green, frontend lint, tests and build green, used in
+the browser as team member and as admin on desktop and phone width, committed.
+
+| # | Step | Files (main ones) | Status |
+|---|---|---|---|
+| R1 | Pass on phone width: no sideways scroll, 44 px touch targets, dialog fits | `styles.css`, `app.css`, `capacity-panel.css` | done |
+| R2 | Admin mode (Q1): add, edit, delete challenges; set a player's hours | `backend/.../event/*`, new `admin-panel.*`, `app.*` | next |
+| R3 | Activity log (Q2): feed panel, Unstuck badge, fairer Speedrunner | new `backend/.../activity/*`, `game/*`, new `activity-panel.*` | planned |
+| R4 | Auto refresh (Q3): poll every 10 s while visible, not while typing | `app.ts` | planned |
+| R5 | Pass: loading and error states per panel, art where it fits | panels | planned |
+
+Builders: R2 and R3 both change `EventStore` and `EventController`, so they run one after
+the other, not at the same time. Frontend-only work (R4, R5) can run next to a backend step.

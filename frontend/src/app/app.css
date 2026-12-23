@@ -76,7 +76,7 @@ h1 {
 
 .insights {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   gap: 1rem;
   align-items: start;
   margin-bottom: 1rem;
@@ -169,7 +169,7 @@ h1 {
 
 .board {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 1rem;
   align-items: start;
 }
@@ -220,7 +220,8 @@ h2 {
   position: fixed;
   top: 50%;
   left: 50%;
-  width: min(26rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  width: min(28rem, calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
   padding: 1.25rem;
   overflow-y: auto;
