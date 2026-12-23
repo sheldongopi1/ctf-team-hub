@@ -94,3 +94,10 @@
 - De teamscore en de panelen gaan over het hele event en veranderen niet mee met het filter. Anders zou een filter de cijfers van het team vertekenen.
 - Ik heb deze twee onderdelen als losse bestanden gebouwd terwijl een bouwer aan de backend werkte, en ze pas daarna in de pagina gezet. Zo zaten we elkaar niet in de weg.
 - Volgende keer bewaar ik het filter misschien in de URL, zodat je een gefilterd bord kunt delen.
+
+## Ronde twee: bord bovenaan en zichtbare foutmelding (23 december 2026)
+
+- Door de app zelf te gebruiken zag ik twee problemen: een geweigerde wijziging gaf een melding bovenaan de pagina die je onderaan niet zag, en het bord stond onder vijf panelen.
+- De melding blijft nu bovenaan het scherm plakken tijdens het scrollen en heeft een knop om hem weg te halen. Het bord staat direct onder de kop, de panelen volgen daarna.
+- Geen enkele test had dit gevonden, want de tests kijken naar de inhoud en niet naar wat op het scherm in beeld is. Daarom hoort gebruiken in de browser bij klaar.
+- Volgende keer bepaal ik de volgorde van de pagina vooraf op een telefoon, omdat daar de afstand tussen onderdelen het grootst is.

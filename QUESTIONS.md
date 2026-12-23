@@ -80,6 +80,18 @@ With 12 or more challenges the board gets long, most of all on a phone.
 **Case against:** a clock can add stress.
 **Cheap to undo:** yes, one small component. Status: built (R6).
 
+### Q8. Board first, or numbers first?
+
+The page had grown to five panels above the board, a long scroll on a phone.
+
+- **A (my pick):** the board directly under the header, the panels below it.
+- **B:** panels first, as it was.
+- **C:** panels that fold away.
+
+**Case against:** capacity and progress are the planning part, the reason for this project,
+and they are now further down. If you demo this for your internship, B or C may suit better.
+**Cheap to undo:** yes, it is the order of two blocks in `app.html`. Status: built (R7).
+
 ## Answered
 
 (none yet)

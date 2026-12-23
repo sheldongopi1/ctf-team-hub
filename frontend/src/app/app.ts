@@ -258,7 +258,7 @@ export class App {
 
   protected startEditing(challenge: Challenge): void {
     this.editing.set(challenge);
-    // The form sits above the board, so bring it into view and put the cursor in it.
+    // The form sits below the board, so bring it into view and put the cursor in it.
     setTimeout(() => {
       const name = this.host.querySelector<HTMLInputElement>('app-admin-panel [name=name]');
       name?.scrollIntoView?.({ block: 'center' });

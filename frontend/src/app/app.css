@@ -73,11 +73,30 @@ h1 {
 }
 
 .error {
+  /* Stays in view while the page scrolls, so a refused change is seen from the board too. */
+  position: sticky;
+  top: 0.5rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 50%);
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--danger);
   border-radius: 6px;
   background: var(--danger-surface);
   color: var(--danger-text);
+}
+
+.dismiss {
+  flex: none;
+  padding: 0.125rem 0.625rem;
+  border-color: var(--danger-text);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--danger-text);
+  cursor: pointer;
 }
 
 .loading {
@@ -93,6 +112,7 @@ h1 {
 }
 
 .insights {
+  margin-top: 1rem;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   gap: 1rem;

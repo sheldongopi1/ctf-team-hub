@@ -473,8 +473,8 @@ describe('App', () => {
     await fixture.whenStable();
 
     expect([...el.querySelectorAll('.loading')].map((p) => p.textContent)).toEqual([
-      'Loading the numbers…',
       'Loading challenges…',
+      'Loading the numbers…',
     ]);
 
     http.expectOne('/api/events/2/challenges').flush([]);
@@ -539,6 +539,11 @@ describe('App', () => {
 
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
     expect(el.textContent).not.toContain('Loading challenges');
+
+    // The message stays in view while scrolling, so it can be put away by hand.
+    el.querySelector<HTMLButtonElement>('[role=alert] .dismiss')!.click();
+    await fixture.whenStable();
+    expect(el.querySelector('[role=alert]')).toBeNull();
   });
 
   describe('polish', () => {

@@ -46,7 +46,10 @@
 
   <!-- role="alert" makes screen readers announce the message as soon as it appears -->
   @if (error()) {
-    <p class="error" role="alert">{{ error() }}</p>
+    <p class="error" role="alert">
+      <span>{{ error() }}</span>
+      <button type="button" class="dismiss" (click)="error.set('')">Dismiss</button>
+    </p>
   }
   <!-- A solve is announced in words too, for people who do not see the animation. -->
   <p class="visually-hidden" aria-live="polite">{{ announcement() }}</p>
@@ -60,36 +63,6 @@
         }
         {{ toast.text }}
       </p>
-    }
-  </div>
-
-  @if (numbersLoading() && !error()) {
-    <p class="loading" role="status">Loading the numbers…</p>
-  }
-  <div class="insights">
-    @if (capacity(); as capacity) {
-      <app-capacity-panel [capacity]="capacity" [levels]="levels()" />
-    }
-    @if (progress(); as progress) {
-      <app-burnup-chart [progress]="progress" [milestones]="game()?.milestones ?? []" />
-    }
-    @if (game(); as game) {
-      <app-leaderboard-panel [game]="game" [changes]="gameChanges()" />
-    }
-    @if (activities(); as activities) {
-      <app-activity-panel [activities]="activities" />
-    }
-    @if (selectedEventId(); as eventId) {
-      <app-assistant-panel [eventId]="eventId" />
-    }
-    @if (admin()) {
-      <app-admin-panel
-        [players]="players()"
-        [editing]="editing()"
-        (saved)="saveDetails($event)"
-        (cancelled)="editing.set(null)"
-        (hoursChanged)="saveHours($event)"
-      />
     }
   </div>
 
@@ -129,6 +102,37 @@
       }
     </div>
   }
+
+  <!-- The board comes first: it is what a player uses most. The numbers follow it. -->
+  @if (numbersLoading() && !error()) {
+    <p class="loading" role="status">Loading the numbers…</p>
+  }
+  <div class="insights">
+    @if (capacity(); as capacity) {
+      <app-capacity-panel [capacity]="capacity" [levels]="levels()" />
+    }
+    @if (progress(); as progress) {
+      <app-burnup-chart [progress]="progress" [milestones]="game()?.milestones ?? []" />
+    }
+    @if (game(); as game) {
+      <app-leaderboard-panel [game]="game" [changes]="gameChanges()" />
+    }
+    @if (activities(); as activities) {
+      <app-activity-panel [activities]="activities" />
+    }
+    @if (selectedEventId(); as eventId) {
+      <app-assistant-panel [eventId]="eventId" />
+    }
+    @if (admin()) {
+      <app-admin-panel
+        [players]="players()"
+        [editing]="editing()"
+        (saved)="saveDetails($event)"
+        (cancelled)="editing.set(null)"
+        (hoursChanged)="saveHours($event)"
+      />
+    }
+  </div>
 
   @if (helpOpen()) {
     <div class="backdrop" (click)="toggleHelp(false)"></div>
