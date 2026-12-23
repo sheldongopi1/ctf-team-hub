@@ -162,6 +162,17 @@ public class EventController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
+    @GetMapping("/state")
+    public HubState state() {
+        return store.exportState();
+    }
+
+    @PutMapping("/state")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void loadState(@RequestBody HubState state) {
+        store.importState(state);
+    }
+
     /** A broken board rule becomes a 400 with the reason in "detail", so the UI can show it. */
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail brokenRule(IllegalArgumentException e) {

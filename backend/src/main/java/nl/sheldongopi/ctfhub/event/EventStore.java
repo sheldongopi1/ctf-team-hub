@@ -13,8 +13,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -108,6 +111,74 @@ public class EventStore {
                 log(Kind.FIRST_BLOOD, seeded, solvedAt);
             }
         }
+    }
+
+    /** @return a copy of everything; one step, so no change can slip in between the lists */
+    public synchronized HubState exportState() {
+        List<Activity> allActivities = events.stream().flatMap(e -> activity(e.id()).stream()).toList();
+        return new HubState(HubState.VERSION, events(), players(), List.copyOf(challenges.values()),
+                Map.copyOf(notes), allActivities);
+    }
+
+    /**
+     * Replaces everything with the state from a file. Notes of unknown challenges and log
+     * entries of unknown events are dropped.
+     *
+     * @throws IllegalArgumentException when the file cannot be used; nothing has changed then
+     */
+    public synchronized void importState(HubState state) {
+        // All checks and copies come first, so a refused file leaves the store as it was.
+        if (!Objects.equals(state.version(), HubState.VERSION)) {
+            String given = state.version() == null ? "no version" : "version " + state.version();
+            throw new IllegalArgumentException(
+                    "This file has %s, this hub reads version %d.".formatted(given, HubState.VERSION));
+        }
+        if (state.events() == null || state.events().isEmpty()) {
+            throw new IllegalArgumentException("The file must contain at least one event.");
+        }
+        if (state.players() == null || state.players().isEmpty()) {
+            throw new IllegalArgumentException("The file must contain at least one player.");
+        }
+        // copyOf also refuses null entries, which would otherwise fail halfway through the load.
+        List<CtfEvent> newEvents = List.copyOf(state.events());
+        List<Player> newPlayers = List.copyOf(state.players());
+        List<Challenge> newChallenges = state.challenges() == null ? List.of() : List.copyOf(state.challenges());
+        Map<Long, String> newNotes = state.notes() == null ? Map.of() : Map.copyOf(state.notes());
+        List<Activity> newActivities = state.activities() == null ? List.of() : List.copyOf(state.activities());
+
+        Set<Long> eventIds = newEvents.stream().map(CtfEvent::id).collect(Collectors.toSet());
+        Set<Long> challengeIds = newChallenges.stream().map(Challenge::id).collect(Collectors.toSet());
+        if (eventIds.size() < newEvents.size() || challengeIds.size() < newChallenges.size()) {
+            throw new IllegalArgumentException("The file contains the same id twice.");
+        }
+        for (Challenge c : newChallenges) {
+            if (!eventIds.contains(c.eventId())) {
+                throw new IllegalArgumentException(
+                        "Challenge %s belongs to an event that is not in the file.".formatted(c.name()));
+            }
+        }
+
+        events.clear();
+        events.addAll(newEvents);
+        players.clear();
+        players.addAll(newPlayers);
+        challenges.clear();
+        newChallenges.forEach(c -> challenges.put(c.id(), c));
+        notes.clear();
+        notes.putAll(newNotes);
+        notes.keySet().retainAll(challengeIds);
+        activities.clear();
+        // A deleted challenge lives on in the log, so its id counts as used too.
+        lastId = challengeIds.stream().mapToLong(Long::longValue).max().orElse(0);
+        lastActivityId = 0;
+        for (Activity a : newActivities) {
+            if (eventIds.contains(a.eventId())) {
+                activities.computeIfAbsent(a.eventId(), id -> new TreeSet<>(NEWEST_FIRST)).add(a);
+                lastId = Math.max(lastId, a.challengeId());
+                lastActivityId = Math.max(lastActivityId, a.id());
+            }
+        }
+        lastEventId = eventIds.stream().mapToLong(Long::longValue).max().orElseThrow();
     }
 
     public synchronized List<CtfEvent> events() {
