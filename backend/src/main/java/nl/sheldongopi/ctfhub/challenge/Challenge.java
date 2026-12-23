@@ -18,6 +18,12 @@ public record Challenge(long id, long eventId, String name, Category category, i
 
     public enum Status { OPEN, IN_PROGRESS, STUCK, SOLVED }
 
+    /** Returns a copy with new details; status, assignee and logged work stay as they are. */
+    public Challenge withDetails(ChallengeDetails details) {
+        return new Challenge(id, eventId, details.name(), details.category(), details.points(), status, assignee,
+                details.estimateHours(), hoursSpent, solvedAt, firstBlood);
+    }
+
     /**
      * Returns a copy with the update applied. The board rules live here, so they are the same
      * for every caller and can be tested without Spring.

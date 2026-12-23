@@ -3,7 +3,10 @@ package nl.sheldongopi.ctfhub.event;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -163,5 +166,96 @@ class EventApiTest {
                         .content("""
                                 {"status": "OPEN", "assignee": null, "hoursSpent": 0, "firstBlood": false}"""))
                 .andExpect(status().isNotFound());
+    }
+
+    private static final String DETAILS = """
+            {"name": "New One", "category": "WEB", "points": 150, "estimateHours": 2}""";
+
+    @Test
+    void anAddedChallengeAppearsOpenOnTheBoard() throws Exception {
+        mvc.perform(post("/api/events/1/challenges").contentType(MediaType.APPLICATION_JSON).content(DETAILS))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(17))
+                .andExpect(jsonPath("$.name").value("New One"))
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.assignee", nullValue()))
+                .andExpect(jsonPath("$.hoursSpent").value(0.0))
+                .andExpect(jsonPath("$.firstBlood").value(false));
+
+        mvc.perform(get("/api/events/1/challenges")).andExpect(jsonPath("$", hasSize(13)));
+        mvc.perform(post("/api/events/999/challenges").contentType(MediaType.APPLICATION_JSON).content(DETAILS))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void editingDetailsKeepsStatusAndAssignee() throws Exception {
+        mvc.perform(put("/api/challenges/5/details").contentType(MediaType.APPLICATION_JSON).content(DETAILS))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("New One"))
+                .andExpect(jsonPath("$.category").value("WEB"))
+                .andExpect(jsonPath("$.points").value(150))
+                .andExpect(jsonPath("$.estimateHours").value(2.0))
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.assignee").value("Sheldon"))
+                .andExpect(jsonPath("$.hoursSpent").value(2.0));
+        mvc.perform(put("/api/challenges/999/details").contentType(MediaType.APPLICATION_JSON).content(DETAILS))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void invalidChallengeDetailsAreABadRequest() throws Exception {
+        for (String body : new String[] {
+                DETAILS.replace("New One", " "),
+                DETAILS.replace("New One", "x".repeat(81)),
+                DETAILS.replace("\"category\": \"WEB\", ", ""),
+                DETAILS.replace("150", "0"),
+                DETAILS.replace("150", "1001"),
+                DETAILS.replace("\"estimateHours\": 2", "\"estimateHours\": 0"),
+                DETAILS.replace("\"estimateHours\": 2", "\"estimateHours\": 48.5")}) {
+            mvc.perform(post("/api/events/1/challenges").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(put("/api/challenges/5/details").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void aDeletedChallengeLeavesTheBoardAndTheGameTotals() throws Exception {
+        // Template Trouble: 250 of the 2800 points, solved by Jax.
+        mvc.perform(delete("/api/challenges/4")).andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/events/1/challenges"))
+                .andExpect(jsonPath("$", hasSize(11)))
+                .andExpect(jsonPath("$[?(@.id == 4)]", hasSize(0)));
+        mvc.perform(get("/api/events/1/game"))
+                .andExpect(jsonPath("$.milestones[3].points").value(2550))
+                .andExpect(jsonPath("$.leaderboard[?(@.name == 'Jax')].xp").value(0));
+        mvc.perform(delete("/api/challenges/4")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void changedAvailableHoursShowUpInTheCapacity() throws Exception {
+        mvc.perform(put("/api/players/Maya").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"availableHours": 9}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Maya"))
+                .andExpect(jsonPath("$.availableHours").value(9.0));
+
+        mvc.perform(get("/api/events/1/capacity"))
+                .andExpect(jsonPath("$.players[?(@.name == 'Maya')].availableHours").value(9.0))
+                .andExpect(jsonPath("$.team.availableHours").value(37.0));
+        mvc.perform(put("/api/players/Mallory").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"availableHours": 9}"""))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void invalidAvailableHoursAreABadRequest() throws Exception {
+        for (String body : new String[] {"{}", "{\"availableHours\": -1}", "{\"availableHours\": 49}"}) {
+            mvc.perform(put("/api/players/Maya").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
     }
 }

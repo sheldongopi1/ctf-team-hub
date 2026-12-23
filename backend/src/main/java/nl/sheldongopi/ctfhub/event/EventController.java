@@ -4,12 +4,15 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -17,6 +20,7 @@ import jakarta.validation.Valid;
 import nl.sheldongopi.ctfhub.capacity.Capacity;
 import nl.sheldongopi.ctfhub.capacity.CapacityService;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
+import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
 import nl.sheldongopi.ctfhub.game.Game;
 import nl.sheldongopi.ctfhub.game.GameService;
@@ -84,6 +88,35 @@ public class EventController {
     @PutMapping("/challenges/{challengeId}")
     public Challenge update(@PathVariable long challengeId, @Valid @RequestBody ChallengeUpdate update) {
         return store.update(challengeId, update)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    // Admin mode. There is no login, so anyone who can reach the API can call these.
+
+    @PostMapping("/events/{eventId}/challenges")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Challenge add(@PathVariable long eventId, @Valid @RequestBody ChallengeDetails details) {
+        return store.add(eventId, details)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @PutMapping("/challenges/{challengeId}/details")
+    public Challenge edit(@PathVariable long challengeId, @Valid @RequestBody ChallengeDetails details) {
+        return store.edit(challengeId, details)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @DeleteMapping("/challenges/{challengeId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable long challengeId) {
+        if (!store.delete(challengeId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
+    @PutMapping("/players/{name}")
+    public Player setAvailableHours(@PathVariable String name, @Valid @RequestBody PlayerHours hours) {
+        return store.setAvailableHours(name, hours.availableHours())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 

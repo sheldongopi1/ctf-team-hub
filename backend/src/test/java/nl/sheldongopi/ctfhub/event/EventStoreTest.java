@@ -11,6 +11,8 @@ import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 
 import nl.sheldongopi.ctfhub.challenge.Challenge;
+import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
+import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
 
 class EventStoreTest {
@@ -67,5 +69,51 @@ class EventStoreTest {
     @Test
     void anUnknownChallengeGivesEmpty() {
         assertThat(store.update(999, new ChallengeUpdate(OPEN, null, 0, false))).isEmpty();
+    }
+
+    private static final ChallengeDetails DETAILS = new ChallengeDetails("New One", Category.WEB, 150, 2);
+
+    @Test
+    void anAddedChallengeStartsOpenWithAnIdThatWasNeverUsed() {
+        // 16 is the highest demo id; deleting it must not free the number.
+        assertThat(store.delete(16)).isTrue();
+
+        Challenge added = store.add(EventStore.LIVE_EVENT_ID, DETAILS).orElseThrow();
+
+        assertThat(added).isEqualTo(new Challenge(17, EventStore.LIVE_EVENT_ID, "New One", Category.WEB, 150,
+                OPEN, null, 2, 0, null, false));
+        assertThat(store.challenges(EventStore.LIVE_EVENT_ID)).contains(added);
+        assertThat(store.add(999, DETAILS)).isEmpty();
+    }
+
+    @Test
+    void editingDetailsKeepsTheProgress() {
+        Challenge before = store.challenges(EventStore.LIVE_EVENT_ID).getFirst();
+
+        Challenge edited = store.edit(before.id(), DETAILS).orElseThrow();
+
+        assertThat(edited).isEqualTo(new Challenge(before.id(), before.eventId(), "New One", Category.WEB, 150,
+                before.status(), before.assignee(), 2, before.hoursSpent(), before.solvedAt(),
+                before.firstBlood()));
+        assertThat(store.challenges(EventStore.LIVE_EVENT_ID).getFirst()).isEqualTo(edited);
+        assertThat(store.edit(999, DETAILS)).isEmpty();
+    }
+
+    @Test
+    void aDeletedChallengeIsGone() {
+        assertThat(store.delete(1)).isTrue();
+
+        assertThat(store.challenges(EventStore.LIVE_EVENT_ID)).noneMatch(c -> c.id() == 1);
+        assertThat(store.delete(1)).isFalse();
+    }
+
+    @Test
+    void availableHoursCanBeChangedAndAssigningStillWorks() {
+        assertThat(store.setAvailableHours("Maya", 9)).contains(new Player("Maya", 9));
+
+        assertThat(store.players()).extracting(Player::name).containsExactly("Sheldon", "Maya", "Jax", "Noor");
+        assertThat(store.players()).contains(new Player("Maya", 9));
+        assertThat(store.update(10, new ChallengeUpdate(IN_PROGRESS, "Maya", 0, false))).isPresent();
+        assertThat(store.setAvailableHours("Mallory", 9)).isEmpty();
     }
 }

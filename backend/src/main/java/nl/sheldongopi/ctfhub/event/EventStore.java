@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
+import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
 
 /**
@@ -32,12 +34,14 @@ public class EventStore {
 
     private final Clock clock;
     private final List<CtfEvent> events;
-    private final List<Player> players = List.of(
+    private final List<Player> players = new ArrayList<>(List.of(
             new Player("Sheldon", 10),
             new Player("Maya", 8),
             new Player("Jax", 6),
-            new Player("Noor", 12));
+            new Player("Noor", 12)));
     private final Map<Long, Challenge> challenges = new LinkedHashMap<>();
+    // Only counts up, so the id of a deleted challenge is never given to another one.
+    private long lastId;
 
     public EventStore(Clock clock) {
         this.clock = clock;
@@ -69,7 +73,7 @@ public class EventStore {
 
     private void seed(long eventId, String name, Category category, int points, Status status, String assignee,
             double estimateHours, double hoursSpent, Instant solvedAt, boolean firstBlood) {
-        long id = challenges.size() + 1;
+        long id = ++lastId;
         challenges.put(id, new Challenge(id, eventId, name, category, points, status, assignee, estimateHours,
                 hoursSpent, solvedAt, firstBlood));
     }
@@ -78,8 +82,9 @@ public class EventStore {
         return events;
     }
 
-    public List<Player> players() {
-        return players;
+    public synchronized List<Player> players() {
+        // A copy, so a reader never sees the list change halfway through a calculation.
+        return List.copyOf(players);
     }
 
     public Optional<CtfEvent> event(long eventId) {
@@ -88,6 +93,41 @@ public class EventStore {
 
     public synchronized List<Challenge> challenges(long eventId) {
         return challenges.values().stream().filter(c -> c.eventId() == eventId).toList();
+    }
+
+    /** @return the new open challenge, or empty when the event does not exist */
+    public synchronized Optional<Challenge> add(long eventId, ChallengeDetails details) {
+        if (event(eventId).isEmpty()) {
+            return Optional.empty();
+        }
+        long id = ++lastId;
+        Challenge added = new Challenge(id, eventId, details.name(), details.category(), details.points(),
+                Status.OPEN, null, details.estimateHours(), 0, null, false);
+        challenges.put(id, added);
+        return Optional.of(added);
+    }
+
+    /** @return the edited challenge, or empty when the id does not exist */
+    public synchronized Optional<Challenge> edit(long challengeId, ChallengeDetails details) {
+        return Optional.ofNullable(
+                challenges.computeIfPresent(challengeId, (id, current) -> current.withDetails(details)));
+    }
+
+    /** @return false when the id does not exist */
+    public synchronized boolean delete(long challengeId) {
+        return challenges.remove(challengeId) != null;
+    }
+
+    /** @return the changed player, or empty when nobody has this name */
+    public synchronized Optional<Player> setAvailableHours(String name, double availableHours) {
+        for (int i = 0; i < players.size(); i++) {
+            if (players.get(i).name().equals(name)) {
+                Player changed = new Player(name, availableHours);
+                players.set(i, changed);
+                return Optional.of(changed);
+            }
+        }
+        return Optional.empty();
     }
 
     /**
