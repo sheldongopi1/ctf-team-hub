@@ -172,3 +172,9 @@
 - Na het laden van een bestand kon de onthouden naam bij "I am" naar een speler wijzen die niet meer bestaat. De keuzelijst toonde dan "Not set", terwijl "Only mine" en de sneltoetsen de oude naam nog gebruikten.
 - De pagina wist de onthouden naam nu zodra de spelerslijst hem niet meer bevat.
 - Volgende keer loop ik bij het vervangen van gegevens na welke onthouden keuzes daarnaar verwijzen.
+
+## Sneltoetsvenster boven de foutmelding (24 december 2026)
+
+- De foutmelding die bovenaan blijft plakken lag over het venster met sneltoetsen heen. Het venster en de donkere laag erachter liggen nu boven de melding en de meldingen van de spellaag.
+- Een test ziet dit niet, want het gaat om wat boven wat ligt op het scherm. Ik vond het door het venster te openen terwijl er een foutmelding stond.
+- Volgende keer leg ik bij elk nieuw onderdeel dat blijft plakken meteen vast op welke laag het hoort.
