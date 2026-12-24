@@ -178,3 +178,10 @@
 - De foutmelding die bovenaan blijft plakken lag over het venster met sneltoetsen heen. Het venster en de donkere laag erachter liggen nu boven de melding en de meldingen van de spellaag.
 - Een test ziet dit niet, want het gaat om wat boven wat ligt op het scherm. Ik vond het door het venster te openen terwijl er een foutmelding stond.
 - Volgende keer leg ik bij elk nieuw onderdeel dat blijft plakken meteen vast op welke laag het hoort.
+
+## Ollama met een echt model (24 december 2026)
+
+- De koppeling met Ollama werkt: de hub stuurt de gegevens, toont het antwoord met de naam van het model erbij, en valt terug op de vaste regels als het model te traag is of niet draait.
+- Het kleine model gaf wel foute antwoorden. Het zei dat niemand tijd over had, terwijl drie spelers dat wel hebben. De tests met een nagemaakte server hadden dat nooit kunnen laten zien.
+- Daarom is het goed dat de assistent met vaste regels de standaard is, en dat de pagina toont welk onderdeel het antwoord gaf.
+- Volgende keer test ik een taalmodel met dezelfde vragenlijst als de vaste regels, zodat ik in een getal kan zeggen hoe goed het is.

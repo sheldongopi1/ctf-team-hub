@@ -119,7 +119,7 @@ backend restarts. I left edit and delete out until you want them.
   asked for dark, and every new color now has to be picked twice. It is one block in
   `styles.css` and one switch, so it is cheap to remove.
 
-### Q11. Two checks that need you (Docker is done)
+### Q11. One check that needs you: CI on GitHub (Docker and Ollama are done)
 
 I checked what this PC allows on 23 Dec 2026. What I could verify: the jar built the way
 the `Dockerfile` builds it (frontend copied into `resources/static`) starts and serves the
@@ -130,16 +130,17 @@ passes when run by hand; `npm ci` accepts the lock file; `mvnw` is stored with L
   (`ctf-team-hub:local`, 521 MB) and ran it: page, art, API, health check and assistant all
   answer on one port, and the process runs as the user `app`, not root. The image is still
   on this PC; `docker rmi ctf-team-hub:local` removes it.
-- **Ollama with a real model:** still not verified, and my attempt went wrong. Late on
-  23 Dec 2026 I ran Ollama in a Docker container and started pulling a small model. Drive C:
-  was already almost full and the download filled it (0.6 GB free); another session warned
-  me and I stopped the pull, the container and Docker Desktop. C: was back at about 3 GB
-  free. Docker's data on C: still holds the images I pulled (maven, node, `ctf-team-hub:local`
-  and part of `ollama/ollama`); with the disk full the engine did not start, so I could not
-  remove them. My pick: free space on C: or move Docker's data to D: first (your call), then
-  `docker system prune -a` if you use Docker for nothing else. No more downloads from me
-  without your word. Case against trying Ollama again: the adapter and its fallback are
-  covered by tests against a fake server, and the demo works with the rule-based assistant.
+- **Ollama with a real model:** verified on 24 Dec 2026, with Ollama in a Docker container
+  and the small model `llama3.2:1b` on the CPU. What works: the hub sends the data, shows the
+  model's answer with `ollama (llama3.2:1b)` as the adapter, falls back to rule-based when
+  the model is too slow (one question passed the 180 s limit) and when Ollama is not running.
+  What does not: this small model answers wrong. It said nobody has capacity (three players
+  do) and called Heap of Trouble a crypto challenge (it is PWN). Answers took 73 to 92 s.
+  My pick: keep rule-based as the default, as it is, and treat Ollama as a demo of the
+  adapter. Case against: a bigger model on a GPU may answer well; I did not test one.
+  (An earlier attempt on 23 Dec filled drive C:, which was almost full then; I stopped it.)
+  Cleanup: Docker still holds `ollama/ollama`, the Maven and Node images and
+  `ctf-team-hub:local`; `docker system prune -a` removes all unused images.
 - **CI on GitHub:** it only runs after a push, which is yours to do. On 23 Dec 2026 I ran
   the workflow's exact steps in Linux containers (the Maven and Node images) on a clean copy
   of the last commit: backend 149 tests and 29 eval questions pass, frontend `npm ci`, lint,
