@@ -345,6 +345,18 @@ Round nine is built, browser-checked and pushed. What to know:
 - **"My work" has no failure message of its own;** the capacity or plan panel carries it.
 - **Two panels failing at once:** a screen reader probably hears only the last sentence.
 
+### Q20. Round ten (24 Dec 2026)
+
+- **A pinned team message per event** (R37, building), set by an admin: the flag format, where
+  to submit. Pick: build; every CTF has one line everybody must see.
+  Case against: one more thing in the saved state, and one more request per refresh.
+- **A "Getting started" card on a first visit** (R38, building), dismissible, with the steps
+  that matter and their state. Pick: build; the page has grown and explains nothing.
+  Case against: it takes room above the board until dismissed.
+- **The assistant answers about one player and about estimates** (R39, building).
+  Pick: build, only where today's answer is wrong or vague. Case against: more rules to keep
+  in order; the eval set guards that.
+
 ## Answered
 
 (none yet)
