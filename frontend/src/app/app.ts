@@ -49,6 +49,7 @@ import {
   nextUpdate,
 } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
+import { MyWorkPanel } from './my-work-panel';
 import { PanelNav } from './panel-nav';
 import { PanelSection } from './panel-section';
 import { PlanPanel } from './plan-panel';
@@ -86,6 +87,7 @@ const isConnectionFailure = (response: HttpErrorResponse): boolean =>
     EventCountdown,
     EventSummary,
     LeaderboardPanel,
+    MyWorkPanel,
     PanelNav,
     PanelSection,
     PlanPanel,
@@ -161,6 +163,10 @@ export class App {
   protected readonly attention = signal<AttentionItem[] | null>(null);
   /** Who could take which open challenge; null until loaded. */
   protected readonly plan = signal<Plan | null>(null);
+  /** Undefined when nobody is picked as "I am", or that player is unknown. */
+  protected readonly myLine = computed(() =>
+    this.capacity()?.players.find((line) => line.name === this.me()),
+  );
   /** True while a panel of the selected event has not arrived yet. */
   protected readonly numbersLoading = computed(
     () =>
@@ -628,6 +634,18 @@ export class App {
     if (challenge) {
       this.save(challenge, { assignee: player });
     }
+  }
+
+  /** Brings the card of a challenge into view and puts the focus on it. */
+  protected openCard(id: number): void {
+    // A card the filter hides is not on the board, so show everything first.
+    if (!this.card(id)) {
+      this.filter.set(NO_FILTER);
+    }
+    setTimeout(() => {
+      this.card(id)?.scrollIntoView?.({ block: 'center' });
+      this.card(id)?.focus();
+    });
   }
 
   protected toggleHelp(open = !this.helpOpen()): void {

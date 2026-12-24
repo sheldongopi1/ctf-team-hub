@@ -1,0 +1,57 @@
+<aside aria-labelledby="mine-title">
+  <h2 id="mine-title">My work</h2>
+  <p class="headline">
+    {{ line().name }}: {{ line().spentHours | number: '1.0-2' }} h spent,
+    {{ line().plannedHours | number: '1.0-2' }} h planned, {{ work().free | number: '1.0-2' }} h
+    free
+  </p>
+  @if (work().overBy > 0) {
+    <p class="warning">⚠ over capacity by {{ work().overBy | number: '1.0-2' }} h</p>
+  }
+
+  <h3>On your plate</h3>
+  @if (work().plate.length === 0) {
+    <p class="empty">Nothing in progress. Pick something from the plan.</p>
+  } @else {
+    <ul class="plate">
+      @for (item of work().plate; track item.id) {
+        <li>
+          <button type="button" class="name" (click)="open.emit(item.id)">{{ item.name }}</button>
+          <span class="facts">
+            {{ item.status === 'STUCK' ? 'Stuck' : 'In progress' }} · {{ item.points }} points ·
+            {{ item.hoursSpent | number: '1.0-2' }} of {{ item.estimateHours | number: '1.0-2' }} h
+            @if (notes()[item.id]) {
+              · has a note
+            }
+          </span>
+        </li>
+      }
+    </ul>
+  }
+
+  <h3>Suggested for you</h3>
+  @if (work().suggestions.length === 0) {
+    <p class="empty">The plan has nothing for you right now.</p>
+  } @else {
+    <ul class="suggested">
+      @for (item of work().suggestions; track item.challengeId) {
+        <li>
+          <div>
+            <p>{{ item.challenge }}</p>
+            <p class="facts">{{ item.reason }}</p>
+          </div>
+          <button
+            type="button"
+            [attr.aria-label]="'Assign to me: ' + item.challenge"
+            (click)="assign.emit({ challengeId: item.challengeId, player: line().name })"
+          >
+            Assign to me
+          </button>
+        </li>
+      }
+    </ul>
+  }
+
+  <h3>Solved by you</h3>
+  <p class="solved">{{ work().solvedCount }} solved, {{ work().solvedPoints }} points</p>
+</aside>

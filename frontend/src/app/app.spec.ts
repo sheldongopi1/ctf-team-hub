@@ -715,6 +715,73 @@ describe('App', () => {
     expect(first.textContent).toContain('Maya is 2 h over capacity.');
   });
 
+  describe('my work', () => {
+    const panel = () => el.querySelector('app-my-work-panel');
+
+    it('is not there while "I am" is not set', () => {
+      expect(panel()).toBeNull();
+      expect(el.querySelector('#panel-mine')).toBeNull();
+    });
+
+    it('is the first panel under the board once I said who I am', async () => {
+      change('.me-picker', 'Maya');
+      await fixture.whenStable();
+
+      expect(el.querySelector('.insights')!.firstElementChild!.id).toBe('panel-mine');
+      expect(panel()?.textContent).toContain('Padding Oracle');
+    });
+
+    it('focuses the card of a challenge, also when the filter hid it', async () => {
+      // Keyboard focus only works for elements that are in the page.
+      document.body.appendChild(el);
+      change('.me-picker', 'Maya');
+      const search = el.querySelector<HTMLInputElement>('app-board-filter .search')!;
+      search.value = 'baby';
+      search.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+
+      panel()!.querySelector<HTMLButtonElement>('.plate button')!.click();
+      await fixture.whenStable();
+      await new Promise((done) => setTimeout(done));
+
+      expect(document.activeElement?.getAttribute('data-id')).toBe('4');
+      el.remove();
+    });
+
+    it('saves me as the assignee with "Assign to me"', async () => {
+      change('.me-picker', 'Maya');
+      fixture.componentInstance.refresh();
+      http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush(notes);
+      http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush({
+        suggestions: [
+          {
+            challengeId: 3,
+            challenge: 'Stack Smash',
+            player: 'Maya',
+            points: 300,
+            estimateHours: 1,
+            reason: 'Maya has the most time left (6 h).',
+          },
+        ],
+        leftOver: [],
+      });
+      await fixture.whenStable();
+
+      panel()!.querySelector<HTMLButtonElement>('.suggested button')!.click();
+
+      const request = http.expectOne('/api/challenges/3');
+      expect(request.request.body).toMatchObject({ status: 'IN_PROGRESS', assignee: 'Maya' });
+      // The refusal keeps this test to the request; a saved change is covered above.
+      request.flush({}, { status: 400, statusText: 'Bad Request' });
+    });
+  });
+
   it('assigns a suggested player, and ignores a challenge that is gone', async () => {
     const flushNumbers = (plan: Plan) => {
       http.expectOne('/api/events/1/capacity').flush(capacity);

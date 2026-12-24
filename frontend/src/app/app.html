@@ -138,6 +138,22 @@
   }
   <app-panel-nav [panels]="panels()" />
   <div class="insights">
+    @if (myLine(); as line) {
+      @if (challenges(); as list) {
+        @if (plan(); as plan) {
+          <app-panel-section key="mine" title="My work">
+            <app-my-work-panel
+              [line]="line"
+              [challenges]="list"
+              [plan]="plan"
+              [notes]="notes()"
+              (open)="openCard($event)"
+              (assign)="assignSuggested($event)"
+            />
+          </app-panel-section>
+        }
+      }
+    }
     @if (attention(); as attention) {
       <app-panel-section key="attention" title="Needs attention">
         <app-attention-panel [items]="attention" />
