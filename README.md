@@ -87,6 +87,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - Suggested plan: who could take which open challenge, and what nobody has time for.
 - Capacity per player, a burn-up chart with a forecast, a leaderboard with XP, levels and badges, and an activity feed.
 - After an event ends: a summary per category and per player, estimates against reality, and a Markdown download.
+- A read-only wall view for a second screen at `?view=wall` (add `&event=<id>` for one event): score, countdown, the four columns, the latest changes and the top three.
 
 **Admin mode** (a switch at the top of the page)
 - Add, edit and delete challenges, also up to 50 at once, one `name, category, points, estimate hours, link` per line.

@@ -409,15 +409,34 @@ Round eleven is built, browser-checked and pushed. What to know:
 
 ### Q22. Round twelve (24 Dec 2026)
 
-- **A read-only wall view** at `?view=wall` (R43, building) for a second screen in the team
+- **A read-only wall view** at `?view=wall` (R43, built) for a second screen in the team
   room: score, countdown, the four columns, latest activity, top three. Pick: build, as its
   own root view so the normal page is untouched. Case against: a second view to keep in step.
-- **Warnings become visible, and four small fixes** (R44, building): the timer warning and
+- **Warnings become visible, and four small fixes** (R44, built): the timer warning and
   "Pinned message changed." were heard by screen readers only; the add form lost your typing
   when the server refused. Pick: build; all found by using the page.
-- **The README is rewritten from the code** (R45, building): it was patched line by line for
+- **The README is rewritten from the code** (R45, built): it was patched line by line for
   eleven rounds. Pick: do it. Case against: a rewrite can drop a true detail; the brief says
   to keep every fact that still holds.
+
+Round twelve is built, browser-checked and pushed. What to know:
+
+- **The wall and the normal page can pick different events.** The wall takes the event that
+  is live now; the normal page takes the first in the list. My pick: leave it; say so if the
+  normal page should open on the live event too.
+- **The wall fits 1280 by 720 without scrolling for the demo event.** Solved is cut to the
+  newest five; the other columns are not, so a big event scrolls.
+- **The README opens with "Jira for CTFs" and names CTFNote as inspiration.** Both lines are
+  from your own first README, so I kept them. Your rule says no real company products:
+  your call whether they stay.
+- **A comment named two of your school projects** (port 8080 in `application.properties`).
+  It now says "other projects". The old wording is still in the git history.
+- **`backend/mvnw` is now executable in git**, so `./mvnw` works on Linux and macOS.
+- **The add form still clears on submit and puts your text back when the server refuses**
+  (an existing test pins the clearing). You may see the fields blink.
+- **Refusals read as sentences now:** "Could not add X: ..." and "Could not save X: ...".
+- `frontend/README.md` is still the Angular starter text. My pick: replace it with one line
+  pointing to the main README, next round.
 
 ## Answered
 

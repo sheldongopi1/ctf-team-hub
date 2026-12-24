@@ -278,3 +278,10 @@
 - Bij het nalezen vond ik dat een adres met een gebruikersdeel werd toegelaten. Zo'n adres lijkt naar de ene site te gaan en opent de andere, dus dat wordt nu geweigerd.
 - Voor de opslag is er één kleine hulpfunctie gekomen die nooit een fout doorgeeft. Sleutels en formaat zijn gelijk gebleven, zodat niemand zijn instellingen kwijt is.
 - Volgende keer zet ik zo'n hulpfunctie er meteen bij de eerste opslag in, in plaats van achteraf alle plekken na te lopen.
+
+## Ronde twaalf: een muurweergave, zichtbare waarschuwingen en een nieuwe README (24 december 2026)
+
+- Er is een muurweergave voor een tweede scherm, waarschuwingen zijn nu ook te zien en niet alleen te horen, en de README is opnieuw geschreven vanuit de code.
+- De muurweergave is een eigen startpunt dat in main.ts gekozen wordt aan de hand van het adres. Daardoor hoefde de gewone pagina niet te veranderen en konden twee bouwers tegelijk werken.
+- De README was elf rondes lang regel voor regel bijgewerkt en klopte op één punt niet meer. Opnieuw schrijven vanuit de code vond die fout en nog vier kleine dingen in de code zelf.
+- Volgende keer laat ik de README na elke paar rondes tegen de code controleren, in plaats van één keer aan het eind.
