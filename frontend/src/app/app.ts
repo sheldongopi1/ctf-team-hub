@@ -58,6 +58,9 @@ const SHORTCUTS_KEY = 'ctfhub.shortcuts';
 const ADMIN_KEY = 'ctfhub.admin';
 const THEME_KEY = 'ctfhub.theme';
 
+/** The browser reports status 0 when no answer came back at all. */
+const isConnectionFailure = (response: HttpErrorResponse): boolean => response.status === 0;
+
 @Component({
   selector: 'app-root',
   imports: [
@@ -102,6 +105,12 @@ export class App {
   protected readonly capacity = signal<Capacity | null>(null);
   protected readonly progress = signal<Progress | null>(null);
   protected readonly error = signal('');
+  /** True when not even the events could be loaded, so there is nothing to show. */
+  protected readonly unreachable = signal(false);
+  /** True when the connection dropped while a board was on screen. */
+  protected readonly offline = signal(false);
+  /** When the board on screen was last loaded; tells how old it is while offline. */
+  protected readonly lastLoaded = signal<Date | null>(null);
 
   /** Who is using this browser; used by the "assign to me" shortcut. */
   protected readonly me = signal(localStorage.getItem(ME_KEY) ?? '');
@@ -171,7 +180,7 @@ export class App {
   }
 
   /** Asks for the players and the events, and shows the first event. */
-  private loadEvents(): void {
+  protected loadEvents(): void {
     this.hub.getPlayers().subscribe({
       next: (players) => {
         this.players.set(players);
@@ -186,12 +195,20 @@ export class App {
     });
     this.hub.getEvents().subscribe({
       next: (events) => {
+        this.unreachable.set(false);
         this.events.set(events);
         if (events.length > 0) {
           this.selectEvent(events[0].id);
         }
       },
-      error: () => this.error.set(UNREACHABLE),
+      error: (response: HttpErrorResponse) => {
+        if (this.events().length > 0) {
+          this.loadFailed(response);
+          return;
+        }
+        this.unreachable.set(true);
+        this.announcement.set('Cannot reach the backend.');
+      },
     });
   }
 
@@ -201,6 +218,13 @@ export class App {
    * replaces a value somebody is typing.
    */
   refresh(): void {
+    // Nothing is on screen yet, so there is nothing a retry could overwrite.
+    if (this.unreachable()) {
+      if (!document.hidden) {
+        this.loadEvents();
+      }
+      return;
+    }
     const eventId = this.selectedEventId();
     const editing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName ?? '');
     if (eventId === null || document.hidden || editing) {
@@ -217,14 +241,44 @@ export class App {
           return;
         }
         this.challenges.set(challenges);
+        this.lastLoaded.set(new Date());
+        if (this.offline()) {
+          this.offline.set(false);
+          this.announcement.set('Back online.');
+        }
         // The backend answers again, so the "is it running?" message can go.
         if (this.error() === UNREACHABLE) {
           this.error.set('');
         }
       },
-      error: () => this.error.set(UNREACHABLE),
+      error: (response: HttpErrorResponse) => this.loadFailed(response),
     });
     this.loadNumbers(eventId);
+  }
+
+  /** A board or panel did not arrive. */
+  private loadFailed(response: HttpErrorResponse): void {
+    const wasOffline = this.offline();
+    this.goOfflineIfCutOff(response);
+    // Say it once; the banner carries it from there, so a dismissed message stays away.
+    if (!wasOffline || !isConnectionFailure(response)) {
+      this.error.set(UNREACHABLE);
+    }
+  }
+
+  /** A change was not accepted: show the server's reason, or what went wrong without one. */
+  private saveFailed(response: HttpErrorResponse, what: string, fallback: string): void {
+    this.goOfflineIfCutOff(response);
+    this.error.set(`${what}: ${response.error?.detail ?? fallback}`);
+  }
+
+  private goOfflineIfCutOff(response: HttpErrorResponse): void {
+    // Without a board on screen there is no "board as of" to talk about.
+    if (isConnectionFailure(response) && this.challenges() !== null && !this.offline()) {
+      this.offline.set(true);
+      // Emptied, so the next "Back online." is new text and gets read out again.
+      this.announcement.set('');
+    }
   }
 
   protected onEventPicked(event: Event): void {
@@ -268,7 +322,7 @@ export class App {
         this.reload(eventId);
       },
       error: (response: HttpErrorResponse) =>
-        this.error.set(`${details.name}: ${response.error?.detail ?? 'could not save it'}`),
+        this.saveFailed(response, details.name, 'could not save it'),
     });
   }
 
@@ -282,7 +336,7 @@ export class App {
         this.selectEvent(added.id);
       },
       error: (response: HttpErrorResponse) =>
-        this.error.set(`${details.name}: ${response.error?.detail ?? 'could not add the event'}`),
+        this.saveFailed(response, details.name, 'could not add the event'),
     });
   }
 
@@ -294,7 +348,7 @@ export class App {
         this.announcement.set(`Note for ${challenge.name} ${saved.text ? 'saved' : 'cleared'}.`);
       },
       error: (response: HttpErrorResponse) =>
-        this.error.set(`${challenge.name}: ${response.error?.detail ?? 'could not save the note'}`),
+        this.saveFailed(response, challenge.name, 'could not save the note'),
     });
   }
 
@@ -313,7 +367,7 @@ export class App {
         this.reload(eventId);
       },
       error: (response: HttpErrorResponse) =>
-        this.error.set(`${details.name}: ${response.error?.detail ?? 'could not save the event'}`),
+        this.saveFailed(response, details.name, 'could not save the event'),
     });
   }
 
@@ -333,7 +387,7 @@ export class App {
         this.selectEvent(this.events()[0].id);
       },
       error: (response: HttpErrorResponse) =>
-        this.error.set(`${event.name}: ${response.error?.detail ?? 'could not delete the event'}`),
+        this.saveFailed(response, event.name, 'could not delete the event'),
     });
   }
 
@@ -352,7 +406,10 @@ export class App {
         URL.revokeObjectURL(url);
         this.announcement.set('State saved to a file.');
       },
-      error: () => this.error.set('Could not save the state. Is the backend running?'),
+      error: (response: HttpErrorResponse) => {
+        this.goOfflineIfCutOff(response);
+        this.error.set('Could not save the state. Is the backend running?');
+      },
     });
   }
 
@@ -376,9 +433,7 @@ export class App {
         this.loadEvents();
       },
       error: (response: HttpErrorResponse) =>
-        this.error.set(
-          `Could not load the file: ${response.error?.detail ?? 'the server refused it'}`,
-        ),
+        this.saveFailed(response, 'Could not load the file', 'the server refused it'),
     });
   }
 
@@ -399,7 +454,7 @@ export class App {
         this.reload(challenge.eventId);
       },
       error: (response: HttpErrorResponse) =>
-        this.error.set(`${challenge.name}: ${response.error?.detail ?? 'could not delete it'}`),
+        this.saveFailed(response, challenge.name, 'could not delete it'),
     });
   }
 
@@ -415,7 +470,7 @@ export class App {
         }
       },
       error: (response: HttpErrorResponse) =>
-        this.error.set(`${player.name}: ${response.error?.detail ?? 'could not save the hours'}`),
+        this.saveFailed(response, player.name, 'could not save the hours'),
     });
   }
 
@@ -469,9 +524,7 @@ export class App {
         }
       },
       error: (response: HttpErrorResponse) =>
-        this.error.set(
-          `${challenge.name}: ${response.error?.detail ?? 'could not save the change'}`,
-        ),
+        this.saveFailed(response, challenge.name, 'could not save the change'),
     });
   }
 
@@ -607,14 +660,17 @@ export class App {
     this.attention.set(null);
     this.notes.set({});
     this.error.set('');
+    // The banner is about the board that is being left.
+    this.offline.set(false);
     this.hub.getChallenges(eventId).subscribe({
       next: (challenges) => {
         // Ignore the answer when the user already switched to another event.
         if (this.selectedEventId() === eventId) {
           this.challenges.set(challenges);
+          this.lastLoaded.set(new Date());
         }
       },
-      error: () => this.error.set(UNREACHABLE),
+      error: (response: HttpErrorResponse) => this.loadFailed(response),
     });
     this.loadNumbers(eventId);
   }
@@ -627,7 +683,7 @@ export class App {
           this.capacity.set(capacity);
         }
       },
-      error: () => this.error.set(UNREACHABLE),
+      error: (response: HttpErrorResponse) => this.loadFailed(response),
     });
     this.hub.getProgress(eventId).subscribe({
       next: (progress) => {
@@ -635,7 +691,7 @@ export class App {
           this.progress.set(progress);
         }
       },
-      error: () => this.error.set(UNREACHABLE),
+      error: (response: HttpErrorResponse) => this.loadFailed(response),
     });
     this.hub.getNotes(eventId).subscribe({
       next: (notes) => {
@@ -643,7 +699,7 @@ export class App {
           this.notes.set(notes);
         }
       },
-      error: () => this.error.set(UNREACHABLE),
+      error: (response: HttpErrorResponse) => this.loadFailed(response),
     });
     this.hub.getActivity(eventId).subscribe({
       next: (activities) => {
@@ -651,7 +707,7 @@ export class App {
           this.activities.set(activities);
         }
       },
-      error: () => this.error.set(UNREACHABLE),
+      error: (response: HttpErrorResponse) => this.loadFailed(response),
     });
     this.hub.getAttention(eventId).subscribe({
       next: (attention) => {
@@ -659,7 +715,7 @@ export class App {
           this.attention.set(attention);
         }
       },
-      error: () => this.error.set(UNREACHABLE),
+      error: (response: HttpErrorResponse) => this.loadFailed(response),
     });
     this.hub.getGame(eventId).subscribe({
       next: (game) => {
@@ -673,7 +729,7 @@ export class App {
           this.showGains(before, game);
         }
       },
-      error: () => this.error.set(UNREACHABLE),
+      error: (response: HttpErrorResponse) => this.loadFailed(response),
     });
   }
 }

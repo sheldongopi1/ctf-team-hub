@@ -823,6 +823,132 @@ describe('App', () => {
     expect(el.querySelector('[role=alert]')).toBeNull();
   });
 
+  describe('a backend that is away', () => {
+    const lost = () => new ProgressEvent('error');
+    const banner = () => el.querySelector('.offline')?.textContent?.replace(/\s+/g, ' ').trim();
+    const announced = () => el.querySelector('[aria-live=polite]')?.textContent;
+
+    /** A refresh where the board does not arrive but the panels still do. */
+    const loseBoard = async () => {
+      fixture.componentInstance.refresh();
+      http.expectOne('/api/events/1/challenges').error(lost());
+      flushPanels();
+      await fixture.whenStable();
+    };
+    const flushPanels = () => {
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush(notes);
+      http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush([]);
+    };
+
+    /** A second page, opened while the backend does not answer. */
+    const openWithoutBackend = async () => {
+      const page = TestBed.createComponent(App);
+      http.expectOne('/api/events').error(lost());
+      http.expectOne('/api/players').error(lost());
+      await page.whenStable();
+      return { page, root: page.nativeElement as HTMLElement };
+    };
+    const answerStart = async (page: ComponentFixture<App>) => {
+      http.expectOne('/api/players').flush([{ name: 'Maya', availableHours: 8 }]);
+      http
+        .expectOne('/api/events')
+        .flush([
+          { id: 1, name: 'Back CTF', start: '2027-01-16T09:00:00Z', end: '2027-01-17T09:00:00Z' },
+        ]);
+      http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
+      flushPanels();
+      await page.whenStable();
+    };
+
+    it('shows one state when the first load fails, and "Try again" loads the page', async () => {
+      const { page, root } = await openWithoutBackend();
+
+      expect(root.querySelector('.unreachable h2')?.textContent).toBe('Cannot reach the backend');
+      expect(root.querySelector('[role=alert]')).toBeNull();
+      expect(root.querySelector('.loading')).toBeNull();
+
+      root.querySelector<HTMLButtonElement>('button.retry')!.click();
+      await answerStart(page);
+
+      expect(root.querySelector('.unreachable')).toBeNull();
+      expect(root.querySelector('[role=alert]')).toBeNull();
+      expect(root.querySelector('article h3')?.textContent).toBe('Stack Smash');
+    });
+
+    it('retries the first load by itself every 10 seconds', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        const { page, root } = await openWithoutBackend();
+
+        vi.advanceTimersByTime(10_000);
+        await answerStart(page);
+
+        expect(root.querySelector('.unreachable')).toBeNull();
+        expect(root.querySelector('article h3')?.textContent).toBe('Stack Smash');
+        page.destroy();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('keeps the board with an offline banner and does not repeat the error', async () => {
+      await loseBoard();
+
+      expect(banner()).toMatch(
+        /^Offline: showing the board as of \d\d:\d\d\. Changes cannot be saved\.$/,
+      );
+      expect(el.querySelector('.offline')?.closest('[role=status]')).not.toBeNull();
+      expect(columns()[0]).toContain('Stack Smash');
+
+      el.querySelector<HTMLButtonElement>('[role=alert] .dismiss')!.click();
+      await loseBoard();
+
+      expect(banner()).toContain('Offline');
+      expect(el.querySelector('[role=alert]')).toBeNull();
+    });
+
+    it('removes the banner and says so when the backend is back', async () => {
+      await loseBoard();
+
+      fixture.componentInstance.refresh();
+      http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
+      flushPanels();
+      await fixture.whenStable();
+
+      expect(banner()).toBeUndefined();
+      expect(el.querySelector('[role=alert]')).toBeNull();
+      expect(announced()).toBe('Back online.');
+    });
+
+    it('goes offline when a save gets no answer, and says which change was lost', async () => {
+      change('section:nth-of-type(1) .status', 'SOLVED');
+      http.expectOne('/api/challenges/3').error(lost());
+      await fixture.whenStable();
+
+      expect(banner()).toContain('Offline');
+      expect(el.querySelector('[role=alert]')?.textContent).toContain(
+        'Stack Smash: could not save the change',
+      );
+    });
+
+    it('shows no banner when the server refuses a save', async () => {
+      change('section:nth-of-type(1) .status', 'SOLVED');
+      http
+        .expectOne('/api/challenges/3')
+        .flush({ detail: 'Pick an assignee first' }, { status: 400, statusText: 'Bad Request' });
+      await fixture.whenStable();
+
+      expect(banner()).toBeUndefined();
+      expect(el.querySelector('[role=alert]')?.textContent).toContain(
+        'Stack Smash: Pick an assignee first',
+      );
+    });
+  });
+
   describe('polish', () => {
     const press = (key: string) =>
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));

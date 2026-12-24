@@ -72,21 +72,28 @@ h1 {
   cursor: pointer;
 }
 
-.error {
-  /* Stays in view while the page scrolls, so a refused change is seen from the board too. */
+/* Stays in view while the page scrolls, so a refused change is seen from the board too. */
+.notices {
   position: sticky;
   top: 0.5rem;
   z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 50%);
+}
+
+.offline,
+.error {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--danger);
   border-radius: 6px;
   background: var(--danger-surface);
   color: var(--danger-text);
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 50%);
 }
 
 .dismiss {
@@ -248,6 +255,10 @@ h2 {
   margin: 0;
 }
 
+.unreachable {
+  gap: 0.5rem;
+}
+
 .backdrop {
   position: fixed;
   inset: 0;
@@ -308,7 +319,7 @@ dd {
   font-size: 0.875rem;
 }
 
-.close {
+.primary {
   padding: 0.375rem 0.875rem;
   border-color: var(--accent);
   background: var(--accent);
