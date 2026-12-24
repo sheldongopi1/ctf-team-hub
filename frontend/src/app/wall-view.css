@@ -1,0 +1,146 @@
+/* One size for the whole wall, from the screen; everything inside is in em. */
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 0.75em 1em;
+  font-size: clamp(1rem, min(1.35vw, 2.3vh), 3rem);
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25em 1em;
+}
+
+h1 {
+  font-size: 2em;
+}
+
+h2 {
+  margin-bottom: 0.25em;
+  font-size: 1.25em;
+}
+
+.countdown,
+.score {
+  font-size: 1.6em;
+  font-variant-numeric: tabular-nums;
+}
+
+.score strong {
+  color: var(--good);
+  font-size: 1.4em;
+}
+
+.pin,
+section {
+  padding: 0.5em 0.75em;
+  border: 1px solid var(--hairline);
+  border-radius: 0.5em;
+  background: var(--panel);
+}
+
+.pin {
+  border-left: 0.3em solid var(--accent);
+  font-size: 1.2em;
+}
+
+.pin-text {
+  white-space: pre-wrap;
+}
+
+.columns,
+.lower {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75em;
+}
+
+.latest {
+  grid-column: span 3;
+}
+
+.columns li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5em;
+  padding: 0.25em 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.name {
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.stuck {
+  color: var(--danger);
+  text-transform: uppercase;
+}
+
+.top li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 0.5em;
+}
+
+.message {
+  margin: auto;
+  font-size: 2em;
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5em;
+  margin-top: auto;
+}
+
+footer a {
+  margin-left: auto;
+  color: var(--accent);
+}
+
+.offline {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+@media (max-width: 70rem) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .columns,
+  .lower {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .latest {
+    grid-column: auto;
+  }
+}

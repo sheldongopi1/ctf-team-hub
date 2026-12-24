@@ -1,0 +1,100 @@
+<!-- No live regions on purpose: nothing here should be read out every ten seconds. -->
+<main>
+  @if (board(); as board) {
+    <header>
+      <h1>{{ board.event.name }}</h1>
+      <p class="countdown">{{ countdown() }}</p>
+      <p class="score">
+        <strong>{{ points().solved }}</strong> of {{ points().total }} points
+      </p>
+    </header>
+
+    @if (board.pin; as pin) {
+      <p class="pin">
+        <strong>Pinned:</strong>{{ ' ' }} <span class="pin-text">{{ pin.text }}</span
+        >{{ ' ' }}
+        <span class="muted">{{ pinByline() }}</span>
+      </p>
+    }
+
+    <div class="columns">
+      @for (column of columns(); track column.status) {
+        <section [attr.data-status]="column.status">
+          <h2>{{ column.title }} ({{ column.count }})</h2>
+          <ul>
+            @for (challenge of column.shown; track challenge.id) {
+              <li>
+                <span class="name">{{ challenge.name }}</span
+                >{{ ' ' }}
+                <span class="muted">
+                  @if (challenge.status === 'STUCK') {
+                    <strong class="stuck">Stuck</strong> ·
+                  }
+                  {{ challenge.points }} pts · {{ challenge.assignee ?? 'nobody yet' }}
+                </span>
+              </li>
+            }
+          </ul>
+          @if (column.more > 0) {
+            <p class="muted">+ {{ column.more }} more</p>
+          }
+        </section>
+      }
+    </div>
+
+    <div class="lower">
+      <section class="latest">
+        <h2>Latest</h2>
+        <ul>
+          @for (activity of board.activities.slice(0, 5); track activity.id) {
+            <li>
+              <time class="muted" [attr.datetime]="activity.time">{{
+                activity.time | date: 'EEE HH:mm'
+              }}</time>
+              {{ activity.text }}
+            </li>
+          } @empty {
+            <li class="muted">Nothing has happened yet</li>
+          }
+        </ul>
+      </section>
+      <section class="top">
+        <h2>Leaderboard</h2>
+        <ol>
+          @for (score of board.game.leaderboard.slice(0, 3); track score.name) {
+            <li>
+              <span>{{ score.rank }}. {{ score.name }}</span
+              >{{ ' ' }}
+              <span class="muted">Level {{ score.level }} · {{ score.xp }} XP</span>
+            </li>
+          }
+        </ol>
+      </section>
+    </div>
+  } @else if (missing()) {
+    <p class="message">That event does not exist.</p>
+  } @else if (failure()) {
+    <p class="message">Cannot reach the backend. Trying again…</p>
+  } @else {
+    <p class="message">Loading…</p>
+  }
+
+  <footer>
+    @if (board(); as board) {
+      @switch (failure()) {
+        @case ('away') {
+          <p class="offline">Offline: showing the board as of {{ board.at | date: 'HH:mm' }}.</p>
+        }
+        @case ('refused') {
+          <p class="offline">
+            Could not refresh: showing the board as of {{ board.at | date: 'HH:mm' }}.
+          </p>
+        }
+        @default {
+          <p class="muted">Updated {{ board.at | date: 'HH:mm:ss' }}</p>
+        }
+      }
+    }
+    <a [href]="hubAddress">Open the full hub</a>
+  </footer>
+</main>
