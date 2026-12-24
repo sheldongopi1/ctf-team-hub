@@ -10,6 +10,7 @@ import {
   PlayerScore,
   Progress,
   Activity,
+  AttentionItem,
 } from './hub.service';
 
 const challenge = (id: number, name: string, extra: Partial<Challenge>): Challenge => ({
@@ -95,6 +96,10 @@ const activities: Activity[] = [
   },
 ];
 
+const attention: AttentionItem[] = [
+  { kind: 'OVERLOADED', subject: 'Maya', text: 'Maya is 2 h over capacity.' },
+];
+
 /** Padding Oracle (id 4) has a note; the other cards have none. */
 const notes: Record<number, string> = { 4: 'Server rate limits after 50 requests.' };
 
@@ -153,6 +158,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/game').flush(game);
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
+    http.expectOne('/api/events/1/attention').flush(attention);
     await fixture.whenStable();
   });
 
@@ -196,6 +202,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/game').flush(gameAfterSolve);
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
+    http.expectOne('/api/events/1/attention').flush([]);
     await fixture.whenStable();
 
     expect(columns()[3]).toContain('Baby RSA');
@@ -246,6 +253,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/game').flush(game);
     http.expectOne('/api/events/2/notes').flush(notes);
     http.expectOne('/api/events/2/activity').flush(activities);
+    http.expectOne('/api/events/2/attention').flush([]);
     await fixture.whenStable();
 
     expect(columns()[3]).toContain('Hello Flag');
@@ -271,6 +279,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/game').flush(game);
     http.expectOne('/api/events/2/notes').flush(notes);
     http.expectOne('/api/events/2/activity').flush(activities);
+    http.expectOne('/api/events/2/attention').flush([]);
     await fixture.whenStable();
 
     const summary = el.querySelector('app-event-summary')!;
@@ -307,6 +316,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/game').flush(gameAfterSolve);
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
+    http.expectOne('/api/events/1/attention').flush([]);
     await fixture.whenStable();
 
     const toasts = [...el.querySelectorAll('.toast')].map((toast) => toast.textContent?.trim());
@@ -341,6 +351,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/game').flush(gameAfterSolve);
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
+    http.expectOne('/api/events/1/attention').flush([]);
     await fixture.whenStable();
 
     expect(columns()[3]).toContain('Baby RSA');
@@ -366,6 +377,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/game').flush(game);
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
+    http.expectOne('/api/events/1/attention').flush([]);
     await fixture.whenStable();
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
 
@@ -376,6 +388,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/game').flush(game);
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
+    http.expectOne('/api/events/1/attention').flush([]);
     await fixture.whenStable();
     expect(el.querySelector('[role=alert]')).toBeNull();
   });
@@ -388,6 +401,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/game').flush(game);
       http.expectOne('/api/events/1/notes').flush(notes);
       http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush([]);
     };
     const submitForm = (name: string) => {
       el.querySelector<HTMLInputElement>('app-admin-panel [name=name]')!.value = name;
@@ -513,6 +527,7 @@ describe('App', () => {
       http.expectOne('/api/events/3/game').flush(game);
       http.expectOne('/api/events/3/notes').flush(notes);
       http.expectOne('/api/events/3/activity').flush([]);
+      http.expectOne('/api/events/3/attention').flush([]);
       await fixture.whenStable();
 
       const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
@@ -560,6 +575,7 @@ describe('App', () => {
       http.expectOne('/api/events/2/game').flush(game);
       http.expectOne('/api/events/2/notes').flush({});
       http.expectOne('/api/events/2/activity').flush([]);
+      http.expectOne('/api/events/2/attention').flush([]);
       await fixture.whenStable();
 
       const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
@@ -620,6 +636,7 @@ describe('App', () => {
       http.expectOne('/api/events/7/game').flush(game);
       http.expectOne('/api/events/7/notes').flush({});
       http.expectOne('/api/events/7/activity').flush([]);
+      http.expectOne('/api/events/7/attention').flush([]);
       await fixture.whenStable();
 
       const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
@@ -659,6 +676,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/game').flush(game);
       http.expectOne('/api/events/1/notes').flush(notes);
       http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush([]);
       await fixture.whenStable();
 
       expect(el.querySelector<HTMLInputElement>('[data-player=Maya]')!.value).toBe('12');
@@ -670,6 +688,13 @@ describe('App', () => {
       'Sheldon solved Cookie Monster (+100 points)',
     );
     expect(el.querySelector('.loading')).toBeNull();
+  });
+
+  it('shows what needs attention as the first panel', () => {
+    const first = el.querySelector('.insights')!.firstElementChild!;
+
+    expect(first.tagName).toBe('APP-ATTENTION-PANEL');
+    expect(first.textContent).toContain('Maya is 2 h over capacity.');
   });
 
   it('says it is loading while the panels of another event are on their way', async () => {
@@ -687,6 +712,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/game').flush(game);
     http.expectOne('/api/events/2/notes').flush(notes);
     http.expectOne('/api/events/2/activity').flush([]);
+    http.expectOne('/api/events/2/attention').flush([]);
     await fixture.whenStable();
 
     expect(el.querySelector('.loading')).toBeNull();
@@ -785,6 +811,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/game').error(new ProgressEvent('error'));
     http.expectOne('/api/events/2/notes').error(new ProgressEvent('error'));
     http.expectOne('/api/events/2/activity').error(new ProgressEvent('error'));
+    http.expectOne('/api/events/2/attention').error(new ProgressEvent('error'));
     await fixture.whenStable();
 
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
@@ -814,6 +841,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/game').flush(gameAfterSolve);
       http.expectOne('/api/events/1/notes').flush(notes);
       http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush([]);
     };
 
     beforeEach(() => {

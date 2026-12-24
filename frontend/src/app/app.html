@@ -116,6 +116,9 @@
     <p class="loading" role="status">Loading the numbers…</p>
   }
   <div class="insights">
+    @if (attention(); as attention) {
+      <app-attention-panel [items]="attention" />
+    }
     @if (capacity(); as capacity) {
       <app-capacity-panel [capacity]="capacity" [levels]="levels()" />
     }

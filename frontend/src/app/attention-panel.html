@@ -1,0 +1,18 @@
+<aside aria-labelledby="attention-title">
+  <h2 id="attention-title">Needs attention</h2>
+  <p class="hint">What the team should look at now.</p>
+
+  @if (items().length === 0) {
+    <p class="empty">Nothing needs attention right now.</p>
+  } @else {
+    <ol>
+      <!-- Names are not unique, so the position identifies an entry. -->
+      @for (item of items(); track $index) {
+        <li [attr.data-kind]="item.kind">
+          <span class="kind">{{ labels[item.kind] }}</span>
+          <span class="text">{{ item.text }}</span>
+        </li>
+      }
+    </ol>
+  }
+</aside>

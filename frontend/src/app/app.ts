@@ -13,6 +13,7 @@ import {
 import { ActivityPanel } from './activity-panel';
 import { AdminPanel } from './admin-panel';
 import { AssistantPanel } from './assistant-panel';
+import { AttentionPanel } from './attention-panel';
 import {
   BoardFilter,
   BoardFilterBar,
@@ -30,6 +31,7 @@ import { EventSummary } from './event-summary';
 import { GameChanges, NO_CHANGES, gameChanges } from './game-changes';
 import {
   Activity,
+  AttentionItem,
   Capacity,
   Challenge,
   ChallengeDetails,
@@ -62,6 +64,7 @@ const THEME_KEY = 'ctfhub.theme';
     ActivityPanel,
     AdminPanel,
     AssistantPanel,
+    AttentionPanel,
     BoardFilterBar,
     BurnupChart,
     CapacityPanel,
@@ -124,13 +127,16 @@ export class App {
   protected readonly notes = signal<Record<number, string>>({});
   /** The newest changes on the board; null until loaded. */
   protected readonly activities = signal<Activity[] | null>(null);
+  /** What the team should look at now; null until loaded. */
+  protected readonly attention = signal<AttentionItem[] | null>(null);
   /** True while a panel of the selected event has not arrived yet. */
   protected readonly numbersLoading = computed(
     () =>
       this.capacity() === null ||
       this.progress() === null ||
       this.game() === null ||
-      this.activities() === null,
+      this.activities() === null ||
+      this.attention() === null,
   );
   /** What was just gained, for a few seconds, so the leaderboard can animate it. */
   protected readonly gameChanges = signal<GameChanges>(NO_CHANGES);
@@ -593,6 +599,7 @@ export class App {
     this.progress.set(null);
     this.game.set(null);
     this.activities.set(null);
+    this.attention.set(null);
     this.notes.set({});
     this.error.set('');
     this.hub.getChallenges(eventId).subscribe({
@@ -607,7 +614,7 @@ export class App {
     this.loadNumbers(eventId);
   }
 
-  /** Capacity, progress, the game and the activity follow from the board, so they load together. */
+  /** Capacity, progress, the game, the activity and the attention list follow from the board, so they load together. */
   private loadNumbers(eventId: number): void {
     this.hub.getCapacity(eventId).subscribe({
       next: (capacity) => {
@@ -637,6 +644,14 @@ export class App {
       next: (activities) => {
         if (this.selectedEventId() === eventId) {
           this.activities.set(activities);
+        }
+      },
+      error: () => this.error.set(UNREACHABLE),
+    });
+    this.hub.getAttention(eventId).subscribe({
+      next: (attention) => {
+        if (this.selectedEventId() === eventId) {
+          this.attention.set(attention);
         }
       },
       error: () => this.error.set(UNREACHABLE),

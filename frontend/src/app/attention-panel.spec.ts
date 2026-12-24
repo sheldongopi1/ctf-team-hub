@@ -1,0 +1,43 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AttentionPanel } from './attention-panel';
+import { AttentionItem } from './hub.service';
+
+describe('AttentionPanel', () => {
+  let fixture: ComponentFixture<AttentionPanel>;
+  let el: HTMLElement;
+
+  const show = async (items: AttentionItem[]) => {
+    fixture.componentRef.setInput('items', items);
+    await fixture.whenStable();
+  };
+
+  beforeEach(() => {
+    fixture = TestBed.createComponent(AttentionPanel);
+    el = fixture.nativeElement as HTMLElement;
+  });
+
+  it('lists every entry in the order given, with its kind in words', async () => {
+    await show([
+      { kind: 'STUCK_LONG', subject: 'Heap', text: 'Heap has been stuck for 3 h (Jax).' },
+      { kind: 'OVERLOADED', subject: 'Jax', text: 'Jax is 1.5 h over capacity.' },
+      { kind: 'UNASSIGNED_VALUE', subject: 'Lattice', text: 'Lattice is open.' },
+      { kind: 'ENDING_SOON', subject: 'CTF', text: 'CTF ends soon.' },
+    ]);
+
+    expect([...el.querySelectorAll('li .kind')].map((s) => s.textContent)).toEqual([
+      'Stuck',
+      'Overloaded',
+      'Open',
+      'Ending soon',
+    ]);
+    expect(el.querySelector('li .text')?.textContent).toBe('Heap has been stuck for 3 h (Jax).');
+    expect(el.querySelector('.empty')).toBeNull();
+  });
+
+  it('says so when nothing needs attention', async () => {
+    await show([]);
+
+    expect(el.querySelector('.empty')?.textContent).toContain('Nothing needs attention right now.');
+    expect(el.querySelector('ol')).toBeNull();
+  });
+});

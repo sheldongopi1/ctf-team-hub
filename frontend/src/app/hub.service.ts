@@ -133,6 +133,13 @@ export interface Activity {
   text: string;
 }
 
+/** One thing the team should look at now. The backend decides what is on the list. */
+export interface AttentionItem {
+  kind: 'STUCK_LONG' | 'OVERLOADED' | 'UNASSIGNED_VALUE' | 'ENDING_SOON';
+  subject: string;
+  text: string;
+}
+
 /** What the assistant answers, whichever adapter is behind it. */
 export interface Answer {
   text: string;
@@ -220,6 +227,10 @@ export class HubService {
 
   getActivity(eventId: number): Observable<Activity[]> {
     return this.http.get<Activity[]>(`/api/events/${eventId}/activity`);
+  }
+
+  getAttention(eventId: number): Observable<AttentionItem[]> {
+    return this.http.get<AttentionItem[]>(`/api/events/${eventId}/attention`);
   }
 
   askAssistant(eventId: number, question: string): Observable<Answer> {
