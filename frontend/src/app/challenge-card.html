@@ -73,6 +73,24 @@
     }
   </div>
 
+  @if (challenge().status !== 'SOLVED') {
+    <div class="timer">
+      <button
+        type="button"
+        class="timer-toggle"
+        title="Only you see this timer: it is kept in this browser."
+        (click)="onTimer()"
+      >
+        {{ startedAt() === null ? 'Start timer' : 'Stop timer' }}
+        <span class="visually-hidden">for {{ challenge().name }}</span>
+      </button>
+      <!-- No aria-live: a screen reader must not read out every second. -->
+      @if (startedAt() !== null) {
+        <span class="elapsed">Timer: {{ elapsed() }}</span>
+      }
+    </div>
+  }
+
   <details class="notes">
     <summary>
       Notes

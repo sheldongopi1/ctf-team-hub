@@ -72,6 +72,24 @@ input[type='number'] {
   background: var(--panel);
 }
 
+.timer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.timer button {
+  padding: 0.25rem 0.625rem;
+  cursor: pointer;
+}
+
+.elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
 /* Solved: the card pops once and a green ring fades out. */
 article.celebrate {
   animation: solved-pop 700ms ease-out;

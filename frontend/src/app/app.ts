@@ -45,6 +45,7 @@ import {
 } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
+import { dropTimer } from './work-timer';
 
 const UNREACHABLE = 'Could not load the board. Is the backend running?';
 /** How often the board asks the backend for changes made by teammates. */
@@ -386,6 +387,8 @@ export class App {
         if (this.editing()?.id === challenge.id) {
           this.editing.set(null);
         }
+        // Its card is gone, so nothing else would ever clear a running timer.
+        dropTimer(challenge.id);
         this.announcement.set(`${challenge.name} deleted.`);
         this.reload(challenge.eventId);
       },

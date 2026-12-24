@@ -1,5 +1,15 @@
-import { Component, computed, input, output } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+} from '@angular/core';
 import { Challenge, ChallengeUpdate, Player, Status } from './hub.service';
+import { addElapsed, dropTimer, formatElapsed, readTimers, startTimer } from './work-timer';
 
 export const STATUSES: { status: Status; title: string }[] = [
   { status: 'OPEN', title: 'Open' },
@@ -20,7 +30,7 @@ export type Celebration = 'solved' | 'first-blood';
   styleUrl: './challenge-card.css',
   templateUrl: './challenge-card.html',
 })
-export class ChallengeCard {
+export class ChallengeCard implements OnInit {
   readonly challenge = input.required<Challenge>();
   readonly players = input.required<Player[]>();
   /** Set for a moment right after this card was solved, to play the animation. */
@@ -41,6 +51,49 @@ export class ChallengeCard {
   );
   /** Twelve first-blood sprites, one every 30 degrees. */
   protected readonly pieces = Array.from({ length: 12 }, (_, i) => i);
+
+  /** When the work timer of this card was started; null while it is not running. */
+  protected readonly startedAt = signal<number | null>(null);
+  private readonly now = signal(Date.now());
+  protected readonly elapsed = computed(() => {
+    const start = this.startedAt();
+    return start === null ? '' : formatElapsed(this.now() - start);
+  });
+
+  constructor() {
+    // Only redraws the text; the saved time is computed from the start time.
+    const tick = setInterval(() => this.now.set(Date.now()), 1000);
+    inject(DestroyRef).onDestroy(() => clearInterval(tick));
+  }
+
+  ngOnInit(): void {
+    const { id, status } = this.challenge();
+    // A solved card moves to another column and is created anew, so this also runs on a solve.
+    if (status === 'SOLVED') {
+      dropTimer(id);
+    } else {
+      this.now.set(Date.now());
+      this.startedAt.set(readTimers()[id] ?? null);
+    }
+  }
+
+  protected onTimer(): void {
+    const { id, hoursSpent } = this.challenge();
+    const now = Date.now();
+    this.now.set(now);
+    if (this.startedAt() === null) {
+      this.startedAt.set(startTimer(id, now));
+      return;
+    }
+    // Read the storage again: another tab may have stopped this timer and counted it already.
+    const start = readTimers()[id];
+    dropTimer(id);
+    this.startedAt.set(null);
+    const total = start === undefined ? null : addElapsed(hoursSpent, start, now);
+    if (total !== null) {
+      this.changed.emit({ hoursSpent: total });
+    }
+  }
 
   protected onStatus(event: Event): void {
     const select = event.target as HTMLSelectElement;
