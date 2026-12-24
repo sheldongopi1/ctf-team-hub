@@ -1,11 +1,13 @@
-@if (count() > 0) {
-  <details class="history">
+@if (count() > 0 || history()?.unlisted) {
+  <details class="history" (toggle)="onToggle($event)">
     <summary
       [attr.aria-label]="
-        'History of ' + name() + ', ' + count() + (count() === 1 ? ' entry' : ' entries')
+        'History of ' +
+        name() +
+        (count() === 0 ? '' : ', ' + count() + (count() === 1 ? ' entry' : ' entries'))
       "
     >
-      History · {{ count() }}
+      History{{ count() > 0 ? ' · ' + count() : '' }}
     </summary>
     <ol>
       @for (entry of visible(); track entry.id) {
@@ -22,8 +24,10 @@
         <span class="visually-hidden">entries of {{ name() }}</span>
       </button>
     }
-    @if (history()?.older) {
+    @if (history()?.older && !complete()) {
       <p>Older entries may not be shown here.</p>
+    } @else if (count() === 0) {
+      <p>The log has nothing about this challenge.</p>
     }
   </details>
 }

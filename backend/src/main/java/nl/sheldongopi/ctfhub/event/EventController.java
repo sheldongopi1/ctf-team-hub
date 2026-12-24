@@ -100,6 +100,13 @@ public class EventController {
         return store.activity(eventId).stream().limit(EventStore.FEED_SIZE).toList();
     }
 
+    /** Not cut to the feed size: a card shows everything the log still has about its challenge. */
+    @GetMapping("/challenges/{challengeId}/activity")
+    public List<Activity> challengeActivity(@PathVariable long challengeId) {
+        return store.challengeActivity(challengeId)
+                .orElseThrow(() -> unknown("Challenge", challengeId));
+    }
+
     @GetMapping("/events/{eventId}/notes")
     public Map<Long, String> notes(@PathVariable long eventId) {
         requireEvent(eventId);

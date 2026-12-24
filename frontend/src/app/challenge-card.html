@@ -150,7 +150,11 @@
     </p>
   </details>
 
-  <app-card-history [history]="history()" [name]="challenge().name" />
+  <app-card-history
+    [history]="history()"
+    [name]="challenge().name"
+    [challengeId]="challenge().id"
+  />
 
   @if (admin()) {
     <div class="admin-actions">

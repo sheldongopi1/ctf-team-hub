@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CardHistory, ChallengeHistory, historyByChallenge } from './card-history';
 import { Activity } from './hub.service';
@@ -91,5 +93,151 @@ describe('CardHistory', () => {
     const el = await render({ entries: entries(1), older: true });
 
     expect(el.querySelector('p')!.textContent).toBe('Older entries may not be shown here.');
+  });
+});
+
+describe('CardHistory with a full feed', () => {
+  const URL = '/api/challenges/7/activity';
+  const LINE = 'Older entries may not be shown here.';
+  let fixture: ComponentFixture<CardHistory>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  const feed = (history: ChallengeHistory | undefined) => {
+    fixture.componentRef.setInput('history', history);
+    return fixture.whenStable();
+  };
+  const full = (...ids: number[]): ChallengeHistory => ({
+    entries: ids.map((id) => entry(id)),
+    older: true,
+  });
+  const render = async (history: ChallengeHistory | undefined) => {
+    fixture = TestBed.createComponent(CardHistory);
+    fixture.componentRef.setInput('name', 'Baby RSA');
+    fixture.componentRef.setInput('challengeId', 7);
+    el = fixture.nativeElement as HTMLElement;
+    await feed(history);
+  };
+  const toggle = async (open = true) => {
+    const details = el.querySelector('details')!;
+    details.open = open;
+    details.dispatchEvent(new Event('toggle'));
+    await fixture.whenStable();
+  };
+  const answer = async (...ids: number[]) => {
+    http.expectOne(URL).flush(ids.map((id) => entry(id)));
+    await fixture.whenStable();
+  };
+  const summary = () => el.querySelector('summary')!.textContent!.replace(/\s+/g, ' ').trim();
+  const line = () => el.querySelector('p')?.textContent;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('asks nothing while closed', async () => {
+    await render(full(3, 2));
+    await feed(full(4, 3, 2));
+
+    http.expectNone(URL);
+  });
+
+  it('asks nothing when the feed is not full', async () => {
+    await render({ entries: entries(2), older: false });
+    await toggle();
+
+    http.expectNone(URL);
+  });
+
+  it('shows the whole history once opened, and counts it', async () => {
+    await render(full(5, 4));
+    await toggle();
+    expect(summary()).toBe('History · 2');
+    expect(line()).toBe(LINE);
+
+    await answer(5, 4, 3, 2, 1);
+
+    expect(summary()).toBe('History · 5');
+    expect(el.querySelectorAll('li')).toHaveLength(5);
+    expect(line()).toBeUndefined();
+  });
+
+  it('keeps what it has when the request fails', async () => {
+    await render(full(5, 4));
+    await toggle();
+    http.expectOne(URL).flush(null, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+
+    expect(el.querySelectorAll('li')).toHaveLength(2);
+    expect(line()).toBe(LINE);
+  });
+
+  it('does not ask again on a refresh, only after closing', async () => {
+    await render(full(5, 4));
+    await toggle();
+    await answer(5, 4, 3);
+
+    await feed(full(5, 4));
+    http.expectNone(URL);
+    expect(summary()).toBe('History · 3');
+
+    await toggle(false);
+    await toggle();
+    await answer(5, 4, 3);
+  });
+
+  it('asks once more when the feed has a newer entry', async () => {
+    await render(full(5));
+    await toggle();
+    await answer(5, 4);
+
+    await feed(full(6, 5));
+    expect(summary()).toBe('History · 3');
+    await feed(full(6, 5));
+
+    await answer(6, 5, 4);
+    await feed(full(6, 5));
+    http.expectNone(URL);
+  });
+
+  it('counts a newer entry while closed, without asking', async () => {
+    await render(full(5));
+    await toggle();
+    await answer(5, 4);
+    await toggle(false);
+
+    await feed(full(6, 5));
+
+    expect(summary()).toBe('History · 3');
+    http.expectNone(URL);
+  });
+
+  it('offers the history of a challenge the feed has nothing about', async () => {
+    const other = Array.from({ length: 50 }, (_, i) => entry(50 - i, 24, 8));
+    await render(historyByChallenge(other).get(7));
+    expect(summary()).toBe('History');
+    expect(el.querySelector('summary')!.getAttribute('aria-label')).toBe('History of Baby RSA');
+    http.expectNone(URL);
+
+    await toggle();
+    await answer();
+
+    expect(summary()).toBe('History');
+    expect(line()).toBe('The log has nothing about this challenge.');
+  });
+
+  it('drops the request with the card', async () => {
+    await render(full(5));
+    await toggle();
+    const request = http.expectOne(URL);
+
+    fixture.destroy();
+
+    expect(request.cancelled).toBe(true);
   });
 });

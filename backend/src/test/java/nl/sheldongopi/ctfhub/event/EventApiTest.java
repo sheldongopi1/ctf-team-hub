@@ -420,6 +420,44 @@ class EventApiTest {
     }
 
     @Test
+    void theActivityOfAChallengeHasAllItsEntriesAndNoOthers() throws Exception {
+        String[] statuses = {"STUCK", "IN_PROGRESS"};
+        for (int i = 0; i < 60; i++) {
+            mvc.perform(put("/api/challenges/9").contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"status": "%s", "assignee": "Jax", "hoursSpent": 3, "firstBlood": false}"""
+                                    .formatted(statuses[i % 2])))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(put("/api/challenges/10").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "IN_PROGRESS", "assignee": "Maya", "hoursSpent": 0, "firstBlood": false}"""))
+                .andExpect(status().isOk());
+
+        // The demo starts challenge 9 as stuck, so the first round changes nothing.
+        mvc.perform(get("/api/challenges/9/activity"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(59)))
+                .andExpect(jsonPath("$[*].challengeId", everyItem(is(9))))
+                .andExpect(jsonPath("$[0].kind").value("UNSTUCK"))
+                .andExpect(jsonPath("$[58].kind").value("UNSTUCK"));
+    }
+
+    @Test
+    void aChallengeWithoutEntriesHasAnEmptyActivity() throws Exception {
+        mvc.perform(get("/api/challenges/10/activity"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void theActivityOfAnUnknownChallengeIsNotFound() throws Exception {
+        mvc.perform(get("/api/challenges/999/activity"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Challenge 999 does not exist."));
+    }
+
+    @Test
     void theSeededNotesOfTheLiveEventAreReturned() throws Exception {
         mvc.perform(get("/api/events/1/notes"))
                 .andExpect(status().isOk())

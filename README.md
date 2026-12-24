@@ -92,7 +92,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - A work timer per card, kept on the server, so the team sees who is working on what and for how long. Anyone can stop it; stopping adds the time to the hours spent. `t` starts or stops it on the focused card.
 - A note per card, with who changed it last. The page asks before you overwrite a teammate's newer note.
 - The last change to a card can be undone for 15 seconds.
-- A history per card: what happened to that challenge, as far as it is among the event's 50 newest log entries.
+- A history per card: what happened to that challenge, everything the log still has of it (it keeps the newest 200 changes of an event).
 - A getting started card, a light theme, a skip link to the board and keyboard shortcuts, listed under `?`.
 
 **Under the board** (each panel folds away)
@@ -131,6 +131,7 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | GET | `/api/events/{id}/progress` | burn-up data: points solved per hour, total and per category |
 | GET | `/api/events/{id}/game` | leaderboard with XP, levels and badges, and team milestones |
 | GET | `/api/events/{id}/activity` | the newest 50 changes |
+| GET | `/api/challenges/{id}/activity` | all changes of one challenge that the log still has |
 | GET | `/api/events/{id}/attention` | what needs attention now |
 | GET | `/api/events/{id}/plan` | suggested plan; changes nothing |
 | POST | `/api/events/{id}/assistant` | ask a question (at most 500 characters, optional `asker`) |

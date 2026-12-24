@@ -225,6 +225,9 @@ shown() {
 }
 verdict "the board shows the change" shown
 
+get "$C/activity"
+expect "GET challenge activity lists its changes" 200 "\"challengeId\":$CHALLENGE_ID,"
+
 # ---- a player of our own ----
 
 STAMP="$(date -u +%m%d%H%M%S)-$$"

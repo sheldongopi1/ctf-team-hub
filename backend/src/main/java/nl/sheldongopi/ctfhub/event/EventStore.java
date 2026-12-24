@@ -635,6 +635,12 @@ public class EventStore {
         return List.copyOf(activities.getOrDefault(eventId, new TreeSet<>(NEWEST_FIRST)));
     }
 
+    /** @return everything the log still has about one challenge, newest first; empty when it does not exist */
+    public synchronized Optional<List<Activity>> challengeActivity(long challengeId) {
+        return Optional.ofNullable(challenges.get(challengeId))
+                .map(c -> activity(c.eventId()).stream().filter(a -> a.challengeId() == challengeId).toList());
+    }
+
     /**
      * Adds an event without challenges.
      *

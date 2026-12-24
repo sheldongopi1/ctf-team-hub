@@ -313,6 +313,11 @@ export class HubService {
     return this.http.get<Activity[]>(`/api/events/${eventId}/activity`);
   }
 
+  /** Everything the log still has about one challenge, not cut to the newest of the event. */
+  getChallengeActivity(challengeId: number): Observable<Activity[]> {
+    return this.http.get<Activity[]>(`/api/challenges/${challengeId}/activity`);
+  }
+
   getAttention(eventId: number): Observable<AttentionItem[]> {
     return this.http.get<AttentionItem[]>(`/api/events/${eventId}/attention`);
   }
