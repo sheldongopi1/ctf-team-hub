@@ -225,6 +225,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R58 | Honest empty states and long names in every panel (Q27) | panel components | done |
 | R59 | Admin can add, rename and remove players (Q28) | `EventStore`, `admin-panel.*`, `app.ts` | done |
 | R60 | Page warns when changes are not saved; empty board sentence (Q28) | new `save-status.*`, `app.html` | done |
+| R61 | Review of timers, players and state file: five defects fixed (Q29) | `EventStore`, `PlayerName` | done |
+| R62 | README checked against the code (Q29) | `README.md` | done |
+| R63 | Other tabs follow player changes; compact save warning (Q29) | `app.ts`, `save-status.*` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

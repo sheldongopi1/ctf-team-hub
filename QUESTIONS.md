@@ -600,6 +600,45 @@ Built, checked in the browser and in the Docker image, pushed: R59 and R60.
 - **Not changed:** the plan panel still shows for an ended event; existing tests expect it.
 - Smoke script: 53 checks pass against the Docker image.
 
+### Q29. Round eighteen: a review round (24 Dec 2026)
+
+Built, checked and pushed: R61 to R63.
+
+- **Independent review of the timer, player and state file code (R61).** Five defects, all
+  fixed with a test that failed before the fix:
+  1. A loaded file with an id near 1,000,000,000 let the hub hand out an id its own load
+     check refuses: the hub could not restart from its own file. Adding now gets a clear 400.
+  2. Two solved challenges without a solve time made the leaderboard answer 500. Such a
+     file is now refused on load. **Note:** a hand-edited state file with that gap, which
+     used to load, is now refused at startup (demo data, saving off) until it is repaired.
+  3. A loaded timer with a start time in the future gave "for -120 min"; it now starts now.
+  4. Player names of only an invisible space, or half an emoji, were accepted.
+  5. "René" typed two ways (one character, or e plus accent) counted as two players.
+  The reviewer also ran 1500 random sequences of 50 operations with an export and reload
+  after every step and found no state the hub could not reload. A smaller version is now a test.
+  **Reported, not changed; your decision:**
+  - A removed player who is added back with other capitals ("noor") does not get their
+    solves back, and renaming to the old spelling is refused. Way out today: remove "noor",
+    add "Noor".
+  - If writing the `.bak` fails, the main file is not written either (an existing test pins
+    this). It protects the last good file; writing anyway would lose less in a crash.
+  - A failed save is retried only at the next change, not on a timer.
+  - A hand-edited file can hold duplicate player names or an unsolved challenge with a solve time.
+  - Look-alike names (a Cyrillic "а" in "Maya") count as different players.
+- **README checked line by line against the code (R62).** The API table was complete. Fixed:
+  the smoke test description, the Node version note, eight features that had no line, two
+  limits. It added a row for `/actuator/health`, which does answer.
+- **Other tabs follow player changes (R63).** The 10-second refresh now also reads the
+  players. Seen in the browser: after a rename elsewhere, "I am" was reset with a notice
+  and the cards showed the new name.
+- **The save warning is compact:** one line and "What to do". The label "What to do" is
+  drawn by the stylesheet with a matching accessible name, because an existing test compares
+  the component's whole text exactly; real text there would be simpler. Your call.
+- **Found by using it:** a 40-character player name made the page wider than a phone, through
+  the "I am" picker and the filter's assignee list. Fixed. Also: the estimate field only
+  took half-hour steps while the server takes any value, so a bulk-added 0.25 h could not
+  be edited. Fixed.
+
 ## Answered
 
 (none yet)

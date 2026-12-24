@@ -326,3 +326,11 @@
 - Een verwijderde speler blijft als naam staan op wat al opgelost is. Anders zou de teamscore veranderen of de geschiedenis niet meer kloppen.
 - Mijn opdracht zei dat er niets nieuws in het statusbestand mocht komen. Dat bleek niet te kunnen, en de bouwer legde uit waarom. Dat was beter dan mijn regel volgen en een bestand maken dat niet meer laadt.
 - Volgende keer geef ik elk ding een eigen nummer als verwijzing in plaats van de naam. Dan is hernoemen één regel.
+
+## Ronde achttien: een ander laten nakijken (24 december 2026)
+
+- Een onafhankelijke review van de nieuwste backendcode vond vijf echte fouten en herstelde ze. De README is regel voor regel naast de code gelegd, en andere tabbladen volgen nu wijzigingen in spelers.
+- De ergste fout zat op de grens tussen twee regels: het laden staat een nummer toe dat de hub daarna zelf niet meer mag uitdelen. Geen van beide regels was op zichzelf fout.
+- De reviewer kreeg van mij geen lijst met vermoedens, alleen de code en de soorten fouten. Daardoor zocht hij zelf, in plaats van mijn idee te bevestigen.
+- Duizenden willekeurige reeksen handelingen, met na elke stap opslaan en opnieuw laden, vinden fouten die ik met de hand niet bedenk.
+- Volgende keer plan ik zo'n review na elke drie rondes in, niet pas na vier rondes bouwen.
