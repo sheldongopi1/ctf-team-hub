@@ -270,3 +270,11 @@
 - Een nieuw verzoek bij het laden van de pagina liet veel strenge paginatests struikelen. De gezamenlijke opzet van die tests beantwoordt dat ene verzoek nu, en nieuwe tests controleren het echte verzoek apart.
 - Bij de assistent heb ik eerst laten uitzoeken welke vragen vandaag al goed gaan. Zo kwamen er alleen regels bij waar het antwoord fout of vaag was.
 - Volgende keer bedenk ik vooraf wat een extra verzoek bij het laden betekent voor de bestaande tests.
+
+## Ronde elf: de assistent weet wie vraagt, opslag die mag falen en een link per challenge (24 december 2026)
+
+- De assistent krijgt nu de naam uit Ik ben mee en kan vragen in de ik-vorm beantwoorden. De pagina blijft werken als de browser niets mag opslaan. Een challenge kan een link naar de opdracht hebben.
+- Een linkveld is een bekende plek om een script binnen te smokkelen. Daarom controleert de server het adres op één plek, en kijkt de kaart nog een keer voordat de link getoond wordt.
+- Bij het nalezen vond ik dat een adres met een gebruikersdeel werd toegelaten. Zo'n adres lijkt naar de ene site te gaan en opent de andere, dus dat wordt nu geweigerd.
+- Voor de opslag is er één kleine hulpfunctie gekomen die nooit een fout doorgeeft. Sleutels en formaat zijn gelijk gebleven, zodat niemand zijn instellingen kwijt is.
+- Volgende keer zet ik zo'n hulpfunctie er meteen bij de eerste opslag in, in plaats van achteraf alle plekken na te lopen.

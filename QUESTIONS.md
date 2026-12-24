@@ -378,16 +378,34 @@ Round ten is built, browser-checked and pushed. What to know:
 
 ### Q21. Round eleven (24 Dec 2026)
 
-- **The assistant knows who is asking** (R40, building): the page sends the "I am" name, so
+- **The assistant knows who is asking** (R40, built): the page sends the "I am" name, so
   "What should I do next?" answers for you. Pick: build. Case against: "I am" is not a
   login, so anybody can ask as anybody; the assistant only reads, so that costs nothing.
-- **The page survives a browser that refuses storage** (R41, building): one small helper for
+- **The page survives a browser that refuses storage** (R41, built): one small helper for
   every read and write. Pick: build; it was a known gap from round ten.
   Case against: a wide, dull change across many files.
-- **A challenge can carry a link** to its page on the organisers' site (R42, building), only
+- **A challenge can carry a link** to its page on the organisers' site (R42, built), only
   `http://` or `https://`, checked on the server and again in the browser.
   Pick: build. Case against: a link field is a classic way to smuggle in a script, hence
   the double check and the tests on the attack forms.
+
+Round eleven is built, browser-checked and pushed. What to know:
+
+- **Link check:** the server accepts only `http`/`https` with a host, at most 300 characters,
+  no spaces or invisible characters, and (my addition) no user part such as
+  `https://site@other-site`. The card checks the start of the link again before showing it.
+  Hosts with an underscore or non-ASCII letters are refused (a limit of Java's URI class).
+  Every refusal says "Link must start with http:// or https://.", which reads oddly for a
+  link that is only too long. My pick: leave it.
+- **A browser that refuses storage:** the page works, choices are simply not remembered. A
+  running timer then lives only in memory; the warning about that reaches screen readers
+  only (the announcement region is hidden). My pick: show it visibly next round.
+- **The storage test at page load is a unit test only.** In the browser I could make storage
+  fail after loading, not during it.
+- **Assistant, first person:** only set phrasings ("What should I do next?", "What is on my
+  plate?", ...). Without "I am" some of these keep their old team-wide answer, on purpose,
+  so nothing that worked changed.
+- The eval set has 61 questions now; all pass with the rule-based assistant.
 
 ## Answered
 

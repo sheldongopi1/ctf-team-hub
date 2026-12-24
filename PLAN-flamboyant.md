@@ -204,9 +204,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R37 | Pinned team message per event (Q20) | `event/**`, new `pinned-message.*`, `admin-panel.*` | done |
 | R38 | "Getting started" card on a first visit, two text fixes (Q20) | new `getting-started.*`, `app.*` | done |
 | R39 | Assistant answers about one player and about estimates (Q20) | `assistant/**`, `tests/ai_eval/` | done |
-| R40 | Assistant knows who is asking (Q21) | `assistant/**`, `assistant-panel.*` | builder |
-| R41 | Page survives a browser that refuses storage (Q21) | new `browser-storage.*`, storage users | builder |
-| R42 | Challenge can carry a link (Q21) | `challenge/**`, `EventStore`, `challenge-card.*`, `admin-panel.*` | builder |
+| R40 | Assistant knows who is asking (Q21) | `assistant/**`, `assistant-panel.*` | done |
+| R41 | Page survives a browser that refuses storage (Q21) | new `browser-storage.*`, storage users | done |
+| R42 | Challenge can carry a link (Q21) | `challenge/**`, `EventStore`, `challenge-card.*`, `admin-panel.*` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.
