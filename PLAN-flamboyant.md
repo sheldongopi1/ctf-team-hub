@@ -175,5 +175,16 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R13 | Sort the cards in a column: board order, points, points per hour (Q12) | `board-filter.*`, `app.*` | done |
 | R14 | Summary panel for a finished event (Q12) | `event-summary.*`, `app.*` | done |
 
+## Round three (new goal of 24 Dec: keep going until Sat 26 Dec 03:00, push each commit)
+
+| Step | What | Files | State |
+|---|---|---|---|
+| R15 | Assistant answers about notes and how the event went (Q13) | `backend/.../assistant/**`, `tests/ai_eval/questions.json` | builder |
+| R16 | State kept in a file across restarts, off by default (Q13) | `EventStore`, new `StateFile`, `application.properties`, `.env.example` | builder |
+| R17 | Work timer on a card that adds to the hours spent (Q13) | `challenge-card.*`, new `work-timer.*` | builder |
+
+Done for a step: backend tests pass, used in the browser as member and as admin, committed in
+Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.
+
 Builders: R2 and R3 both change `EventStore` and `EventController`, so they run one after
 the other, not at the same time. Frontend-only work (R4, R5) can run next to a backend step.

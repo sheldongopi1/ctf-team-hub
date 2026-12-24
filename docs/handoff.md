@@ -26,8 +26,13 @@ running and next.
 ## Where it stands (23 Dec 2026, late evening)
 
 - Round two steps R1 to R14 are done, tested and committed on `flamboyant`. 
-- No builder is running and no worktree is left. Preview servers are stopped.
-- The plan is empty. What is left needs Sheldon's call and is listed in `QUESTIONS.md`:
+- NEW GOAL (24 Dec): keep building until Sat 26 Dec 03:00 or "stop"; push EACH commit to
+  `flamboyant` (allowed now); never merge to `main`, deploy, or spend money. No long test
+  runs; GitHub CI is out of minutes, local checks decide.
+- Round three (R15 to R17 in the plan, Q13) is with three builders in worktrees under
+  `.claude/worktrees/`. Take each commit with `git cherry-pick`, run the tests, use it in the
+  browser as member and admin, push, then remove the worktree and its branch.
+- Older open calls for Sheldon are in `QUESTIONS.md`:
   Q4 (database), Q5 (badge art), Q11 (Docker, CI, Ollama), and whether he agrees with the picks already built (Q1, Q8).
 - DISK: check free space on C: before any Docker work or download; it was full once.
   Docker Desktop is stopped.
