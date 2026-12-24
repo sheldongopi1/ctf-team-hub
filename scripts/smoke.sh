@@ -1,0 +1,316 @@
+#!/bin/sh
+# Smoke test of a running CTF Team Hub: does it work, seen from the outside?
+#
+#   sh scripts/smoke.sh [base-url]        default: http://localhost:8081
+#
+# Safe on a hub that is in use: it makes its own event ("smoke test <time>"), writes only inside
+# that event and deletes it at the end, also after a failed check or Ctrl+C. It never touches
+# another event, never calls /api/state and never changes the hours of a player.
+#
+# This is a smoke test and not a contract test: without jq, JSON is read by looking for pieces of
+# text ('"id":123' with sed, the rest with grep), which leans on how the hub writes its JSON.
+#
+# Git Bash on Windows rewrites an argument that starts with "/" to a Windows path, so curl only gets
+# whole URLs (built from the base URL) and file names relative to the temporary folder.
+
+set -u
+
+BASE=${1:-http://localhost:8081}
+BASE=${BASE%/}
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/ctfhub-smoke.XXXXXX") || exit 2
+cd "$WORK" || exit 2
+
+PASSED=0
+FAILED=0
+STATUS=000
+EVENT_ID=
+EVENT_NAME=
+CREATING=0
+
+# ---- requests ----
+
+# request METHOD URL [seconds]: the request body comes from stdin when the method sends one.
+# Leaves the status in STATUS, the answer in the files "body" and "headers".
+request() {
+    : >body
+    : >headers
+    case $1 in
+        POST | PUT)
+            STATUS=$(curl -sS -g -m "${3:-20}" -X "$1" -H 'Content-Type: application/json' --data-binary @- \
+                -o body -D headers -w '%{http_code}' "$2" 2>error) ;;
+        *)
+            STATUS=$(curl -sS -g -m "${3:-20}" -X "$1" -o body -D headers -w '%{http_code}' "$2" 2>error \
+                </dev/null) ;;
+    esac
+    [ -n "$STATUS" ] || STATUS=000
+}
+
+get() { request GET "$BASE$1"; }
+delete() { request DELETE "$BASE$1"; }
+# post/put PATH JSON: through stdin, so no quoting or character set of the command line gets in the way.
+post() { printf '%s' "$2" | { request POST "$BASE$1" "${3:-20}"; printf '%s' "$STATUS" >status; }; STATUS=$(cat status); }
+put() { printf '%s' "$2" | { request PUT "$BASE$1"; printf '%s' "$STATUS" >status; }; STATUS=$(cat status); }
+
+# ---- judging ----
+
+ok() {
+    PASSED=$((PASSED + 1))
+    printf 'ok   %s\n' "$1"
+}
+
+fail() {
+    FAILED=$((FAILED + 1))
+    answer=$(tr '\r\n' '  ' <body | cut -c 1-200)
+    # Without an answer, what curl said is all there is.
+    [ "$STATUS" != 000 ] || answer=$(tr '\r\n' '  ' <error | cut -c 1-200)
+    printf 'FAIL %s (status %s) %s\n' "$1" "$STATUS" "$answer"
+}
+
+has() { grep -F -q -- "$1" body; }
+
+# A header line, whatever the case of its name.
+header() { tr -d '\r' <headers | grep -i -q -- "^$1: *$2"; }
+
+# expect NAME STATUS [text...]: the status matches and every text is in the answer.
+expect() {
+    name=$1
+    good=1
+    [ "$STATUS" = "$2" ] || good=0
+    shift 2
+    for text in "$@"; do
+        has "$text" || good=0
+    done
+    if [ "$good" = 1 ]; then ok "$name"; else fail "$name"; fi
+    [ "$good" = 1 ]
+}
+
+# verdict NAME COMMAND...: passes when the command succeeds.
+verdict() {
+    name=$1
+    shift
+    if "$@"; then ok "$name"; else fail "$name"; fi
+}
+
+# The first "id" in the answer.
+first_id() { tr '\r\n' '  ' <body | sed -n 's/^[^0-9]*"id":\([0-9][0-9]*\).*/\1/p'; }
+
+# The flat JSON object with this id, on one line.
+object() { tr '{' '\n' <body | grep -F "\"id\":$1,"; }
+
+# ---- cleaning up ----
+
+cleanup() {
+    trap '' INT TERM HUP PIPE
+    # The answer to the create may have been lost: then find the event by its own name.
+    if [ -z "$EVENT_ID" ] && [ "$CREATING" = 1 ]; then
+        get /api/events
+        EVENT_ID=$(tr '{' '\n' <body | grep -F "\"name\":\"$EVENT_NAME\"" \
+            | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+    fi
+    if [ -n "$EVENT_ID" ]; then
+        delete "/api/events/$EVENT_ID"
+        if [ "$STATUS" = 204 ] || [ "$STATUS" = 404 ]; then
+            printf 'cleaned up: event %s deleted\n' "$EVENT_ID"
+        else
+            printf 'WARNING: could not delete event %s "%s" (status %s); delete it in admin mode.\n' \
+                "$EVENT_ID" "$EVENT_NAME" "$STATUS"
+        fi
+    fi
+    cd / && rm -rf "$WORK"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP PIPE
+
+finish() {
+    printf '\n%s passed, %s failed (%s)\n' "$PASSED" "$FAILED" "$BASE"
+    [ "$FAILED" = 0 ]
+    exit
+}
+
+stop() {
+    printf 'Stopped: %s\n' "$1"
+    finish
+}
+
+# ---- the hub and its headers ----
+
+get /api/events
+if [ "$STATUS" = 000 ]; then
+    fail "the hub answers"
+    stop "no hub answers at $BASE. Start it, or give its address: sh scripts/smoke.sh <base-url>"
+fi
+ok "the hub answers"
+expect "GET /api/events lists events" 200 '"id":' '"name":'
+verdict "API header X-Content-Type-Options: nosniff" header X-Content-Type-Options nosniff
+verdict "API header X-Frame-Options" header X-Frame-Options DENY
+verdict "API header Referrer-Policy" header Referrer-Policy no-referrer
+verdict "API header Content-Security-Policy has script-src 'self'" \
+    header Content-Security-Policy ".*script-src 'self'"
+verdict "API header Cache-Control: no-store" header Cache-Control no-store
+
+get /api/players
+expect "GET /api/players lists the team" 200 '"name":'
+# Only used as assignee inside the smoke event; the player itself is not changed.
+PLAYER=$(tr '{' '\n' <body | sed -n 's/.*"name":"\([^"\\]*\)".*/\1/p' | sed -n 1p)
+
+# ---- an event of our own ----
+
+today=$(date -u +%Y-%m-%d)
+EVENT_NAME="smoke test $(date -u '+%Y-%m-%d %H:%M:%S') #$$"
+CREATING=1
+post /api/events "{\"name\":\"$EVENT_NAME\",\"start\":\"${today}T00:00:00Z\",\"end\":\"${today}T23:59:59Z\"}"
+# Only an answer with our own name gives the id that everything below writes to and deletes.
+if [ "$STATUS" = 201 ] && has "\"name\":\"$EVENT_NAME\""; then
+    EVENT_ID=$(first_id)
+fi
+if [ -z "$EVENT_ID" ]; then
+    fail "POST /api/events creates the smoke event"
+    stop "the hub did not create the event, so nothing else can be tested safely."
+fi
+ok "POST /api/events creates the smoke event ($EVENT_ID)"
+E=/api/events/$EVENT_ID
+
+# ---- challenges ----
+
+post "$E/challenges" '{"name":"smoke one","category":"WEB","points":100,"estimateHours":2,"link":"https://example.org/smoke"}'
+expect "POST challenges adds a challenge" 201 '"name":"smoke one"'
+CHALLENGE_ID=
+[ "$STATUS" != 201 ] || CHALLENGE_ID=$(first_id)
+
+post "$E/challenges/bulk" '[{"name":"smoke two","category":"CRYPTO","points":200,"estimateHours":1},{"name":"smoke three","category":"MISC","points":50,"estimateHours":0.5}]'
+expect "POST challenges/bulk adds two" 201 '"name":"smoke two"' '"name":"smoke three"'
+
+post "$E/challenges" '{"name":"smoke wrong","category":"WEB","points":0,"estimateHours":1}'
+expect "a refused add names its field" 400 '"detail":"Points must be a number from 1 to 1000."'
+
+post "$E/challenges" '{"name":"smoke link","category":"WEB","points":10,"estimateHours":1,"link":"javascript:alert(1)"}'
+expect "a javascript: link is refused" 400 '"detail":"Link must start with http:// or https://."'
+
+if [ -z "$CHALLENGE_ID" ]; then
+    stop "without a challenge the rest cannot run."
+fi
+C=/api/challenges/$CHALLENGE_ID
+
+put "$C" "{\"status\":\"IN_PROGRESS\",\"assignee\":\"$PLAYER\",\"hoursSpent\":1.5,\"firstBlood\":false}"
+expect "PUT challenge changes status, assignee and hours" 200 \
+    '"status":"IN_PROGRESS"' "\"assignee\":\"$PLAYER\"" '"hoursSpent":1.5'
+
+get "$E/challenges"
+line=$(object "$CHALLENGE_ID")
+shown() {
+    [ "$STATUS" = 200 ] || return 1
+    for text in '"status":"IN_PROGRESS"' "\"assignee\":\"$PLAYER\"" '"hoursSpent":1.5'; do
+        printf '%s' "$line" | grep -F -q -- "$text" || return 1
+    done
+}
+verdict "the board shows the change" shown
+
+# ---- note and pin ----
+
+put "$C/notes" '{"text":"smoke note"}'
+expect "PUT notes sets a note" 200 '"text":"smoke note"'
+get "$E/notes"
+expect "GET notes shows it" 200 "\"$CHALLENGE_ID\":\"smoke note\""
+get "$E/notes/details"
+expect "GET notes/details shows it" 200 '"text":"smoke note"'
+put "$C/notes" '{"text":""}'
+expect "PUT notes clears the note" 200 '"text":""'
+get "$E/notes"
+cleared() { [ "$STATUS" = 200 ] && ! has 'smoke note'; }
+verdict "the note is gone" cleared
+
+get "$E/pin"
+expect "GET pin gives 204 when nothing is pinned" 204
+put "$E/pin" '{"text":"smoke pin"}'
+expect "PUT pin pins a message" 200 '"text":"smoke pin"'
+get "$E/pin"
+expect "GET pin shows it" 200 '"text":"smoke pin"'
+put "$E/pin" '{"text":""}'
+expect "PUT pin with a blank text removes it" 204
+get "$E/pin"
+expect "the pin is gone" 204
+
+# ---- panels and assistant ----
+
+for panel in capacity progress game activity attention plan notes; do
+    get "$E/$panel"
+    expect "GET $panel answers for the new event" 200
+done
+
+# A local model (ASSISTANT_ADAPTER=ollama) may need longer than the other requests.
+post "$E/assistant" '{"question":"how are we doing?"}' 90
+answered() { [ "$STATUS" = 200 ] && grep -q '"text":"[^"]' body && has '"sources":['; }
+verdict "POST assistant answers with a text and sources" answered
+
+# ---- refusals ----
+
+get /api/events/999999999/challenges
+expect "an unknown event gives 404 with a friendly text" 404 '"detail":"Event 999999999 does not exist."'
+
+# Over the 1 MB limit. SecurityFilter refuses it before chain.doFilter, so no controller sees it and
+# nothing changes. It goes to the pin of the smoke event and not to PUT /api/state (which replaces
+# everything): even a hub without the filter cannot lose anything, a pin over 280 characters is refused.
+{
+    printf '{"text":"'
+    dd if=/dev/zero bs=1024 count=1100 2>/dev/null | tr '\000' x
+    printf '"}'
+} >large
+request PUT "$BASE$E/pin" <large
+expect "a body over 1 MB gets 413" 413 'at most 1 MB'
+
+# ---- removing what was made ----
+
+delete "$C"
+expect "DELETE challenge" 204
+get "$E/challenges"
+removed() { [ "$STATUS" = 200 ] && [ -z "$(object "$CHALLENGE_ID")" ]; }
+verdict "the challenge is gone" removed
+
+delete "$E"
+if expect "DELETE the smoke event" 204; then
+    gone=$EVENT_ID
+    EVENT_ID=
+    CREATING=0
+    get "/api/events/$gone/challenges"
+    expect "the event is gone" 404 "Event $gone does not exist."
+fi
+
+# ---- the page, when this address serves one ----
+
+# index.html on one line, so a tag over several lines is still found.
+flat() { tr '\r\n\t' '   ' <page; }
+tag() { flat | grep -i -q -- "$1"; }
+no_inline_script() {
+    # Take out every script element that is empty; a script tag that is left has content.
+    ! flat | sed 's/<script[^>]*> *<\/script>//g' | grep -i -q '<script'
+}
+files_load() {
+    files=$(tr '<' '\n' <page | grep -E '^(script|link rel="stylesheet")' \
+        | sed -n -E 's/.*(src|href)="([^":]*)".*/\2/p')
+    [ -n "$files" ] || return 1
+    for file in $files; do
+        request GET "$BASE/${file#/}"
+        [ "$STATUS" = 200 ] || return 1
+    done
+}
+
+request GET "$BASE/"
+if [ "$STATUS" = 404 ]; then
+    printf 'skipped: no page on this address\n'
+else
+    verdict "GET / is an HTML page" eval '[ "$STATUS" = 200 ] && header Content-Type text/html'
+    cp body page
+    verdict "the page has the app root element" tag '<app-root'
+    verdict "the page links a stylesheet" tag '<link[^>]*rel="stylesheet"'
+    verdict "the page loads a module script" tag '<script[^>]*type="module"'
+    verdict "the page has no inline script" no_inline_script
+    verdict "the page carries the Content-Security-Policy header" \
+        header Content-Security-Policy ".*script-src 'self'"
+    verdict "the stylesheet and script files load" files_load
+    request GET "$BASE/?view=wall"
+    expect "the wall view (?view=wall) answers" 200
+fi
+
+finish

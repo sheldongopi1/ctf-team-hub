@@ -40,6 +40,17 @@ npm run build
 
 `./mvnw test` also runs the AI eval set with the rule-based assistant (see [tests/ai_eval/README.md](tests/ai_eval/README.md)). GitHub Actions runs lint, tests and the frontend build on every push and pull request.
 
+### Smoke test of a running hub
+
+Start the hub first, then run one of these from the repository root (in Git Bash on Windows):
+
+```sh
+sh scripts/smoke.sh                          # the dev backend on http://localhost:8081
+sh scripts/smoke.sh http://localhost:8090    # the Docker image, including the page
+```
+
+It creates its own event named `smoke test <time>`, does all its writing inside it and deletes that event at the end, also when a check fails or you stop it.
+
 ### Docker
 
 One image holds both parts: Spring Boot serves the API and the built Angular app. It is a multi-stage build and runs as a non-root user.
