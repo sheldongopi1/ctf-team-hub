@@ -9,7 +9,15 @@ import {
   signal,
 } from '@angular/core';
 import { Challenge, ChallengeUpdate, Player, Status } from './hub.service';
-import { addElapsed, dropTimer, formatElapsed, readTimers, startTimer } from './work-timer';
+import {
+  addElapsed,
+  dropTimer,
+  formatDuration,
+  formatElapsed,
+  ranTooLong,
+  readTimers,
+  startTimer,
+} from './work-timer';
 
 export const STATUSES: { status: Status; title: string }[] = [
   { status: 'OPEN', title: 'Open' },
@@ -59,6 +67,10 @@ export class ChallengeCard implements OnInit {
     const start = this.startedAt();
     return start === null ? '' : formatElapsed(this.now() - start);
   });
+  protected readonly tooLong = computed(() => {
+    const start = this.startedAt();
+    return start !== null && ranTooLong(start, this.now());
+  });
 
   constructor() {
     // Only redraws the text; the saved time is computed from the start time.
@@ -89,7 +101,8 @@ export class ChallengeCard implements OnInit {
     const start = readTimers()[id];
     dropTimer(id);
     this.startedAt.set(null);
-    const total = start === undefined ? null : addElapsed(hoursSpent, start, now);
+    const total =
+      start === undefined || !this.mayAdd(start, now) ? null : addElapsed(hoursSpent, start, now);
     if (total !== null) {
       this.changed.emit({ hoursSpent: total });
     }
@@ -102,9 +115,28 @@ export class ChallengeCard implements OnInit {
     // Solving ends the work, so a running timer is counted in the same save. The timer itself
     // is dropped when the solved card appears; if the save is refused it keeps running.
     const start = status === 'SOLVED' ? readTimers()[this.challenge().id] : undefined;
-    const total =
-      start === undefined ? null : addElapsed(this.challenge().hoursSpent, start, Date.now());
+    const now = Date.now();
+    let total: number | null = null;
+    if (start !== undefined) {
+      if (this.mayAdd(start, now)) {
+        total = addElapsed(this.challenge().hoursSpent, start, now);
+      } else {
+        // Refused hours are gone for good, also when the save of the status fails.
+        dropTimer(this.challenge().id);
+        this.startedAt.set(null);
+      }
+    }
     this.changed.emit(total === null ? { status } : { status, hoursSpent: total });
+  }
+
+  /** A timer that ran very long is only counted when the user says so. */
+  private mayAdd(start: number, now: number): boolean {
+    return (
+      !ranTooLong(start, now) ||
+      confirm(
+        `This timer ran for ${formatDuration(now - start)}. Add all of it to the hours spent?`,
+      )
+    );
   }
 
   protected onAssignee(event: Event): void {

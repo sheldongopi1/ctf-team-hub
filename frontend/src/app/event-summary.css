@@ -65,6 +65,12 @@ tbody th {
   font-weight: 600;
 }
 
+.download {
+  margin-top: 0.75rem;
+  padding: 0.25rem 0.625rem;
+  cursor: pointer;
+}
+
 .number {
   font-variant-numeric: tabular-nums;
   text-align: right;

@@ -7,6 +7,18 @@ export const TIMERS_KEY = 'ctfhub.timers';
 const HOUR_MS = 3_600_000;
 /** 0.01 h, the smallest step that survives rounding to 2 decimals. */
 const MIN_MS = HOUR_MS / 100;
+/** Longer than this and the timer was probably forgotten, so the user has to confirm the time. */
+const LONG_MS = 8 * HOUR_MS;
+
+export function ranTooLong(start: number, now: number): boolean {
+  return now - start > LONG_MS;
+}
+
+/** 48000000 becomes "13 h 20 min". */
+export function formatDuration(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
 
 /** Start time in ms per challenge id. Anything unreadable counts as "no timer". */
 export function readTimers(): Record<string, number> {

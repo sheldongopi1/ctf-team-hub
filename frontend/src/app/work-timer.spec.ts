@@ -2,7 +2,9 @@ import {
   TIMERS_KEY,
   addElapsed,
   dropTimer,
+  formatDuration,
   formatElapsed,
+  ranTooLong,
   readTimers,
   startTimer,
 } from './work-timer';
@@ -42,6 +44,19 @@ describe('work timer', () => {
     expect(addElapsed(1, 0, 35_999)).toBeNull();
     expect(addElapsed(1, 0, 36_000)).toBe(1.01);
     expect(addElapsed(1, 5000, 0)).toBeNull();
+  });
+
+  it('calls a timer too long only above 8 hours', () => {
+    const eightHours = 8 * 3_600_000;
+
+    expect(ranTooLong(1000, 1000 + eightHours)).toBe(false);
+    expect(ranTooLong(1000, 1001 + eightHours)).toBe(true);
+    expect(ranTooLong(5000, 0)).toBe(false);
+  });
+
+  it('formats a long time in hours and minutes', () => {
+    expect(formatDuration(13 * 3_600_000 + 20 * 60_000 + 59_000)).toBe('13 h 20 min');
+    expect(formatDuration(9 * 3_600_000)).toBe('9 h 0 min');
   });
 
   it('formats the time as h:mm:ss', () => {

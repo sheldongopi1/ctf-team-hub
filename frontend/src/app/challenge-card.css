@@ -90,6 +90,11 @@ input[type='number'] {
   font-variant-numeric: tabular-nums;
 }
 
+.too-long {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 /* Solved: the card pops once and a green ring fades out. */
 article.celebrate {
   animation: solved-pop 700ms ease-out;

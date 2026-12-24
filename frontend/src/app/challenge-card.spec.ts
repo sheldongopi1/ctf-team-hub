@@ -43,7 +43,25 @@ describe('ChallengeCard work timer', () => {
     vi.setSystemTime(0);
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** 13 h 20 min: a timer that was forgotten overnight. */
+  const FORGOTTEN_MS = 48_000_000;
+  const question = 'This timer ran for 13 h 20 min. Add all of it to the hours spent?';
+  const forget = async () => {
+    startTimer(7, 0);
+    vi.setSystemTime(FORGOTTEN_MS);
+    await create();
+  };
+  const solve = async () => {
+    const select = find('select.status') as HTMLSelectElement;
+    select.value = 'SOLVED';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+  };
 
   it('shows the running time and adds it to the hours on stop', async () => {
     await create();
@@ -109,5 +127,55 @@ describe('ChallengeCard work timer', () => {
 
     expect(find('.timer-toggle')).toBeNull();
     expect(readTimers()).toEqual({});
+  });
+
+  it('says in text that a timer has run for over 8 hours', async () => {
+    startTimer(7, 0);
+    vi.setSystemTime(8 * 3_600_000);
+    await create();
+    expect(find('.too-long')).toBeNull();
+
+    vi.advanceTimersByTime(1000);
+    await fixture.whenStable();
+    expect(find('.too-long')!.textContent).toContain('running for over 8 h');
+  });
+
+  it('adds a very long time on stop after OK', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await forget();
+    await click();
+
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(question);
+    expect(changes).toEqual([{ hoursSpent: 14.33 }]);
+    expect(readTimers()).toEqual({});
+  });
+
+  it('drops a very long timer on stop after Cancel', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await forget();
+    await click();
+
+    expect(changes).toEqual([]);
+    expect(readTimers()).toEqual({});
+    expect(find('.elapsed')).toBeNull();
+  });
+
+  it('counts a very long timer on solve after OK', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await forget();
+    await solve();
+
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(question);
+    expect(changes).toEqual([{ status: 'SOLVED', hoursSpent: 14.33 }]);
+  });
+
+  it('solves without the hours of a very long timer after Cancel', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await forget();
+    await solve();
+
+    expect(changes).toEqual([{ status: 'SOLVED' }]);
+    expect(readTimers()).toEqual({});
+    expect(find('.elapsed')).toBeNull();
   });
 });

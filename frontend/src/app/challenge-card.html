@@ -88,6 +88,9 @@
       @if (startedAt() !== null) {
         <span class="elapsed">Timer: {{ elapsed() }}</span>
       }
+      @if (tooLong()) {
+        <span class="too-long">running for over 8 h</span>
+      }
     </div>
   }
 
