@@ -256,6 +256,28 @@ describe('App', () => {
     expect(el.querySelector('.score')?.textContent).toContain('50');
   });
 
+  it('shows a summary only for an event that has ended', async () => {
+    // The first event in this test is still to come.
+    expect(el.querySelector('app-event-summary')).toBeNull();
+
+    change('.event-picker', '2');
+    http
+      .expectOne('/api/events/2/challenges')
+      .flush([
+        challenge(9, 'Hello Flag', { eventId: 2, points: 50, status: 'SOLVED', assignee: 'Maya' }),
+      ]);
+    http.expectOne('/api/events/2/capacity').flush(capacity);
+    http.expectOne('/api/events/2/progress').flush(progress(50));
+    http.expectOne('/api/events/2/game').flush(game);
+    http.expectOne('/api/events/2/notes').flush(notes);
+    http.expectOne('/api/events/2/activity').flush(activities);
+    await fixture.whenStable();
+
+    const summary = el.querySelector('app-event-summary')!;
+    expect(summary.textContent).toContain('Winter Warmup CTF has ended');
+    expect(summary.textContent).toContain('1 of 1 challenges solved');
+  });
+
   it('shows the leaderboard with levels, and the levels in the capacity panel', () => {
     const rows = [...el.querySelectorAll('app-leaderboard-panel ol > li')].map(
       (li) => li.textContent,

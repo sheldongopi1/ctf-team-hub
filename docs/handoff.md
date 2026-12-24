@@ -25,7 +25,7 @@ running and next.
 
 ## Where it stands (23 Dec 2026, late evening)
 
-- Round two steps R1 to R13 are done, tested and committed on `flamboyant`. Nothing is pushed.
+- Round two steps R1 to R14 are done, tested and committed on `flamboyant`. Nothing is pushed.
 - No builder is running and no worktree is left. Preview servers are stopped.
 - The plan is empty. What is left needs Sheldon's call and is listed in `QUESTIONS.md`:
   Q4 (database), Q5 (badge art), Q11 (Docker, CI, Ollama), and whether he agrees with the picks already built (Q1, Q8).

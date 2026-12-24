@@ -1,0 +1,65 @@
+<aside aria-labelledby="summary-title">
+  <h2 id="summary-title">Summary</h2>
+  <p class="hint">{{ event().name }} has ended. This is how it went.</p>
+
+  @if (summary().total === 0) {
+    <p class="empty">This event had no challenges.</p>
+  } @else {
+    <p class="headline">
+      <strong>{{ summary().solvedPoints }}</strong> of {{ summary().totalPoints }} points ·
+      {{ summary().solved }} of {{ summary().total }} challenges solved
+    </p>
+
+    <table>
+      <caption>
+        Per category
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Category</th>
+          <th scope="col" class="number">Solved</th>
+          <th scope="col" class="number">Points</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of summary().categories; track row.category) {
+          <tr>
+            <th scope="row" [attr.data-category]="row.category">
+              <span class="dot" aria-hidden="true"></span>{{ row.category }}
+            </th>
+            <td class="number">{{ row.solved }} of {{ row.total }}</td>
+            <td class="number">{{ row.points }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    @if (summary().players.length > 0) {
+      <table>
+        <caption>
+          Per player
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Player</th>
+            <th scope="col" class="number">Solves</th>
+            <th scope="col" class="number">Points</th>
+            <th scope="col" class="number">Hours (estimate)</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of summary().players; track row.name) {
+            <tr>
+              <th scope="row">{{ row.name }}</th>
+              <td class="number">{{ row.solves }}</td>
+              <td class="number">{{ row.points }}</td>
+              <td class="number">{{ row.hours }} h ({{ row.estimate }} h)</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="empty">Nobody solved a challenge.</p>
+    }
+  }
+</aside>

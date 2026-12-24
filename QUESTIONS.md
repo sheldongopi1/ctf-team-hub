@@ -166,9 +166,12 @@ passes when run by hand; `npm ci` accepts the lock file; `mvnw` is stored with L
   for a model, which would turn "the small model answers wrong" into a number. My pick: yes,
   if the AI assistant matters for your internship story. Case against: about 40 minutes per
   run on the CPU, and it needs Docker or an Ollama install.
-- **A summary of a finished event** (not built): solves per category and per player, hours
-  spent against estimates. My pick: second, after the eval. Case against: the leaderboard
-  and progress panels already show most of it.
+- **A summary of a finished event:** built (R14). Once an event has ended, a Summary panel
+  shows points and solves, a row per category, and per player the solves, points and hours
+  against the estimate. It is counted in the browser from the board, so there is no new
+  endpoint. Case against: it repeats part of the leaderboard and the progress panel, and a
+  challenge solved by somebody who was later unassigned is not counted for a player.
+  Cheap to undo: one component and one line in `app.html`.
 
 ## Answered
 

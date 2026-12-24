@@ -122,6 +122,9 @@
     @if (progress(); as progress) {
       <app-burnup-chart [progress]="progress" [milestones]="game()?.milestones ?? []" />
     }
+    @if (endedEvent(); as ended) {
+      <app-event-summary [event]="ended" [challenges]="challenges() ?? []" />
+    }
     @if (game(); as game) {
       <app-leaderboard-panel [game]="game" [changes]="gameChanges()" />
     }

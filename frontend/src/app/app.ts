@@ -26,6 +26,7 @@ import { BurnupChart } from './burnup-chart';
 import { CapacityPanel } from './capacity-panel';
 import { Celebration, ChallengeCard, STATUSES } from './challenge-card';
 import { EventCountdown } from './event-countdown';
+import { EventSummary } from './event-summary';
 import { GameChanges, NO_CHANGES, gameChanges } from './game-changes';
 import {
   Activity,
@@ -66,6 +67,7 @@ const THEME_KEY = 'ctfhub.theme';
     ChallengeCard,
     DatePipe,
     EventCountdown,
+    EventSummary,
     LeaderboardPanel,
   ],
   styleUrl: './app.css',
@@ -422,6 +424,16 @@ export class App {
     const on = (event.target as HTMLInputElement).checked;
     this.shortcutsOn.set(on);
     localStorage.setItem(SHORTCUTS_KEY, on ? 'on' : 'off');
+  }
+
+  /**
+   * The event on screen when it is over and its board is loaded; null otherwise. Not a
+   * computed: time passes without any signal changing, and the page re-renders on each refresh.
+   */
+  protected endedEvent(): CtfEvent | null {
+    const event = this.selectedEvent();
+    const over = event !== undefined && Date.now() >= Date.parse(event.end);
+    return over && this.challenges() !== null ? event : null;
   }
 
   protected inColumn(status: Status): Challenge[] {

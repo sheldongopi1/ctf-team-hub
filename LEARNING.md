@@ -192,3 +192,10 @@
 - Een bouwer maakte de regel dat de periode van een event alle solves moet bevatten. Twee bestaande tests gingen daardoor stuk, en er bleek een gat in te zitten: een challenge kan na het einde worden opgelost.
 - Ik heb die regel niet overgenomen. Een regel die meer problemen maakt dan hij oplost is niet klein, ook al was de code kort.
 - Volgende keer denk ik de randgevallen van een nieuwe regel eerst uit voordat ik hem laat bouwen.
+
+## Samenvatting van een afgelopen event (24 december 2026)
+
+- Als een event voorbij is, toont de pagina een samenvatting: punten, opgeloste challenges, een regel per categorie en per speler de uren tegenover de schatting.
+- De cijfers worden in de browser geteld uit de challenges die al geladen zijn. Daardoor was er geen nieuw eindpunt in de backend nodig.
+- Het tellen zit in een losse functie zonder scherm. Die kon ik testen met een paar challenges, ook met een leeg event en een event zonder solves.
+- Volgende keer kijk ik bij een nieuw overzicht eerst of de gegevens er al zijn, voordat ik de backend uitbreid.
