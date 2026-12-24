@@ -1,12 +1,12 @@
 package nl.sheldongopi.ctfhub.event;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -73,8 +73,7 @@ public class EventController {
 
     @GetMapping("/events/{eventId}/progress")
     public Progress progress(@PathVariable long eventId) {
-        return progressService.forEvent(eventId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return progressService.forEvent(eventId).orElseThrow(() -> unknown("Event", eventId));
     }
 
     @GetMapping("/events/{eventId}/game")
@@ -97,20 +96,25 @@ public class EventController {
 
     private void requireEvent(long eventId) {
         if (store.event(eventId).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            throw unknown("Event", eventId);
         }
+    }
+
+    /** A 404 that names what was asked for, so the UI can show it. */
+    private static ResponseStatusException unknown(String kind, Object id) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "%s %s does not exist.".formatted(kind, id));
     }
 
     @PutMapping("/challenges/{challengeId}")
     public Challenge update(@PathVariable long challengeId, @Valid @RequestBody ChallengeUpdate update) {
         return store.update(challengeId, update)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> unknown("Challenge", challengeId));
     }
 
     @PutMapping("/challenges/{challengeId}/notes")
     public Note setNote(@PathVariable long challengeId, @Valid @RequestBody NoteText note) {
         return store.setNote(challengeId, note.text())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> unknown("Challenge", challengeId));
     }
 
     // Admin mode. There is no login, so anyone who can reach the API can call these.
@@ -124,14 +128,14 @@ public class EventController {
     @PutMapping("/events/{eventId}")
     public CtfEvent editEvent(@PathVariable long eventId, @Valid @RequestBody EventDetails details) {
         return store.editEvent(eventId, details)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> unknown("Event", eventId));
     }
 
     @DeleteMapping("/events/{eventId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteEvent(@PathVariable long eventId) {
         if (!store.deleteEvent(eventId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            throw unknown("Event", eventId);
         }
     }
 
@@ -139,27 +143,27 @@ public class EventController {
     @ResponseStatus(HttpStatus.CREATED)
     public Challenge add(@PathVariable long eventId, @Valid @RequestBody ChallengeDetails details) {
         return store.add(eventId, details)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> unknown("Event", eventId));
     }
 
     @PutMapping("/challenges/{challengeId}/details")
     public Challenge edit(@PathVariable long challengeId, @Valid @RequestBody ChallengeDetails details) {
         return store.edit(challengeId, details)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> unknown("Challenge", challengeId));
     }
 
     @DeleteMapping("/challenges/{challengeId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable long challengeId) {
         if (!store.delete(challengeId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            throw unknown("Challenge", challengeId);
         }
     }
 
     @PutMapping("/players/{name}")
     public Player setAvailableHours(@PathVariable String name, @Valid @RequestBody PlayerHours hours) {
         return store.setAvailableHours(name, hours.availableHours())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> unknown("Player", name));
     }
 
     @GetMapping("/state")
@@ -170,12 +174,15 @@ public class EventController {
     @PutMapping("/state")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void loadState(@RequestBody HubState state) {
+        // The store fails on an empty entry with a NullPointerException, which would be a 500.
+        if (hasGap(state.events()) || hasGap(state.players()) || hasGap(state.challenges())
+                || hasGap(state.activities()) || state.notes() != null && hasGap(state.notes().values())) {
+            throw new IllegalArgumentException("The file is damaged: an entry misses a field.");
+        }
         store.importState(state);
     }
 
-    /** A broken board rule becomes a 400 with the reason in "detail", so the UI can show it. */
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ProblemDetail brokenRule(IllegalArgumentException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    private static boolean hasGap(Collection<?> entries) {
+        return entries != null && entries.stream().anyMatch(Objects::isNull);
     }
 }

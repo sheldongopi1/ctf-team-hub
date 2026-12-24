@@ -32,7 +32,7 @@ public class AssistantController {
     @PostMapping
     public Answer ask(@PathVariable long eventId, @Valid @RequestBody Question question) {
         if (store.event(eventId).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event " + eventId + " does not exist.");
         }
         return assistant.ask(eventId, question.question());
     }

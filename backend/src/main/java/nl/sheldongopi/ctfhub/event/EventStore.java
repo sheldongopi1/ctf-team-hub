@@ -49,6 +49,8 @@ public class EventStore {
     /** How many log entries are kept per event, so a busy event cannot push out another one's. */
     static final int ACTIVITY_LIMIT = 200;
     static final Duration MAX_EVENT_LENGTH = Duration.ofDays(7);
+    // Far above any real event, but stops a typo from wrecking the capacity numbers.
+    static final double MAX_HOURS_SPENT = 1000;
 
     private final Clock clock;
     private final List<CtfEvent> events;
@@ -401,6 +403,9 @@ public class EventStore {
         }
         if (update.assignee() != null && players.stream().noneMatch(p -> p.name().equals(update.assignee()))) {
             throw new IllegalArgumentException("Unknown player: " + update.assignee());
+        }
+        if (update.hoursSpent() > MAX_HOURS_SPENT) {
+            throw new IllegalArgumentException("Hours spent must be a number from 0 to 1000.");
         }
         Instant now = clock.instant();
         Challenge updated = current.apply(update, now);
