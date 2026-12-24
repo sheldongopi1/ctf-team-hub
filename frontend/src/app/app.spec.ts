@@ -849,6 +849,82 @@ describe('App', () => {
     expect(el.querySelector('article[data-id="4"] .has-note')).toBeNull();
   });
 
+  describe('a note a teammate may have changed', () => {
+    const url = '/api/events/1/notes/details';
+    const by = (author: string, updatedAt: string) => ({
+      4: { text: notes[4], author, updatedAt },
+    });
+    const before = by('Maya', '2027-01-16T10:00:00Z');
+    const after = by('Maya', '2027-01-16T11:00:00Z');
+    let area: HTMLTextAreaElement;
+
+    /** Sheldon opens the note, starts typing and leaves the field. */
+    const edit = async () => {
+      change('.me-picker', 'Sheldon');
+      const section = el.querySelector<HTMLDetailsElement>('article[data-id="4"] .notes')!;
+      // The browser reports the opening a moment later.
+      const opened = new Promise((done) =>
+        section.addEventListener('toggle', done, { once: true }),
+      );
+      section.open = true;
+      await opened;
+      http.expectOne(url).flush(before);
+      await fixture.whenStable();
+      area = section.querySelector('textarea')!;
+      area.dispatchEvent(new Event('focus'));
+      area.value = 'My text';
+      area.dispatchEvent(new Event('change'));
+    };
+
+    /** Takes the save and the reload of the details that follows it. */
+    const expectSave = () => {
+      const request = http.expectOne('/api/challenges/4/notes');
+      expect(request.request.body).toEqual({ text: 'My text', author: 'Sheldon' });
+      request.flush({ challengeId: 4, text: 'My text' });
+      http.expectOne(url).flush(by('Sheldon', '2027-01-16T12:00:00Z'));
+    };
+
+    it('is saved without a question when nobody changed it', async () => {
+      const ask = vi.spyOn(window, 'confirm');
+      await edit();
+      http.expectOne(url).flush(before);
+
+      expectSave();
+      expect(ask).not.toHaveBeenCalled();
+      await fixture.whenStable();
+      expect(el.querySelector('article[data-id="4"] .notes-changed')?.textContent).toContain(
+        'Last changed by Sheldon at',
+      );
+      ask.mockRestore();
+    });
+
+    it('is overwritten after OK', async () => {
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      await edit();
+      http.expectOne(url).flush(after);
+
+      expect(ask).toHaveBeenCalledExactlyOnceWith(
+        expect.stringMatching(/^Maya changed this note at .*Overwrite it with your text\?$/),
+      );
+      expectSave();
+      ask.mockRestore();
+    });
+
+    it('keeps the typed text unsaved after Cancel', async () => {
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      await edit();
+      http.expectOne(url).flush(after);
+      await fixture.whenStable();
+
+      http.expectNone('/api/challenges/4/notes');
+      expect(area.value).toBe('My text');
+      expect(el.querySelector('article[data-id="4"] .notes-hint')?.textContent).toContain(
+        'Not saved',
+      );
+      ask.mockRestore();
+    });
+  });
+
   it('switches to the light theme and remembers the choice', async () => {
     expect(document.documentElement.dataset['theme']).toBe('dark');
 

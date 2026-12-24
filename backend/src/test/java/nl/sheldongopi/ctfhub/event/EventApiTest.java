@@ -461,4 +461,27 @@ class EventApiTest {
                         .content("{\"text\": \"x\"}"))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void aNoteShowsWhoWroteItAndWhen() throws Exception {
+        mvc.perform(put("/api/challenges/10/notes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\": \"seen\", \"author\": \"Maya\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/events/1/notes/details"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['10'].text").value("seen"))
+                .andExpect(jsonPath("$['10'].author").value("Maya"))
+                .andExpect(jsonPath("$['10'].updatedAt").isString())
+                .andExpect(jsonPath("$['8'].author").value("Noor"));
+        mvc.perform(get("/api/events/999/notes/details")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anUnknownAuthorIsRefusedAndNothingIsSaved() throws Exception {
+        mvc.perform(put("/api/challenges/10/notes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\": \"x\", \"author\": \"Mallory\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Unknown player: Mallory"));
+        mvc.perform(get("/api/events/1/notes")).andExpect(jsonPath("$['10']").doesNotExist());
+    }
 }

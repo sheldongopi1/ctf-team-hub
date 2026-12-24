@@ -25,6 +25,7 @@ import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
 import nl.sheldongopi.ctfhub.challenge.Note;
+import nl.sheldongopi.ctfhub.challenge.NoteDetails;
 import nl.sheldongopi.ctfhub.challenge.NoteText;
 import nl.sheldongopi.ctfhub.game.Game;
 import nl.sheldongopi.ctfhub.game.GameService;
@@ -94,6 +95,13 @@ public class EventController {
         return store.notes(eventId);
     }
 
+    /** Apart from the plain notes, so their readers keep the shape they know. */
+    @GetMapping("/events/{eventId}/notes/details")
+    public Map<Long, NoteDetails> noteDetails(@PathVariable long eventId) {
+        requireEvent(eventId);
+        return store.noteDetails(eventId);
+    }
+
     private void requireEvent(long eventId) {
         if (store.event(eventId).isEmpty()) {
             throw unknown("Event", eventId);
@@ -113,7 +121,7 @@ public class EventController {
 
     @PutMapping("/challenges/{challengeId}/notes")
     public Note setNote(@PathVariable long challengeId, @Valid @RequestBody NoteText note) {
-        return store.setNote(challengeId, note.text())
+        return store.setNote(challengeId, note.text(), note.author())
                 .orElseThrow(() -> unknown("Challenge", challengeId));
     }
 

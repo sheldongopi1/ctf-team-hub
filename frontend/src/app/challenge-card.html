@@ -94,7 +94,7 @@
     </div>
   }
 
-  <details class="notes">
+  <details class="notes" (toggle)="onNotesToggled($event)">
     <summary>
       Notes
       @if (note()) {
@@ -108,11 +108,21 @@
         rows="3"
         maxlength="2000"
         placeholder="What was tried, where the files are…"
-        [value]="note()"
+        [value]="draft() ?? note()"
+        (focus)="onNoteFocus()"
         (change)="onNote($event)"
       ></textarea>
     </label>
-    <p class="notes-hint">Saved when you leave the field.</p>
+    @if (lastChanged()) {
+      <p class="notes-changed">{{ lastChanged() }}</p>
+    }
+    <p class="notes-hint">
+      {{
+        draft() === null
+          ? 'Saved when you leave the field.'
+          : 'Not saved. Reload the page to see the newer note.'
+      }}
+    </p>
   </details>
 
   @if (admin()) {

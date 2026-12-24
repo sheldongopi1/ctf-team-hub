@@ -35,6 +35,8 @@ import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
 import nl.sheldongopi.ctfhub.challenge.Note;
+import nl.sheldongopi.ctfhub.challenge.NoteDetails;
+import nl.sheldongopi.ctfhub.challenge.NoteStamp;
 import nl.sheldongopi.ctfhub.challenge.NoteText;
 
 /**
@@ -71,6 +73,8 @@ public class EventStore {
     private long lastId;
     // Challenge id to note. Kept apart from Challenge because notes are not part of the board rules.
     private final Map<Long, String> notes = new HashMap<>();
+    // Only for notes whose writer or time is known.
+    private final Map<Long, NoteStamp> noteStamps = new HashMap<>();
     // Newest first; the id decides between entries of the same moment.
     private static final Comparator<Activity> NEWEST_FIRST =
             Comparator.comparing(Activity::time).thenComparingLong(Activity::id).reversed();
@@ -124,6 +128,9 @@ public class EventStore {
         // The two stuck challenges of the live event: Padding Oracle and Heap of Trouble.
         notes.put(8L, "Tried a padding oracle script, but the server blocks us after 50 requests; see scripts/oracle.py.");
         notes.put(9L, "Use-after-free found in the delete option, no libc leak yet; the gdb log is in pwn/heap/.");
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MINUTES);
+        noteStamps.put(8L, new NoteStamp("Noor", now.minus(Duration.ofMinutes(50))));
+        noteStamps.put(9L, new NoteStamp("Jax", now.minus(Duration.ofMinutes(20))));
     }
 
     private void seed(long eventId, String name, Category category, int points, Status status, String assignee,
@@ -145,7 +152,7 @@ public class EventStore {
     public synchronized HubState exportState() {
         List<Activity> allActivities = events.stream().flatMap(e -> activity(e.id()).stream()).toList();
         return new HubState(HubState.VERSION, events(), players(), List.copyOf(challenges.values()),
-                Map.copyOf(notes), allActivities);
+                Map.copyOf(notes), allActivities, Map.copyOf(noteStamps));
     }
 
     /**
@@ -173,6 +180,15 @@ public class EventStore {
         List<Challenge> newChallenges = state.challenges() == null ? List.of() : List.copyOf(state.challenges());
         Map<Long, String> newNotes = state.notes() == null ? Map.of() : Map.copyOf(state.notes());
         List<Activity> newActivities = state.activities() == null ? List.of() : List.copyOf(state.activities());
+        // An empty entry says nothing, so it is left out instead of refusing the file.
+        Map<Long, NoteStamp> newStamps = new HashMap<>();
+        if (state.noteDetails() != null) {
+            state.noteDetails().forEach((id, stamp) -> {
+                if (stamp != null) {
+                    newStamps.put(id, stamp);
+                }
+            });
+        }
 
         Set<Long> eventIds = newEvents.stream().map(CtfEvent::id).collect(Collectors.toSet());
         Set<Long> challengeIds = newChallenges.stream().map(Challenge::id).collect(Collectors.toSet());
@@ -196,7 +212,7 @@ public class EventStore {
         if (!complete) {
             throw new IllegalArgumentException("The file is damaged: an entry misses a field.");
         }
-        checkValues(newEvents, newPlayers, newChallenges, newNotes);
+        checkValues(newEvents, newPlayers, newChallenges, newNotes, newStamps);
 
         events.clear();
         events.addAll(newEvents);
@@ -207,6 +223,9 @@ public class EventStore {
         notes.clear();
         notes.putAll(newNotes);
         notes.keySet().retainAll(challengeIds);
+        noteStamps.clear();
+        noteStamps.putAll(newStamps);
+        noteStamps.keySet().retainAll(notes.keySet());
         activities.clear();
         // A deleted challenge lives on in the log, so its id counts as used too.
         lastId = challengeIds.stream().mapToLong(Long::longValue).max().orElse(0);
@@ -224,7 +243,7 @@ public class EventStore {
 
     /** Refuses a loaded value that the endpoints would refuse too, and names the entry it is in. */
     private void checkValues(List<CtfEvent> newEvents, List<Player> newPlayers, List<Challenge> newChallenges,
-            Map<Long, String> newNotes) {
+            Map<Long, String> newNotes, Map<Long, NoteStamp> newStamps) {
         for (CtfEvent e : newEvents) {
             checkEntry("Event", e.id(), e.name(), () -> {
                 EventDetails details = new EventDetails(e.name(), e.start(), e.end());
@@ -248,7 +267,10 @@ public class EventStore {
                 // A note of an unknown challenge is dropped, so only these can end up in the hub.
                 String note = newNotes.get(c.id());
                 if (note != null) {
-                    checkFields("noteText", new NoteText(note));
+                    NoteStamp stamp = newStamps.get(c.id());
+                    String author = stamp == null ? null : stamp.author();
+                    checkFields("noteText", new NoteText(note, author));
+                    checkPlayer(author, newPlayers);
                 }
             });
         }
@@ -274,11 +296,16 @@ public class EventStore {
         }
     }
 
+    /** Null means nobody, which is fine. */
+    private static void checkPlayer(String name, List<Player> team) {
+        if (name != null && team.stream().noneMatch(p -> p.name().equals(name))) {
+            throw new IllegalArgumentException("Unknown player: " + name);
+        }
+    }
+
     /** The checks on an update that the annotations of {@link ChallengeUpdate} cannot express. */
     private static void checkUpdate(ChallengeUpdate update, List<Player> team) {
-        if (update.assignee() != null && team.stream().noneMatch(p -> p.name().equals(update.assignee()))) {
-            throw new IllegalArgumentException("Unknown player: " + update.assignee());
-        }
+        checkPlayer(update.assignee(), team);
         if (update.hoursSpent() > MAX_HOURS_SPENT) {
             throw new IllegalArgumentException(ApiErrors.fieldText("challengeUpdate", "hoursSpent"));
         }
@@ -320,20 +347,40 @@ public class EventStore {
         return ofEvent;
     }
 
-    /**
-     * Stores the note trimmed; a blank text removes it.
-     *
-     * @return the stored note, or empty when the challenge does not exist
-     */
+    /** @return like {@link #notes}, with who wrote each note and when */
+    public synchronized Map<Long, NoteDetails> noteDetails(long eventId) {
+        Map<Long, NoteDetails> ofEvent = new LinkedHashMap<>();
+        notes(eventId).forEach((id, text) -> {
+            NoteStamp stamp = noteStamps.getOrDefault(id, new NoteStamp(null, null));
+            ofEvent.put(id, new NoteDetails(text, stamp.author(), stamp.updatedAt()));
+        });
+        return ofEvent;
+    }
+
+    /** A note by nobody in particular. */
     public synchronized Optional<Note> setNote(long challengeId, String text) {
+        return setNote(challengeId, text, null);
+    }
+
+    /**
+     * Stores the note trimmed, with its author and the time; a blank text removes all of it.
+     *
+     * @param author a player name, or null when nobody is picked
+     * @return the stored note, or empty when the challenge does not exist
+     * @throws IllegalArgumentException when the author is not a player
+     */
+    public synchronized Optional<Note> setNote(long challengeId, String text, String author) {
         if (!challenges.containsKey(challengeId)) {
             return Optional.empty();
         }
+        checkPlayer(author, players);
         String stripped = text.strip();
         if (stripped.isEmpty()) {
             notes.remove(challengeId);
+            noteStamps.remove(challengeId);
         } else {
             notes.put(challengeId, stripped);
+            noteStamps.put(challengeId, new NoteStamp(author, clock.instant()));
         }
         changed();
         return Optional.of(new Note(challengeId, stripped));
@@ -394,6 +441,7 @@ public class EventStore {
         for (Challenge c : challenges(eventId)) {
             challenges.remove(c.id());
             notes.remove(c.id());
+            noteStamps.remove(c.id());
         }
         activities.remove(eventId);
         events.remove(found.get());
@@ -441,6 +489,7 @@ public class EventStore {
             return false;
         }
         notes.remove(challengeId);
+        noteStamps.remove(challengeId);
         log(Kind.DELETED, removed, clock.instant());
         changed();
         return true;

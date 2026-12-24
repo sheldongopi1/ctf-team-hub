@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -16,6 +17,7 @@ import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
+import nl.sheldongopi.ctfhub.challenge.NoteDetails;
 
 class StateFileTest {
 
@@ -65,6 +67,29 @@ class StateFileTest {
         assertThat(restarted.players()).contains(new Player("Maya", 3.5));
         assertThat(restarted.events()).contains(added);
         assertThat(restarted.exportState()).isEqualTo(store.exportState());
+    }
+
+    @Test
+    void theAuthorAndTimeOfANoteSurviveARestart() {
+        storeOn(file()).setNote(10, "Try ret2libc", "Jax");
+
+        assertThat(storeOn(file()).noteDetails(EventStore.LIVE_EVENT_ID))
+                .containsEntry(10L, new NoteDetails("Try ret2libc", "Jax", NOW));
+    }
+
+    @Test
+    void aStateFileFromBeforeNoteDetailsStillLoads() throws IOException {
+        Files.writeString(file(), """
+                {"version": 1,
+                 "events": [{"id": 5, "name": "Old", "start": "2027-01-16T09:00:00Z", "end": "2027-01-17T09:00:00Z"}],
+                 "players": [{"name": "Robin", "availableHours": 5}],
+                 "challenges": [{"id": 20, "eventId": 5, "name": "Loaded one", "category": "WEB", "points": 100,
+                     "status": "OPEN", "assignee": null, "estimateHours": 1, "hoursSpent": 0, "solvedAt": null,
+                     "firstBlood": false}],
+                 "notes": {"20": "old note"}}""");
+
+        assertThat(storeOn(file()).noteDetails(5))
+                .containsExactly(Map.entry(20L, new NoteDetails("old note", null, null)));
     }
 
     @Test

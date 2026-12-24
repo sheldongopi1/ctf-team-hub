@@ -133,6 +133,13 @@ export interface Activity {
   text: string;
 }
 
+/** A note with who wrote it last and when; the last two are null when unknown. */
+export interface NoteDetails {
+  text: string;
+  author: string | null;
+  updatedAt: string | null;
+}
+
 /** One thing the team should look at now. The backend decides what is on the list. */
 export interface AttentionItem {
   kind: 'STUCK_LONG' | 'OVERLOADED' | 'UNASSIGNED_VALUE' | 'ENDING_SOON';
@@ -231,10 +238,19 @@ export class HubService {
     return this.http.get<Record<number, string>>(`/api/events/${eventId}/notes`);
   }
 
-  setNote(challengeId: number, text: string): Observable<{ challengeId: number; text: string }> {
+  getNoteDetails(eventId: number): Observable<Record<number, NoteDetails>> {
+    return this.http.get<Record<number, NoteDetails>>(`/api/events/${eventId}/notes/details`);
+  }
+
+  /** The author is left out when nobody is picked. */
+  setNote(
+    challengeId: number,
+    text: string,
+    author?: string,
+  ): Observable<{ challengeId: number; text: string }> {
     return this.http.put<{ challengeId: number; text: string }>(
       `/api/challenges/${challengeId}/notes`,
-      { text },
+      { text, author },
     );
   }
 

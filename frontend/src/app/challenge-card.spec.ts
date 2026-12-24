@@ -179,3 +179,46 @@ describe('ChallengeCard work timer', () => {
     expect(find('.elapsed')).toBeNull();
   });
 });
+
+describe('ChallengeCard note', () => {
+  const line = async (details: object | null | undefined) => {
+    const fixture = TestBed.createComponent(ChallengeCard);
+    fixture.componentRef.setInput('challenge', challenge);
+    fixture.componentRef.setInput('players', []);
+    fixture.componentRef.setInput('details', details);
+    await fixture.whenStable();
+    return (fixture.nativeElement as HTMLElement).querySelector('.notes-changed')?.textContent;
+  };
+  const at = (day: number) => new Date(2026, 11, day, 14, 5).toISOString();
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 24, 18, 0));
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('says who changed the note and at what time today', async () => {
+    expect(await line({ text: 'x', author: 'Noor', updatedAt: at(24) })).toBe(
+      'Last changed by Noor at 14:05',
+    );
+  });
+
+  it('adds the date for an earlier day', async () => {
+    expect(await line({ text: 'x', author: 'Noor', updatedAt: at(23) })).toBe(
+      'Last changed by Noor at 23 Dec 14:05',
+    );
+  });
+
+  it('leaves out an unknown author', async () => {
+    expect(await line({ text: 'x', author: null, updatedAt: at(24) })).toBe(
+      'Last changed at 14:05',
+    );
+  });
+
+  it('shows no line without details', async () => {
+    expect(await line(undefined)).toBeUndefined();
+    expect(await line(null)).toBeUndefined();
+    expect(await line({ text: 'x', author: null, updatedAt: null })).toBeUndefined();
+  });
+});

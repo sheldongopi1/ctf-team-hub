@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import {
   Component,
   computed,
@@ -8,7 +9,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { Challenge, ChallengeUpdate, Player, Status } from './hub.service';
+import { Challenge, ChallengeUpdate, NoteDetails, Player, Status } from './hub.service';
 import {
   addElapsed,
   confirmLongTimer,
@@ -29,6 +30,18 @@ export const STATUSES: { status: Status; title: string }[] = [
 
 export type Celebration = 'solved' | 'first-blood';
 
+export interface NoteChange {
+  text: string;
+  /** The change time on screen when typing started; undefined when it was not loaded. */
+  seen: string | null | undefined;
+}
+
+/** "14:05" for today, "23 Dec 14:05" for another day. */
+export function formatNoteTime(iso: string): string {
+  const today = new Date(iso).toDateString() === new Date().toDateString();
+  return formatDate(iso, today ? 'HH:mm' : 'd MMM HH:mm', 'en-US');
+}
+
 /**
  * One card on the board. It only reports what the user changed; the parent saves it.
  * Each control jumps back to the saved value right after a change, so the card never
@@ -47,7 +60,21 @@ export class ChallengeCard implements OnInit {
   readonly changed = output<Partial<ChallengeUpdate>>();
   /** What the team wrote down about this challenge; empty when there is no note. */
   readonly note = input('');
-  readonly noteChanged = output<string>();
+  readonly noteChanged = output<NoteChange>();
+  /** Who wrote the note and when; undefined while not loaded. */
+  readonly details = input<NoteDetails | null>();
+  /** Typed text that was not saved; it stays in the field instead of the saved note. */
+  readonly draft = input<string | null>(null);
+  readonly notesOpened = output<void>();
+  private seen: string | null | undefined;
+  protected readonly lastChanged = computed(() => {
+    const details = this.details();
+    if (!details?.updatedAt) {
+      return '';
+    }
+    const by = details.author ? ` by ${details.author}` : '';
+    return `Last changed${by} at ${formatNoteTime(details.updatedAt)}`;
+  });
   /** Admin mode adds an edit and a delete button to the card. */
   readonly admin = input(false);
   readonly edit = output<void>();
@@ -148,11 +175,22 @@ export class ChallengeCard implements OnInit {
     }
   }
 
+  protected onNotesToggled(event: Event): void {
+    if ((event.target as HTMLDetailsElement).open) {
+      this.notesOpened.emit();
+    }
+  }
+
+  protected onNoteFocus(): void {
+    const details = this.details();
+    this.seen = details === undefined ? undefined : (details?.updatedAt ?? null);
+  }
+
   protected onNote(event: Event): void {
     const text = (event.target as HTMLTextAreaElement).value.trim();
     // Leaving the field without a change saves nothing.
     if (text !== this.note()) {
-      this.noteChanged.emit(text);
+      this.noteChanged.emit({ text, seen: this.seen });
     }
   }
 

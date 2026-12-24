@@ -21,6 +21,8 @@ import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
+import nl.sheldongopi.ctfhub.challenge.NoteDetails;
+import nl.sheldongopi.ctfhub.challenge.NoteStamp;
 
 class HubStateStoreTest {
 
@@ -227,6 +229,39 @@ class HubStateStoreTest {
                 "Challenge Baby RSA: Pick an assignee before setting this status");
         refused(new HubState(1, events, players, List.of(challenge(1, 40)), Map.of(1L, "n".repeat(2001)), null),
                 "Challenge Loaded one: A note must be text of at most 2000 characters.");
+    }
+
+    @Test
+    void aNoteKeepsItsAuthorAndTimeUntilItIsCleared() {
+        store.setNote(10, "seen", "Maya");
+        assertThat(store.noteDetails(1).get(10L)).isEqualTo(new NoteDetails("seen", "Maya", NOW));
+        store.setNote(10, "again");
+        assertThat(store.noteDetails(1).get(10L)).isEqualTo(new NoteDetails("again", null, NOW));
+
+        store.setNote(10, " ", "Maya");
+
+        assertThat(store.noteDetails(1)).doesNotContainKey(10L);
+        assertThat(store.exportState().noteDetails()).doesNotContainKey(10L);
+    }
+
+    @Test
+    void theDemoNotesAreByTheirAssignee() {
+        assertThat(store.noteDetails(1).values()).extracting(NoteDetails::author).containsExactly("Noor", "Jax");
+        assertThat(store.noteDetails(1).values()).allSatisfy(n -> assertThat(n.updatedAt()).isBefore(NOW));
+    }
+
+    @Test
+    void aStateWithoutNoteDetailsLoadsWithoutAuthorAndTime() {
+        store.importState(new HubState(1, List.of(EVENT), List.of(PLAYER), List.of(challenge(70, 40)),
+                Map.of(70L, "old"), null));
+
+        assertThat(store.noteDetails(40)).containsExactly(Map.entry(70L, new NoteDetails("old", null, null)));
+    }
+
+    @Test
+    void anUnknownAuthorInAFileRefusesIt() {
+        refused(new HubState(1, List.of(EVENT), List.of(PLAYER), List.of(challenge(70, 40)), Map.of(70L, "x"), null,
+                Map.of(70L, new NoteStamp("Mallory", NOW))), "Challenge Loaded one: Unknown player: Mallory");
     }
 
     private static Challenge loaded(String name, int points, double estimate, Status status, String assignee,

@@ -25,7 +25,7 @@ import {
 } from './board-filter';
 import { BurnupChart } from './burnup-chart';
 import { CapacityPanel } from './capacity-panel';
-import { Celebration, ChallengeCard, STATUSES } from './challenge-card';
+import { Celebration, ChallengeCard, NoteChange, STATUSES, formatNoteTime } from './challenge-card';
 import { EventCountdown } from './event-countdown';
 import { EventSummary } from './event-summary';
 import { GameChanges, NO_CHANGES, gameChanges } from './game-changes';
@@ -40,6 +40,7 @@ import {
   EventDetails,
   Game,
   HubService,
+  NoteDetails,
   Plan,
   Player,
   Progress,
@@ -141,6 +142,12 @@ export class App {
   protected readonly game = signal<Game | null>(null);
   /** Notes per challenge id. Missing means no note. */
   protected readonly notes = signal<Record<number, string>>({});
+  /** Who wrote each note and when; null until loaded. */
+  protected readonly noteDetails = signal<Record<number, NoteDetails> | null>(null);
+  /** Note texts that were not saved, because the player did not want to overwrite a teammate. */
+  protected readonly drafts = signal<Record<number, string>>({});
+  /** Set once a note section was opened; only there the details show, so only then they load. */
+  private noteDetailsWanted = false;
   /** The newest changes on the board; null until loaded. */
   protected readonly activities = signal<Activity[] | null>(null);
   /** What the team should look at now; null until loaded. */
@@ -350,12 +357,82 @@ export class App {
     });
   }
 
-  protected saveNote(challenge: Challenge, text: string): void {
+  /** Undefined while the details are not loaded; null for a note nobody is known to have written. */
+  protected detailsFor(challengeId: number): NoteDetails | null | undefined {
+    const details = this.noteDetails();
+    return details === null ? undefined : (details[challengeId] ?? null);
+  }
+
+  protected showNoteDetails(): void {
+    this.noteDetailsWanted = true;
+    const eventId = this.selectedEventId();
+    if (eventId !== null) {
+      this.loadNoteDetails(eventId);
+    }
+  }
+
+  private loadNoteDetails(eventId: number): void {
+    this.hub.getNoteDetails(eventId).subscribe({
+      next: (details) => {
+        if (this.selectedEventId() === eventId) {
+          this.noteDetails.set(details);
+        }
+      },
+      error: (response: HttpErrorResponse) => this.loadFailed(response),
+    });
+  }
+
+  /**
+   * Asks before overwriting what a teammate wrote in the meantime. Known limit: only this page
+   * checks, the backend takes the last write, so two saves at the same moment still overwrite.
+   */
+  protected saveNote(challenge: Challenge, { text, seen }: NoteChange): void {
     this.error.set('');
-    this.hub.setNote(challenge.id, text).subscribe({
+    if (seen === undefined) {
+      this.putNote(challenge, text);
+      return;
+    }
+    // Asked again now: the board does not refresh while somebody is typing.
+    this.hub.getNoteDetails(challenge.eventId).subscribe({
+      next: (details) => {
+        if (this.mayOverwrite(details[challenge.id], seen)) {
+          this.putNote(challenge, text);
+        } else {
+          this.drafts.update((drafts) => ({ ...drafts, [challenge.id]: text }));
+        }
+      },
+      // Saving reports what is wrong.
+      error: () => this.putNote(challenge, text),
+    });
+  }
+
+  private mayOverwrite(current: NoteDetails | undefined, seen: string | null): boolean {
+    const changed = current?.updatedAt;
+    if (!changed || (seen !== null && Date.parse(changed) <= Date.parse(seen))) {
+      return true;
+    }
+    if (current.author !== null && current.author === this.me()) {
+      return true;
+    }
+    const who = current.author ?? 'Somebody';
+    return confirm(
+      `${who} changed this note at ${formatNoteTime(changed)}. Overwrite it with your text?`,
+    );
+  }
+
+  private putNote(challenge: Challenge, text: string): void {
+    this.hub.setNote(challenge.id, text, this.me() || undefined).subscribe({
       next: (saved) => {
         this.notes.update((notes) => ({ ...notes, [saved.challengeId]: saved.text }));
+        this.drafts.update((drafts) => {
+          const rest = { ...drafts };
+          delete rest[saved.challengeId];
+          return rest;
+        });
         this.announcement.set(`Note for ${challenge.name} ${saved.text ? 'saved' : 'cleared'}.`);
+        if (this.noteDetailsWanted) {
+          this.loadNoteDetails(challenge.eventId);
+        }
       },
       error: (response: HttpErrorResponse) =>
         this.saveFailed(response, challenge.name, 'could not save the note'),
@@ -677,6 +754,8 @@ export class App {
     this.attention.set(null);
     this.plan.set(null);
     this.notes.set({});
+    this.noteDetails.set(null);
+    this.drafts.set({});
     this.error.set('');
     // The banner is about the board that is being left.
     this.offline.set(false);
@@ -719,6 +798,9 @@ export class App {
       },
       error: (response: HttpErrorResponse) => this.loadFailed(response),
     });
+    if (this.noteDetailsWanted) {
+      this.loadNoteDetails(eventId);
+    }
     this.hub.getActivity(eventId).subscribe({
       next: (activities) => {
         if (this.selectedEventId() === eventId) {

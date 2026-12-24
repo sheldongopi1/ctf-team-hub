@@ -138,6 +138,7 @@ article.celebrate {
   resize: vertical;
 }
 
+.notes-changed,
 .notes-hint {
   margin: 0.125rem 0 0;
   color: var(--muted);

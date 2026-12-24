@@ -78,6 +78,21 @@ class HubStateApiTest {
     }
 
     @Test
+    void anOldFileWithPlainNotesStillLoads() throws Exception {
+        load(SMALL.replace("}]}", "}], \"notes\": {\"20\": \"old note\"}}")).andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/events/5/notes/details")).andExpect(content().json(
+                "{\"20\": {\"text\": \"old note\", \"author\": null, \"updatedAt\": null}}",
+                JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void anEmptyNoteDetailsEntryIsIgnored() throws Exception {
+        load(SMALL.replace("}]}", "}], \"notes\": {\"20\": \"x\"}, \"noteDetails\": {\"20\": null}}"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
     void aRefusedFileSaysWhyAndChangesNothing() throws Exception {
         String before = state();
         String twice = "\"events\": [{\"id\": 5, \"name\": \"Twin\"}, ";
