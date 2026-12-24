@@ -1,0 +1,13 @@
+<!-- Always in the page, so a new text is read out once; an unchanged one is left alone. -->
+<div role="status">
+  <!-- Read in every state: it has to see the error to know later that it went away. -->
+  @let back = recovered();
+  @if (error(); as text) {
+    <p class="warning">
+      Changes are not being saved to disk. {{ text }} Ask an admin to check the hub, and download
+      the state from the Admin panel to be safe.
+    </p>
+  } @else if (back) {
+    <p class="visually-hidden">Saving works again.</p>
+  }
+</div>

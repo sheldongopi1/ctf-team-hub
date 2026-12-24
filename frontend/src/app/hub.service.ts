@@ -153,6 +153,13 @@ export interface Timer {
   startedAt: string;
 }
 
+/** Whether the hub keeps its data; lastError says why it is not on disk now. */
+export interface StateStatus {
+  file: boolean;
+  lastSaved: string | null;
+  lastError: string | null;
+}
+
 /** The message pinned on an event; the author and time are null when unknown. */
 export interface Pin {
   text: string;
@@ -330,6 +337,10 @@ export class HubService {
   /** The whole state of the hub, as the backend wants it back in loadState. */
   getState(): Observable<unknown> {
     return this.http.get<unknown>('/api/state');
+  }
+
+  getStateStatus(): Observable<StateStatus> {
+    return this.http.get<StateStatus>('/api/state/status');
   }
 
   /** Replaces the whole state of the hub. */

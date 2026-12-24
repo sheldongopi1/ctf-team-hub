@@ -76,6 +76,7 @@
         </p>
       }
     </div>
+    <app-save-status [error]="saveError()" />
     <!-- role="alert" makes screen readers announce the message as soon as it appears -->
     @if (error() && !unreachable()) {
       <p class="error" role="alert">
@@ -132,6 +133,12 @@
       [total]="challenges()?.length ?? 0"
       (changed)="setFilter($event)"
     />
+    @if (challenges()?.length === 0) {
+      <p class="note">
+        This event has no challenges yet.
+        {{ admin() ? 'Add them in the Admin panel below.' : 'Switch on Admin mode to add them.' }}
+      </p>
+    }
     <div class="board" id="board" tabindex="-1">
       @for (column of columns; track column.status) {
         <section [attr.data-status]="column.status">

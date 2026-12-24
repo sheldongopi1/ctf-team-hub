@@ -1,0 +1,10 @@
+.warning {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--danger);
+  border-radius: 6px;
+  background: var(--panel);
+  /* It can stay in view over the board, so it has to stand apart from it. */
+  box-shadow: 0 6px 20px rgb(0 0 0 / 50%);
+  overflow-wrap: anywhere;
+}

@@ -64,6 +64,7 @@ import { PanelSection } from './panel-section';
 import { pickEvent } from './pick-event';
 import { PinnedMessage } from './pinned-message';
 import { PlanPanel } from './plan-panel';
+import { SaveStatus } from './save-status';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
 import { UndoBar, changeSentence } from './undo-bar';
 import { formatRunning, solvedChange, takeOldTimers } from './work-timer';
@@ -119,6 +120,7 @@ type PanelKey = keyof typeof PANEL_NOUNS;
     LeaderboardPanel,
     MyWorkPanel,
     PageNotice,
+    SaveStatus,
     PanelFailure,
     PanelNav,
     PanelSection,
@@ -180,6 +182,8 @@ export class App {
   protected readonly announcement = signal('');
   /** A warning that has to be seen, not only heard. One at a time: the newest wins. */
   protected readonly notice = signal('');
+  /** Why the hub cannot save its data; null when nothing is wrong. */
+  protected readonly saveError = signal<string | null>(null);
   /** XP, levels, badges and milestones of the selected event; null until loaded. */
   /** What the visitor asked to see on the board, remembered per event. */
   private readonly chosenFilter = signal<BoardFilter>(NO_FILTER);
@@ -1310,6 +1314,15 @@ export class App {
     this.loadPanel('leaderboard', eventId, celebrateGains);
     this.loadPin(eventId);
     this.loadTimers(eventId);
+    this.loadStateStatus();
+  }
+
+  private loadStateStatus(): void {
+    this.hub.getStateStatus().subscribe({
+      next: (status) => this.saveError.set(status.lastError),
+      // Silent: a backend that is away is reported by the board.
+      error: () => {},
+    });
   }
 
   private loadPin(eventId: number): void {

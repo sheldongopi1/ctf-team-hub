@@ -127,6 +127,12 @@ const noTimers: HttpInterceptorFn = (request, next) =>
     ? of(new HttpResponse({ body: {} }))
     : next(request);
 
+/** And the save status; "the save status on the page" tests the request. */
+const savingFine: HttpInterceptorFn = (request, next) =>
+  request.method === 'GET' && request.url === '/api/state/status'
+    ? of(new HttpResponse({ body: { file: false, lastSaved: null, lastError: null } }))
+    : next(request);
+
 // The board filter is remembered in sessionStorage; no test may inherit another's choice.
 beforeEach(() => sessionStorage.clear());
 
@@ -149,7 +155,7 @@ describe('App', () => {
     TestBed.configureTestingModule({
       imports: [App],
       providers: [
-        provideHttpClient(withInterceptors([nothingPinned, noTimers])),
+        provideHttpClient(withInterceptors([nothingPinned, noTimers, savingFine])),
         provideHttpClientTesting(),
       ],
     });
@@ -2172,7 +2178,10 @@ describe('the pinned message on the page', () => {
     localStorage.clear();
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(withInterceptors([noTimers])), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(withInterceptors([noTimers, savingFine])),
+        provideHttpClientTesting(),
+      ],
     });
     fixture = TestBed.createComponent(App);
     http = TestBed.inject(HttpTestingController);
@@ -2308,7 +2317,7 @@ describe('warnings that must be seen, and "I am" before the players are known', 
     TestBed.configureTestingModule({
       imports: [App],
       providers: [
-        provideHttpClient(withInterceptors([nothingPinned, noTimers])),
+        provideHttpClient(withInterceptors([nothingPinned, noTimers, savingFine])),
         provideHttpClientTesting(),
       ],
     });
@@ -2446,7 +2455,10 @@ describe('work timers on the server', () => {
     vi.setSystemTime(NOW);
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(withInterceptors([nothingPinned])), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(withInterceptors([nothingPinned, savingFine])),
+        provideHttpClientTesting(),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
   });
@@ -2785,5 +2797,107 @@ describe('work timers on the server', () => {
     expect(localStorage.getItem('ctfhub.timers')).toBeNull();
     request.flush(ago(60_000));
     http.expectOne('/api/events').flush([]);
+  });
+});
+
+describe('the save status on the page', () => {
+  let fixture: ComponentFixture<App>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  const URL = '/api/state/status';
+  const warning = () => el.querySelector('app-save-status .warning')?.textContent?.trim();
+  const hint = () => el.querySelector('main > .note')?.textContent?.replace(/\s+/g, ' ').trim();
+  const failing = { file: true, lastSaved: null, lastError: 'Disk full.' };
+
+  /** Answers the board and its numbers, all but the save status. */
+  const flushBoard = (challenges: Challenge[]) => {
+    http.expectOne('/api/events/1/challenges').flush(challenges);
+    http.expectOne('/api/events/1/capacity').flush(capacity);
+    http.expectOne('/api/events/1/progress').flush(progress(0));
+    http.expectOne('/api/events/1/game').flush(game);
+    http.expectOne('/api/events/1/notes').flush({});
+    http.expectOne('/api/events/1/activity').flush([]);
+    http.expectOne('/api/events/1/attention').flush([]);
+    http.expectOne('/api/events/1/plan').flush(noPlan);
+  };
+  const open = async (challenges: Challenge[] = []) => {
+    fixture = TestBed.createComponent(App);
+    el = fixture.nativeElement as HTMLElement;
+    http
+      .expectOne('/api/events')
+      .flush([{ id: 1, name: 'CTF', start: '2027-01-16T09:00:00Z', end: '2027-01-17T09:00:00Z' }]);
+    http.expectOne('/api/players').flush([]);
+    flushBoard(challenges);
+    await fixture.whenStable();
+  };
+  const refresh = () => {
+    fixture.componentInstance.refresh();
+    flushBoard([]);
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideHttpClient(withInterceptors([nothingPinned, noTimers])),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => {
+    localStorage.clear();
+    http.verify();
+  });
+
+  it('asks on load and on every refresh, and drops the warning when saving works', async () => {
+    await open();
+    http.expectOne(URL).flush(failing);
+    await fixture.whenStable();
+    expect(warning()).toContain('Changes are not being saved to disk. Disk full.');
+
+    refresh();
+    http.expectOne(URL).flush({ file: true, lastSaved: '2027-01-16T10:00:00Z', lastError: null });
+    await fixture.whenStable();
+
+    expect(warning()).toBeUndefined();
+    expect(el.querySelector('app-save-status')?.textContent).toContain('Saving works again.');
+  });
+
+  it('shows nothing for a failed status request and keeps what it knew', async () => {
+    await open();
+    http.expectOne(URL).flush({}, { status: 500, statusText: 'Error' });
+    await fixture.whenStable();
+    expect(el.querySelector('app-save-status')?.textContent?.trim()).toBe('');
+    expect(el.querySelector('[role=alert]')).toBeNull();
+
+    refresh();
+    http.expectOne(URL).flush(failing);
+    refresh();
+    http.expectOne(URL).flush({}, { status: 500, statusText: 'Error' });
+    await fixture.whenStable();
+
+    expect(warning()).toContain('Disk full.');
+    expect(el.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('says how to add challenges to an event without any, in both modes', async () => {
+    await open();
+    http.expectOne(URL).flush({ file: false, lastSaved: null, lastError: null });
+    expect(hint()).toBe('This event has no challenges yet. Switch on Admin mode to add them.');
+
+    el.querySelector<HTMLInputElement>('.admin-toggle input')!.click();
+    await fixture.whenStable();
+
+    expect(hint()).toBe('This event has no challenges yet. Add them in the Admin panel below.');
+  });
+
+  it('has no such sentence when the event has challenges', async () => {
+    await open([challenge(1, 'Baby RSA', {})]);
+    http.expectOne(URL).flush({ file: false, lastSaved: null, lastError: null });
+
+    expect(hint()).toBeUndefined();
   });
 });
