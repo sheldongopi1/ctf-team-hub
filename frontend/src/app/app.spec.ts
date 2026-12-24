@@ -817,6 +817,19 @@ describe('App', () => {
     expect(first.textContent).toContain('Maya is 2 h over capacity.');
   });
 
+  it('starts with a skip link that moves the focus to the board, past the banner', () => {
+    // Focus only works on elements that are in the page.
+    document.body.appendChild(el);
+    const first = el.querySelector<HTMLElement>('a[href], button, input, select, [tabindex]')!;
+
+    expect(first.textContent).toBe('Skip to the board');
+    first.click();
+
+    expect(document.activeElement).toBe(el.querySelector('.board'));
+    expect(el.querySelector('header + main')).not.toBeNull();
+    el.remove();
+  });
+
   it('tells the assistant who "I am" is', async () => {
     const line = () => el.querySelector('app-assistant-panel .asking')?.textContent?.trim();
     expect(line()).toBe('Set "I am" to ask about your own work.');

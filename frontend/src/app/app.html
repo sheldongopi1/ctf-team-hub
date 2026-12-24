@@ -1,15 +1,20 @@
-<main>
-  <header>
-    <div class="brand">
-      <!-- Decorative: the title next to it already names the app. -->
-      <img src="art/logo.png" alt="" width="44" height="44" />
-      <h1>CTF Team Hub</h1>
-    </div>
-    <p class="score">
-      Team score: <strong>{{ score() }}</strong> points
-    </p>
-  </header>
+<!-- First in the page: a keyboard user can jump past the header and its controls. -->
+@if (challenges() !== null && !unreachable()) {
+  <a class="skip-link" href="#board" (click)="skipToBoard($event)">Skip to the board</a>
+}
 
+<header>
+  <div class="brand">
+    <!-- Decorative: the title next to it already names the app. -->
+    <img src="art/logo.png" alt="" width="44" height="44" />
+    <h1>CTF Team Hub</h1>
+  </div>
+  <p class="score">
+    Team score: <strong>{{ score() }}</strong> points
+  </p>
+</header>
+
+<main>
   <div class="event">
     <label>
       Event
@@ -127,7 +132,7 @@
       [total]="challenges()?.length ?? 0"
       (changed)="setFilter($event)"
     />
-    <div class="board">
+    <div class="board" id="board" tabindex="-1">
       @for (column of columns; track column.status) {
         <section [attr.data-status]="column.status">
           <h2>{{ column.title }} ({{ countIn(column.status) }})</h2>

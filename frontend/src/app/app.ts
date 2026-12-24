@@ -949,6 +949,12 @@ export class App {
     );
   }
 
+  /** By hand: with the base href, following "#board" would load the front page. */
+  protected skipToBoard(event: Event): void {
+    event.preventDefault();
+    this.host.querySelector<HTMLElement>('.board')?.focus();
+  }
+
   protected focusMePicker(): void {
     this.host.querySelector<HTMLElement>('.me-picker')?.focus();
   }
