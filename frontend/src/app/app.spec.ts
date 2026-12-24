@@ -11,6 +11,7 @@ import {
   Progress,
   Activity,
   AttentionItem,
+  Plan,
 } from './hub.service';
 
 const challenge = (id: number, name: string, extra: Partial<Challenge>): Challenge => ({
@@ -100,6 +101,8 @@ const attention: AttentionItem[] = [
   { kind: 'OVERLOADED', subject: 'Maya', text: 'Maya is 2 h over capacity.' },
 ];
 
+const noPlan: Plan = { suggestions: [], leftOver: [] };
+
 /** Padding Oracle (id 4) has a note; the other cards have none. */
 const notes: Record<number, string> = { 4: 'Server rate limits after 50 requests.' };
 
@@ -159,6 +162,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     http.expectOne('/api/events/1/attention').flush(attention);
+    http.expectOne('/api/events/1/plan').flush(noPlan);
     await fixture.whenStable();
   });
 
@@ -203,6 +207,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     http.expectOne('/api/events/1/attention').flush([]);
+    http.expectOne('/api/events/1/plan').flush(noPlan);
     await fixture.whenStable();
 
     expect(columns()[3]).toContain('Baby RSA');
@@ -254,6 +259,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/notes').flush(notes);
     http.expectOne('/api/events/2/activity').flush(activities);
     http.expectOne('/api/events/2/attention').flush([]);
+    http.expectOne('/api/events/2/plan').flush(noPlan);
     await fixture.whenStable();
 
     expect(columns()[3]).toContain('Hello Flag');
@@ -280,6 +286,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/notes').flush(notes);
     http.expectOne('/api/events/2/activity').flush(activities);
     http.expectOne('/api/events/2/attention').flush([]);
+    http.expectOne('/api/events/2/plan').flush(noPlan);
     await fixture.whenStable();
 
     const summary = el.querySelector('app-event-summary')!;
@@ -317,6 +324,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     http.expectOne('/api/events/1/attention').flush([]);
+    http.expectOne('/api/events/1/plan').flush(noPlan);
     await fixture.whenStable();
 
     const toasts = [...el.querySelectorAll('.toast')].map((toast) => toast.textContent?.trim());
@@ -352,6 +360,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     http.expectOne('/api/events/1/attention').flush([]);
+    http.expectOne('/api/events/1/plan').flush(noPlan);
     await fixture.whenStable();
 
     expect(columns()[3]).toContain('Baby RSA');
@@ -378,6 +387,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     http.expectOne('/api/events/1/attention').flush([]);
+    http.expectOne('/api/events/1/plan').flush(noPlan);
     await fixture.whenStable();
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
 
@@ -389,6 +399,7 @@ describe('App', () => {
     http.expectOne('/api/events/1/notes').flush(notes);
     http.expectOne('/api/events/1/activity').flush(activities);
     http.expectOne('/api/events/1/attention').flush([]);
+    http.expectOne('/api/events/1/plan').flush(noPlan);
     await fixture.whenStable();
     expect(el.querySelector('[role=alert]')).toBeNull();
   });
@@ -402,6 +413,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/notes').flush(notes);
       http.expectOne('/api/events/1/activity').flush(activities);
       http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
     };
     const submitForm = (name: string) => {
       el.querySelector<HTMLInputElement>('app-admin-panel [name=name]')!.value = name;
@@ -528,6 +540,7 @@ describe('App', () => {
       http.expectOne('/api/events/3/notes').flush(notes);
       http.expectOne('/api/events/3/activity').flush([]);
       http.expectOne('/api/events/3/attention').flush([]);
+      http.expectOne('/api/events/3/plan').flush(noPlan);
       await fixture.whenStable();
 
       const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
@@ -576,6 +589,7 @@ describe('App', () => {
       http.expectOne('/api/events/2/notes').flush({});
       http.expectOne('/api/events/2/activity').flush([]);
       http.expectOne('/api/events/2/attention').flush([]);
+      http.expectOne('/api/events/2/plan').flush(noPlan);
       await fixture.whenStable();
 
       const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
@@ -637,6 +651,7 @@ describe('App', () => {
       http.expectOne('/api/events/7/notes').flush({});
       http.expectOne('/api/events/7/activity').flush([]);
       http.expectOne('/api/events/7/attention').flush([]);
+      http.expectOne('/api/events/7/plan').flush(noPlan);
       await fixture.whenStable();
 
       const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
@@ -677,6 +692,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/notes').flush(notes);
       http.expectOne('/api/events/1/activity').flush(activities);
       http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
       await fixture.whenStable();
 
       expect(el.querySelector<HTMLInputElement>('[data-player=Maya]')!.value).toBe('12');
@@ -697,6 +713,50 @@ describe('App', () => {
     expect(first.textContent).toContain('Maya is 2 h over capacity.');
   });
 
+  it('assigns a suggested player, and ignores a challenge that is gone', async () => {
+    const flushNumbers = (plan: Plan) => {
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush(notes);
+      http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush(plan);
+    };
+    const suggested = (challengeId: number, name: string) => ({
+      challengeId,
+      challenge: name,
+      player: 'Maya',
+      points: 300,
+      estimateHours: 1,
+      reason: 'Maya has the most time left (6 h).',
+    });
+    fixture.componentInstance.refresh();
+    http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
+    flushNumbers({
+      suggestions: [suggested(3, 'Stack Smash'), suggested(99, 'Deleted')],
+      leftOver: [],
+    });
+    await fixture.whenStable();
+    const buttons = el.querySelectorAll<HTMLButtonElement>('app-plan-panel button');
+
+    buttons[1].click();
+    http.expectNone('/api/challenges/99');
+
+    buttons[0].click();
+    const request = http.expectOne('/api/challenges/3');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toMatchObject({ status: 'IN_PROGRESS', assignee: 'Maya' });
+    request.flush(challenge(3, 'Stack Smash', { status: 'IN_PROGRESS', assignee: 'Maya' }));
+    flushNumbers(noPlan);
+    await fixture.whenStable();
+
+    expect(columns()[1]).toContain('Stack Smash');
+    expect(el.querySelector('app-plan-panel')?.textContent).toContain(
+      'No open challenges to plan.',
+    );
+  });
+
   it('says it is loading while the panels of another event are on their way', async () => {
     change('.event-picker', '2');
     await fixture.whenStable();
@@ -713,6 +773,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/notes').flush(notes);
     http.expectOne('/api/events/2/activity').flush([]);
     http.expectOne('/api/events/2/attention').flush([]);
+    http.expectOne('/api/events/2/plan').flush(noPlan);
     await fixture.whenStable();
 
     expect(el.querySelector('.loading')).toBeNull();
@@ -812,6 +873,7 @@ describe('App', () => {
     http.expectOne('/api/events/2/notes').error(new ProgressEvent('error'));
     http.expectOne('/api/events/2/activity').error(new ProgressEvent('error'));
     http.expectOne('/api/events/2/attention').error(new ProgressEvent('error'));
+    http.expectOne('/api/events/2/plan').error(new ProgressEvent('error'));
     await fixture.whenStable();
 
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
@@ -842,6 +904,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/notes').flush(notes);
       http.expectOne('/api/events/1/activity').flush(activities);
       http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
     };
 
     /** A second page, opened while the backend does not answer. */
@@ -980,6 +1043,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/notes').flush(notes);
       http.expectOne('/api/events/1/activity').flush(activities);
       http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
     };
 
     beforeEach(() => {

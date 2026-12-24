@@ -140,6 +140,19 @@ export interface AttentionItem {
   text: string;
 }
 
+/** Who could take which open challenge. A suggestion from the backend; nothing is assigned. */
+export interface Plan {
+  suggestions: {
+    challengeId: number;
+    challenge: string;
+    player: string;
+    points: number;
+    estimateHours: number;
+    reason: string;
+  }[];
+  leftOver: { challengeId: number; challenge: string; reason: string }[];
+}
+
 /** What the assistant answers, whichever adapter is behind it. */
 export interface Answer {
   text: string;
@@ -231,6 +244,10 @@ export class HubService {
 
   getAttention(eventId: number): Observable<AttentionItem[]> {
     return this.http.get<AttentionItem[]>(`/api/events/${eventId}/attention`);
+  }
+
+  getPlan(eventId: number): Observable<Plan> {
+    return this.http.get<Plan>(`/api/events/${eventId}/plan`);
   }
 
   askAssistant(eventId: number, question: string): Observable<Answer> {

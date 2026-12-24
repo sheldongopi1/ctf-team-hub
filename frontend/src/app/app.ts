@@ -40,12 +40,14 @@ import {
   EventDetails,
   Game,
   HubService,
+  Plan,
   Player,
   Progress,
   Status,
   nextUpdate,
 } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
+import { PlanPanel } from './plan-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
 import { dropTimer, solvedChange } from './work-timer';
 
@@ -80,6 +82,7 @@ const isConnectionFailure = (response: HttpErrorResponse): boolean =>
     EventCountdown,
     EventSummary,
     LeaderboardPanel,
+    PlanPanel,
   ],
   styleUrl: './app.css',
   templateUrl: './app.html',
@@ -142,6 +145,8 @@ export class App {
   protected readonly activities = signal<Activity[] | null>(null);
   /** What the team should look at now; null until loaded. */
   protected readonly attention = signal<AttentionItem[] | null>(null);
+  /** Who could take which open challenge; null until loaded. */
+  protected readonly plan = signal<Plan | null>(null);
   /** True while a panel of the selected event has not arrived yet. */
   protected readonly numbersLoading = computed(
     () =>
@@ -149,7 +154,8 @@ export class App {
       this.progress() === null ||
       this.game() === null ||
       this.activities() === null ||
-      this.attention() === null,
+      this.attention() === null ||
+      this.plan() === null,
   );
   /** What was just gained, for a few seconds, so the leaderboard can animate it. */
   protected readonly gameChanges = signal<GameChanges>(NO_CHANGES);
@@ -532,6 +538,13 @@ export class App {
     });
   }
 
+  protected assignSuggested({ challengeId, player }: { challengeId: number; player: string }) {
+    const challenge = this.challenges()?.find((c) => c.id === challengeId);
+    if (challenge) {
+      this.save(challenge, { assignee: player });
+    }
+  }
+
   protected toggleHelp(open = !this.helpOpen()): void {
     if (open === this.helpOpen()) {
       return;
@@ -662,6 +675,7 @@ export class App {
     this.game.set(null);
     this.activities.set(null);
     this.attention.set(null);
+    this.plan.set(null);
     this.notes.set({});
     this.error.set('');
     // The banner is about the board that is being left.
@@ -717,6 +731,14 @@ export class App {
       next: (attention) => {
         if (this.selectedEventId() === eventId) {
           this.attention.set(attention);
+        }
+      },
+      error: (response: HttpErrorResponse) => this.loadFailed(response),
+    });
+    this.hub.getPlan(eventId).subscribe({
+      next: (plan) => {
+        if (this.selectedEventId() === eventId) {
+          this.plan.set(plan);
         }
       },
       error: (response: HttpErrorResponse) => this.loadFailed(response),

@@ -137,6 +137,9 @@
     @if (attention(); as attention) {
       <app-attention-panel [items]="attention" />
     }
+    @if (plan(); as plan) {
+      <app-plan-panel [plan]="plan" (assign)="assignSuggested($event)" />
+    }
     @if (capacity(); as capacity) {
       <app-capacity-panel [capacity]="capacity" [levels]="levels()" />
     }

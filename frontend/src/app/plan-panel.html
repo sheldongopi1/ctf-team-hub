@@ -1,0 +1,43 @@
+<aside aria-labelledby="plan-title">
+  <h2 id="plan-title">Suggested plan</h2>
+  <p class="hint">
+    A suggestion from points per hour and the time people have left. Nothing changes until you
+    assign.
+  </p>
+
+  @if (plan().suggestions.length === 0 && plan().leftOver.length === 0) {
+    <p class="empty">No open challenges to plan.</p>
+  }
+  @if (plan().suggestions.length > 0) {
+    <ol class="suggestions">
+      @for (item of plan().suggestions; track item.challengeId) {
+        <li>
+          <div>
+            <p class="who">{{ item.challenge }} → {{ item.player }}</p>
+            <p class="reason">{{ item.reason }}</p>
+          </div>
+          <button
+            type="button"
+            [attr.aria-label]="'Assign ' + item.challenge + ' to ' + item.player"
+            (click)="assign.emit({ challengeId: item.challengeId, player: item.player })"
+          >
+            Assign
+          </button>
+        </li>
+      }
+    </ol>
+  }
+  @if (plan().leftOver.length > 0) {
+    <h3>Left over</h3>
+    <ul class="left-over">
+      @for (item of plan().leftOver; track item.challengeId) {
+        <li>
+          <div>
+            <p>{{ item.challenge }}</p>
+            <p class="reason">{{ item.reason }}</p>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</aside>
