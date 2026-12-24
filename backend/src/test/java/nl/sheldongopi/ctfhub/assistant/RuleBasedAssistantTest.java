@@ -4,6 +4,8 @@ import static nl.sheldongopi.ctfhub.event.EventStore.LIVE_EVENT_ID;
 import static nl.sheldongopi.ctfhub.event.EventStore.PAST_EVENT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
+
 import org.junit.jupiter.api.Test;
 
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
@@ -442,6 +444,47 @@ class RuleBasedAssistantTest {
             assertThat(answer.text()).as(question).isEqualTo("Set \"I am\" at the top of the page, then ask again.");
             assertThat(answer.sources()).as(question).isEmpty();
         }
+    }
+
+    private void startTimer(String challenge, String player, int minutesAgo) {
+        long id = hub.store.challenges(LIVE_EVENT_ID).stream().filter(c -> c.name().equals(challenge))
+                .findFirst().orElseThrow().id();
+        hub.store.startTimer(id, player, TestHub.NOW.minus(Duration.ofMinutes(minutesAgo)));
+    }
+
+    @Test
+    void runningTimersSayWhoWorksOnWhatLongestFirst() {
+        startTimer("Baby RSA", null, 5);
+        startTimer("Hidden in Plain Sight", "Maya", 42);
+
+        Answer team = ask("Who is working on what right now?");
+        assertThat(team.text()).isEqualTo("Maya: Hidden in Plain Sight, for 42 min\nSomebody: Baby RSA, for 5 min");
+        assertThat(team.sources()).containsExactly("getTimers");
+        assertThat(ask("Who is working on what?")).isEqualTo(team);
+        assertThat(ask("What is everybody doing?")).isEqualTo(team);
+
+        Answer maya = ask("What is Maya working on now?");
+        assertThat(maya.text()).isEqualTo("Maya: Hidden in Plain Sight, for 42 min");
+        assertThat(maya.sources()).containsExactly("getTimers");
+        assertThat(askAs("Maya", "What am I working on?")).isEqualTo(maya);
+
+        assertThat(ask("Is anyone working on Baby RSA?").text()).isEqualTo("Somebody: Baby RSA, for 5 min");
+    }
+
+    @Test
+    void withoutAMatchingTimerTheBoardAnswers() {
+        startTimer("Hidden in Plain Sight", "Maya", 42);
+
+        Answer noor = ask("What is Noor working on now?");
+        assertThat(noor.text()).startsWith("No timer is running for Noor. Noor is on:").contains("Log Jam");
+        assertThat(noor.sources()).containsExactly("getTimers", "getChallenges");
+        assertThat(ask("What is Noor working on?").text()).startsWith("Noor is on:");
+        assertThat(ask("Is anyone working on Baby RSA?").text()).startsWith("Baby RSA (CRYPTO");
+
+        Answer past = hub.ruleBased.ask(PAST_EVENT_ID, "What is everybody doing?");
+        assertThat(past.text())
+                .isEqualTo("No timer is running. Nobody is assigned to a challenge in progress.");
+        assertThat(past.sources()).containsExactly("getTimers", "getChallenges");
     }
 
     @Test

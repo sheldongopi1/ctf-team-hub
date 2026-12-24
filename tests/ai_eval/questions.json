@@ -120,5 +120,19 @@
   { "id": "me-solved", "eventId": 1, "asker": "Sheldon", "question": "What did I solve?",
     "mustContain": ["Sheldon", "Cookie Monster"], "mustNotContain": ["Packet Soup"] },
   { "id": "me-points", "eventId": 1, "asker": "Maya", "question": "How many points did I score?",
-    "mustContain": ["Maya", "50"], "mustNotContain": ["600"] }
+    "mustContain": ["Maya", "50"], "mustNotContain": ["600"] },
+  { "id": "timers-none-all", "eventId": 1, "question": "Who is working on what right now?",
+    "mustContain": ["No timer is running", "Baby RSA", "Hidden in Plain Sight", "Log Jam"] },
+  { "id": "timers-none-everybody", "eventId": 1, "question": "What is everybody doing?",
+    "mustContain": ["No timer is running", "Baby RSA", "Log Jam"], "mustNotContain": ["Padding Oracle"] },
+  { "id": "timers-none-player", "eventId": 1, "question": "What is Maya working on now?",
+    "mustContain": ["No timer is running", "Hidden in Plain Sight"], "mustNotContain": ["Log Jam"] },
+  { "id": "timers-none-me", "eventId": 1, "asker": "Noor", "question": "What am I working on right now?",
+    "mustContain": ["No timer is running", "Noor", "Log Jam"], "mustNotContain": ["Baby RSA"] },
+  { "id": "timers-none-challenge", "eventId": 1, "question": "Is anyone working on Baby RSA?",
+    "mustContain": ["Sheldon"], "mustNotContain": ["Log Jam"] },
+  { "id": "timers-not-plan", "eventId": 1, "question": "Who should work on what right now?",
+    "mustContain": ["Lattice Lunch", "Crackme 1"], "mustNotContain": ["No timer is running"] },
+  { "id": "past-timers-none", "eventId": 2, "question": "What is everybody doing?",
+    "mustContain": ["No timer is running", "Nobody is assigned"] }
 ]

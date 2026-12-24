@@ -94,7 +94,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - A getting started card, a light theme and keyboard shortcuts.
 
 **Under the board** (each panel folds away)
-- Needs attention: long stuck challenges, overloaded players, valuable open challenges and unfinished work near the end.
+- Needs attention: long stuck challenges, overloaded players, forgotten work timers (over 4 hours), valuable open challenges and unfinished work near the end.
 - Suggested plan: who could take which open challenge, and what nobody has time for.
 - Capacity per player, a burn-up chart with a forecast, a leaderboard with XP, levels and badges, and an activity feed.
 - After an event ends: a summary per category and per player, estimates against reality, and a Markdown download.
@@ -106,7 +106,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - Save the whole state to a file and load it back.
 
 **Assistant**
-- Answers questions about the current event, such as "who still has capacity?" or "which crypto challenges are stuck?", and shows which data each answer is based on. It only reads.
+- Answers questions about the current event, such as "who still has capacity?" or "which crypto challenges are stuck?" or "what is everybody doing right now?" (from the running work timers), and shows which data each answer is based on. It only reads.
 - Rule-based by default: free, the same answer for the same data, and it knows a fixed set of question types.
 - Optional: a local model through [Ollama](https://ollama.com). Run `ollama pull llama3.2` and set `ASSISTANT_ADAPTER=ollama`. When Ollama does not answer, the rule-based assistant does and the panel says so. No paid API is used.
 

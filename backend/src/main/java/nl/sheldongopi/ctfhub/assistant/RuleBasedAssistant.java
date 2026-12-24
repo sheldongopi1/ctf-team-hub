@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -20,6 +22,7 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 import nl.sheldongopi.ctfhub.activity.Activity;
+import nl.sheldongopi.ctfhub.assistant.HubReadApi.RunningTimer;
 import nl.sheldongopi.ctfhub.assistant.HubReadApi.Session;
 import nl.sheldongopi.ctfhub.attention.AttentionItem;
 import nl.sheldongopi.ctfhub.capacity.Capacity;
@@ -59,6 +62,7 @@ public class RuleBasedAssistant implements Assistant {
             - How good were our estimates?
             - What should Maya do next?
             - Who is working on what?
+            - What is everybody doing right now?
             - How many points do we have?
             - Who is leading?
             - Which badges does Maya have?
@@ -88,6 +92,12 @@ public class RuleBasedAssistant implements Assistant {
     /** Each personal question with the question about a named player that answers it. */
     private static final Map<Pattern, Pattern> LIKE = Map.of(MY_WORK, PLATE, MY_TIME, TIME, MY_OVERLOAD, OVERLOAD,
             MY_SOLVES, SOLVES);
+    // Questions that running timers can answer, again matched as a whole question.
+    private static final Pattern WHO_ON_WHAT = whole("who (?:is|s) working on what");
+    private static final Pattern EVERYBODY = whole("what (?:is|s) (?:everybody|everyone) (?:doing|working on|busy with)");
+    private static final Pattern MY_CURRENT = whole("what am i (?:working on|doing|busy with)");
+    private static final Pattern ON_CHALLENGE = whole(
+            "(?:who (?:is|s)|is (?:anyone|anybody|someone|somebody)) (?:working )?on (.+?)");
     static final String SAY_WHO_YOU_ARE = "Set \"I am\" at the top of the page, then ask again.";
 
     /** Words that stand where a name can stand but mean no particular player. */
@@ -111,8 +121,10 @@ public class RuleBasedAssistant implements Assistant {
         Session data = api.forEvent(eventId);
         // Lower case with only letters, digits and single spaces, padded so " next " matches whole words.
         String q = " " + question.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim() + " ";
-        Optional<String> own = asker == null ? Optional.empty() : aboutAsker(q, asker, data);
-        return own.or(() -> answer(eventId, q, data))
+        // Timers first: they say what happens now, where the rules below only know who is assigned.
+        return fromTimers(eventId, q, asker, data)
+                .or(() -> asker == null ? Optional.empty() : aboutAsker(q, asker, data))
+                .or(() -> answer(eventId, q, data))
                 .map(text -> new Answer(text, data.used(), NAME))
                 // An unknown question is not based on any data, so it lists no sources. A personal
                 // question that no rule can answer for the whole team needs to know who asks.
@@ -130,6 +142,62 @@ public class RuleBasedAssistant implements Assistant {
         }
         return LIKE.entrySet().stream().filter(e -> e.getKey().matcher(q.trim()).matches()).findFirst()
                 .map(e -> playerAnswer(e.getValue(), asker, Optional.empty(), data));
+    }
+
+    /**
+     * An answer from the running timers, or nothing when the question is not about current work.
+     * Without a matching timer only a question about "now" (or about everybody) is answered here,
+     * so a team that does not use timers keeps getting the answers from the board.
+     */
+    private Optional<String> fromTimers(long eventId, String q, String asker, Session data) {
+        String asked = q.trim();
+        boolean now = asked.endsWith(" now");
+        boolean everybody = EVERYBODY.matcher(asked).matches();
+        if (everybody || WHO_ON_WHAT.matcher(asked).matches()) {
+            return running(eventId, data, t -> true,
+                    now || everybody ? () -> "No timer is running. " + assigned(data.getChallenges()) : null);
+        }
+        Matcher work = WORK.matcher(asked);
+        Optional<String> player = asker != null && MY_CURRENT.matcher(asked).matches() ? Optional.of(asker)
+                : work.matches() ? playerNamed(eventId, work.group(1)) : Optional.empty();
+        if (player.isPresent()) {
+            String name = player.get();
+            return running(eventId, data, t -> name.equals(t.player()), now
+                    ? () -> "No timer is running for %s. %s".formatted(name,
+                            unsolvedOf(name, data.getChallenges(), ""))
+                    : null);
+        }
+        Matcher on = ON_CHALLENGE.matcher(asked);
+        return on.matches()
+                ? running(eventId, data, t -> normalise(t.challenge()).equals(on.group(1)), null)
+                : Optional.empty();
+    }
+
+    /** @param otherwise the answer without a matching timer, or null to leave the question to the other rules */
+    private Optional<String> running(long eventId, Session data, Predicate<RunningTimer> wanted,
+            Supplier<String> otherwise) {
+        // Looked up outside this answer's session, so an unused lookup is not listed as a source.
+        if (otherwise == null && api.forEvent(eventId).getTimers().stream().noneMatch(wanted)) {
+            return Optional.empty();
+        }
+        String lines = data.getTimers().stream().filter(wanted)
+                .map(t -> "%s: %s, for %s".formatted(t.player() == null ? "Somebody" : t.player(), t.challenge(),
+                        duration(Duration.ofMinutes(t.minutes()))))
+                .collect(Collectors.joining("\n"));
+        return Optional.of(lines.isEmpty() ? otherwise.get() : lines);
+    }
+
+    private static String assigned(List<Challenge> challenges) {
+        List<Challenge> busy = challenges.stream()
+                .filter(c -> c.status() == IN_PROGRESS && c.assignee() != null).toList();
+        return busy.isEmpty() ? "Nobody is assigned to a challenge in progress."
+                : "Assigned and in progress:\n" + lines(busy);
+    }
+
+    private Optional<String> playerNamed(long eventId, String asked) {
+        // Looked up outside the answer's session, so an unknown name lists no sources.
+        return api.forEvent(eventId).getCapacity().players().stream().map(Line::name)
+                .filter(name -> normalise(name).equals(asked)).findFirst();
     }
 
     /** The first rule that matches wins, so the order below matters. */
@@ -251,9 +319,7 @@ public class RuleBasedAssistant implements Assistant {
                 continue;
             }
             String asked = match.group(1);
-            // Looked up outside this answer's session, so an unknown name lists no sources.
-            Optional<String> player = api.forEvent(eventId).getCapacity().players().stream().map(Line::name)
-                    .filter(name -> normalise(name).equals(asked)).findFirst();
+            Optional<String> player = playerNamed(eventId, asked);
             if (player.isEmpty()) {
                 // More than one word is more likely something else than a name, such as "the team".
                 return asked.contains(" ") || NO_PLAYER.contains(asked) ? Optional.empty()

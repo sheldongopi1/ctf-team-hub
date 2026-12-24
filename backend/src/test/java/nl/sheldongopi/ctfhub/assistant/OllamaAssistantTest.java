@@ -67,6 +67,20 @@ class OllamaAssistantTest {
     }
 
     @Test
+    void sendsTheRunningTimers() throws Exception {
+        var assistant = assistantAnswering(200, "{\"message\": {\"content\": \"ok\"}}");
+        long id = hub.store.challenges(LIVE_EVENT_ID).stream().filter(c -> c.name().equals("Baby RSA")).findFirst()
+                .orElseThrow().id();
+        hub.store.startTimer(id, "Maya", TestHub.NOW.minus(Duration.ofMinutes(42)));
+
+        Answer answer = assistant.ask(LIVE_EVENT_ID, "What is Maya doing?");
+
+        assertThat(answer.sources()).contains("getTimers");
+        assertThat(json.readTree(received.get()).path("messages").get(1).path("content").asString())
+                .contains("\"getTimers\"", "\"minutes\":42");
+    }
+
+    @Test
     void tellsTheModelWhoAsks() throws Exception {
         var assistant = assistantAnswering(200, "{\"message\": {\"content\": \"ok\"}}");
 

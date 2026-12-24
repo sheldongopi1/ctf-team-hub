@@ -21,6 +21,6 @@ final class TestHub {
     final EventStore store = new EventStore(clock);
     private final CapacityService capacity = new CapacityService(store);
     final HubReadApi api = new HubReadApi(store, capacity, new ProgressService(store, clock), new GameService(store),
-            new AttentionService(store, capacity, clock), new PlanService(store, capacity, clock));
+            new AttentionService(store, capacity, clock), new PlanService(store, capacity, clock), clock);
     final RuleBasedAssistant ruleBased = new RuleBasedAssistant(api, clock);
 }

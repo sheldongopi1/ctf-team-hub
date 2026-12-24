@@ -10,7 +10,8 @@ contain. It checks the answer, not the wording, so the same set works for every 
   - `mustContain`: facts that must be in the answer.
   - `mustNotContain` (optional): facts that would make the answer wrong.
 - The data is the hub's demo data frozen at one moment (10 h 30 min into the live event),
-  so the right answers never change.
+  so the right answers never change. No work timer runs in it: a timer would change other
+  answers, so answers from running timers are covered in `RuleBasedAssistantTest`.
 - A fact matches without looking at upper or lower case, and only as a whole word or
   number: the fact `6` is found in "6 h free" but not in "36" or "6.5".
 - The runner is the JUnit test `AiEvalTest` in the backend. Every question is its own test.
@@ -51,7 +52,7 @@ back to the rule-based assistant, because that would test the wrong adapter.
 
 | Date | Adapter | Passed | Note |
 |---|---|---|---|
-| 24 Dec 2026 | rule-based | 61 of 61 | runs in every test run; 32 questions (notes, summary, plan, attention, one player, estimates, first person) were added after the Ollama run |
+| 24 Dec 2026 | rule-based | 68 of 68 | runs in every test run; 39 questions (notes, summary, plan, attention, one player, estimates, first person, timers) were added after the Ollama run |
 | 24 Dec 2026 | ollama, `llama3.2:1b`, CPU only, in Docker | 2 of 29 | 12 questions passed the 120 s limit and fell back; 15 were answered wrong |
 
 One run only for Ollama. Run from `backend/`:

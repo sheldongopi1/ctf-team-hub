@@ -8,5 +8,5 @@ package nl.sheldongopi.ctfhub.attention;
  */
 public record AttentionItem(Kind kind, String subject, String text) {
 
-    public enum Kind { STUCK_LONG, OVERLOADED, UNASSIGNED_VALUE, ENDING_SOON }
+    public enum Kind { STUCK_LONG, OVERLOADED, LONG_TIMER, UNASSIGNED_VALUE, ENDING_SOON }
 }

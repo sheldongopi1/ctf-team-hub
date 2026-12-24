@@ -1,5 +1,9 @@
 package nl.sheldongopi.ctfhub.assistant;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +18,7 @@ import nl.sheldongopi.ctfhub.capacity.Capacity;
 import nl.sheldongopi.ctfhub.capacity.CapacityService;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.event.EventStore;
+import nl.sheldongopi.ctfhub.event.Timer;
 import nl.sheldongopi.ctfhub.game.Game;
 import nl.sheldongopi.ctfhub.game.GameService;
 import nl.sheldongopi.ctfhub.plan.Plan;
@@ -22,13 +27,18 @@ import nl.sheldongopi.ctfhub.progress.Progress;
 import nl.sheldongopi.ctfhub.progress.ProgressService;
 
 /**
- * The only door from an assistant to the hub data: eight read-only functions. There is no
+ * The only door from an assistant to the hub data: nine read-only functions. There is no
  * write method and no query language here, so an adapter cannot change or dig up anything else.
  */
 @Component
 public class HubReadApi {
 
+    /** A running work timer with the name of its challenge; player is null when nobody was picked. */
+    public record RunningTimer(String challenge, String player, Instant startedAt, long minutes) {
+    }
+
     private final EventStore store;
+    private final Clock clock;
     private final CapacityService capacityService;
     private final ProgressService progressService;
     private final GameService gameService;
@@ -36,8 +46,9 @@ public class HubReadApi {
     private final PlanService planService;
 
     public HubReadApi(EventStore store, CapacityService capacityService, ProgressService progressService,
-            GameService gameService, AttentionService attentionService, PlanService planService) {
+            GameService gameService, AttentionService attentionService, PlanService planService, Clock clock) {
         this.store = store;
+        this.clock = clock;
         this.capacityService = capacityService;
         this.progressService = progressService;
         this.gameService = gameService;
@@ -103,6 +114,22 @@ public class HubReadApi {
         public Plan getPlan() {
             used.add("getPlan");
             return planService.forEvent(eventId).orElseThrow();
+        }
+
+        /** Longest running first. The minutes are worked out here, so an adapter needs no clock. */
+        public List<RunningTimer> getTimers() {
+            used.add("getTimers");
+            Map<Long, Timer> running = store.timers(eventId);
+            Instant now = clock.instant();
+            return store.challenges(eventId).stream()
+                    .filter(c -> running.containsKey(c.id()))
+                    .map(c -> {
+                        Timer timer = running.get(c.id());
+                        return new RunningTimer(c.name(), timer.player(), timer.startedAt(),
+                                Duration.between(timer.startedAt(), now).toMinutes());
+                    })
+                    .sorted(Comparator.comparing(RunningTimer::startedAt))
+                    .toList();
         }
 
         public List<String> used() {

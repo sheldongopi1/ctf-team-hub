@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -16,6 +17,7 @@ import nl.sheldongopi.ctfhub.capacity.Capacity.Line;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
 import nl.sheldongopi.ctfhub.event.CtfEvent;
+import nl.sheldongopi.ctfhub.event.Timer;
 
 class AttentionServiceTest {
 
@@ -42,7 +44,7 @@ class AttentionServiceTest {
 
     private static List<AttentionItem> at(Instant now, List<Challenge> challenges, List<Activity> activities,
             Capacity capacity) {
-        return AttentionService.calculate(EVENT, challenges, activities, capacity, now);
+        return AttentionService.calculate(EVENT, challenges, activities, capacity, Map.of(), now);
     }
 
     @Test
@@ -128,6 +130,28 @@ class AttentionServiceTest {
 
         assertThat(at(END.minusSeconds(60), challenges, List.of(), capacity)).extracting(AttentionItem::kind)
                 .containsExactly(STUCK_LONG, OVERLOADED, UNASSIGNED_VALUE, ENDING_SOON);
+    }
+
+    @Test
+    void aTimerRunningForMoreThanFourHoursIsListedBetweenTheWarningsAndTheOpenChallenges() {
+        Challenge long_ = challenge("Hidden in Plain Sight", IN_PROGRESS, "Maya", 100, 1);
+        Challenge nobody = challenge("Log Jam", IN_PROGRESS, null, 100, 1);
+        Challenge fresh = challenge("Baby RSA", IN_PROGRESS, "Jax", 100, 1);
+        Challenge open = challenge("Free", OPEN, null, 100, 1);
+        var capacity = new Capacity(List.of(line("Jax", 1, 0, 2)), line("Team", 1, 0, 2));
+        var timers = Map.of(
+                long_.id(), new Timer("Maya", NOW.minus(Duration.ofMinutes(330))),
+                nobody.id(), new Timer(null, NOW.minus(Duration.ofMinutes(241))),
+                fresh.id(), new Timer("Jax", NOW.minus(Duration.ofHours(4))));
+
+        var items = AttentionService.calculate(EVENT, List.of(long_, nobody, fresh, open), List.of(), capacity,
+                timers, NOW);
+
+        assertThat(items).extracting(AttentionItem::kind)
+                .containsExactly(OVERLOADED, LONG_TIMER, LONG_TIMER, UNASSIGNED_VALUE);
+        assertThat(items).extracting(AttentionItem::text).contains(
+                "Maya's timer on Hidden in Plain Sight has been running for 5 h. Still working, or forgotten?",
+                "Somebody's timer on Log Jam has been running for 4 h. Still working, or forgotten?");
     }
 
     @Test
