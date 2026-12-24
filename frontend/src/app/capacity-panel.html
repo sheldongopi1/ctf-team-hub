@@ -14,7 +14,8 @@
         <p class="name">
           <strong>
             {{ line.name }}
-            @if (levels()[line.name]; as level) {
+            <!-- A player can be called Team too; the team line has no level. -->
+            @if (!$first && levels()[line.name]; as level) {
               <span class="level">Lv {{ level }}</span>
             }
           </strong>

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AdminPanel, BulkRequest, PlayerRequest } from './admin-panel';
-import { Challenge, ChallengeDetails, Player } from './hub.service';
+import { Challenge, ChallengeDetails, EventDetails, Player } from './hub.service';
 
 const players: Player[] = [
   { name: 'Sheldon', availableHours: 10 },
@@ -94,6 +94,40 @@ describe('AdminPanel', () => {
 
     el.querySelector<HTMLButtonElement>('.cancel')!.click();
     expect(cancelled).toBe(1);
+  });
+
+  it('shows the values of the edited challenge, also where they equal the ones before', async () => {
+    // Typed for a new challenge; the edited one has exactly the values the form started with.
+    field('category').value = 'PWN';
+    field('points').value = '300';
+    field('estimateHours').value = '5';
+    const plain: Challenge = { ...babyRsa, category: 'WEB', points: 100, estimateHours: 2 };
+    fixture.componentRef.setInput('editing', plain);
+    await fixture.whenStable();
+
+    submit();
+    expect(saved[0]).toEqual({
+      name: 'Baby RSA',
+      category: 'WEB',
+      points: 100,
+      estimateHours: 2,
+    });
+
+    // The same between two edited challenges.
+    field('points').value = '900';
+    fixture.componentRef.setInput('editing', { ...plain, id: 6 });
+    await fixture.whenStable();
+    expect(field('points').value).toBe('100');
+  });
+
+  it('keeps what is typed when the edited challenge itself is refreshed', async () => {
+    fixture.componentRef.setInput('editing', babyRsa);
+    await fixture.whenStable();
+    field('points').value = '250';
+    fixture.componentRef.setInput('editing', { ...babyRsa });
+    await fixture.whenStable();
+
+    expect(field('points').value).toBe('250');
   });
 
   it('sends the typed link, leaves it out when empty, and never carries it over', async () => {
@@ -225,6 +259,34 @@ describe('AdminPanel', () => {
       expect(field('eventName').value).toBe('');
     });
 
+    it('keeps a half-typed new event when the admin only looks at another event', async () => {
+      field('eventName').value = 'Spring Fling CTF';
+      fixture.componentRef.setInput('event', { ...current, id: 3, name: 'Winter Warmup CTF' });
+      await fixture.whenStable();
+
+      expect(field('eventName').value).toBe('Spring Fling CTF');
+    });
+
+    it('does not carry a typed date over to another event with the same dates', async () => {
+      const start = editField('start').value;
+      editField('start').value = '2026-12-01T10:00';
+      fixture.componentRef.setInput('event', { ...current, id: 3 });
+      await fixture.whenStable();
+
+      expect(editField('start').value).toBe(start);
+    });
+
+    it('leaves the exact time of a date that was not touched', async () => {
+      const changes: EventDetails[] = [];
+      fixture.componentInstance.eventChanged.subscribe((details) => changes.push(details));
+      fixture.componentRef.setInput('event', { ...current, start: '2026-12-23T11:00:42Z' });
+      await fixture.whenStable();
+      editField('eventName').value = 'Nebula Nights II';
+      editForm().dispatchEvent(new Event('submit'));
+
+      expect(changes[0].start).toBe('2026-12-23T11:00:42.000Z');
+    });
+
     it('reports a delete, but not for the last event', async () => {
       let deleted = 0;
       fixture.componentInstance.eventDeleted.subscribe(() => deleted++);
@@ -253,6 +315,17 @@ describe('AdminPanel', () => {
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
     input.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(picked).toBe('{"version":1}'));
+  });
+
+  it('reports an unreadable file as empty, and can pick it again', async () => {
+    const picked: string[] = [];
+    fixture.componentInstance.stateFilePicked.subscribe((text) => picked.push(text));
+    const input = el.querySelector<HTMLInputElement>('.load-state input')!;
+    const file = { text: () => Promise.reject(new Error('NotReadableError')) };
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+
+    await vi.waitFor(() => expect(picked).toEqual(['']));
   });
 
   describe('adding several at once', () => {
@@ -379,6 +452,18 @@ describe('AdminPanel', () => {
       await settle();
       expect(el.querySelector('[name=newName]')).toBeNull();
       expect(document.activeElement).toBe(labelled('Rename Mia'));
+    });
+
+    it('leaves the rename form of another player open when an earlier rename is saved', async () => {
+      await press('Rename Maya');
+      const field = labelled('New name for Maya');
+      field.value = 'Mia';
+      field.form!.dispatchEvent(new Event('submit'));
+      await press('Rename Sheldon');
+
+      renamed[0].done();
+      await settle();
+      expect(labelled('New name for Sheldon')).not.toBeNull();
     });
 
     it('goes back to the Rename button after a cancel', async () => {

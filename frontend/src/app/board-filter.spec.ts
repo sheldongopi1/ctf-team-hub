@@ -121,6 +121,12 @@ describe('sorted', () => {
     expect(names(sorted([small, big, middle], 'POINTS'))).toEqual(['Big', 'Middle', 'Small']);
   });
 
+  it('takes an estimate under one hour as it is', () => {
+    const quick = challenge({ id: 4, name: 'Quick', points: 60, estimateHours: 0.5 });
+
+    expect(names(sorted([small, quick], 'VALUE'))).toEqual(['Quick', 'Small']);
+  });
+
   it('puts the most points per estimated hour first, counting no estimate as one hour', () => {
     // Middle: 300 per hour, Small: 100 per hour, Big: 50 per hour.
     expect(names(sorted([small, big, middle], 'VALUE'))).toEqual(['Middle', 'Small', 'Big']);

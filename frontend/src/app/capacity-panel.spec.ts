@@ -106,6 +106,20 @@ describe('CapacityPanel', () => {
     expect(el.textContent).not.toMatch(/NaN|Infinity/);
   });
 
+  it('gives the team line no level, also when a player is called Team', async () => {
+    const fixture = TestBed.createComponent(CapacityPanel);
+    fixture.componentRef.setInput('capacity', {
+      players: [{ ...capacity.players[0], name: 'Team' }],
+      team: capacity.team,
+    });
+    fixture.componentRef.setInput('levels', { Team: 3 });
+    await fixture.whenStable();
+    const [team, player] = (fixture.nativeElement as HTMLElement).querySelectorAll('li');
+
+    expect(team.querySelector('.level')).toBeNull();
+    expect(player.querySelector('.level')?.textContent).toBe('Lv 3');
+  });
+
   it('lets a long name without spaces wrap', async () => {
     const el = await show(capacity);
 

@@ -121,6 +121,12 @@ No challenge was solved.
     expect(text).toContain('- \\# Three\\\\: Open\n');
   });
 
+  it('keeps underscores and stars in a name', () => {
+    const text = write([challenge({ name: '__free_hook *2' })]);
+
+    expect(text).toContain('## \\_\\_free\\_hook \\*2\n');
+  });
+
   it.each([
     'javascript:alert(1)',
     'ftp://ctf.example',

@@ -8,13 +8,14 @@ export const formatHours = (hours: number) => `${Math.round(hours * 10) / 10} h`
 /**
  * User text on one line. Line breaks become spaces, so it cannot start a block of its own. A `#`
  * is escaped (a heading at the start of a list item, or dropped at the end of a heading), a `<` so
- * it cannot open an HTML comment or tag, and a backslash so it cannot undo these escapes.
+ * it cannot open an HTML comment or tag, a pipe so it cannot start a new table column, what would
+ * turn a name like `__free_hook` into bold text, and a backslash so it cannot undo these escapes.
  */
-const oneLine = (text: string) =>
+export const oneLine = (text: string) =>
   text
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/[\\#<]/g, '\\$&');
+    .replace(/[\\#<|`*_~[&]/g, '\\$&');
 
 /** A space or angle bracket would end the `<...>` form early and leave the rest as Markdown. */
 const usableLink = (link: Challenge['link']) => {

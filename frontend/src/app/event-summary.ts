@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { CATEGORIES } from './admin-panel';
 import { Category, Challenge, CtfEvent } from './hub.service';
-import { formatHours, writeupMarkdown } from './writeup';
+import { formatHours, oneLine, writeupMarkdown } from './writeup';
 
 export interface CategoryRow {
   category: Category;
@@ -97,11 +97,14 @@ export function estimateSentences(challenges: Challenge[]): string[] {
   const byMiss = [...logged].sort((a, b) => miss(b) - miss(a));
   const describe = (label: string, c: Challenge) =>
     `${label}: ${c.name}, ${formatHours(c.hoursSpent)} against ${formatHours(c.estimateHours)}.`;
-  if (miss(byMiss[0]) > 0) {
-    sentences.push(describe('Biggest overrun', byMiss[0]));
+  // A few minutes off can round to the same number: "2 h against 2 h" is not worth a sentence.
+  const visible = (c: Challenge) => formatHours(c.hoursSpent) !== formatHours(c.estimateHours);
+  const [over, under] = [byMiss[0], byMiss[byMiss.length - 1]];
+  if (miss(over) > 0 && visible(over)) {
+    sentences.push(describe('Biggest overrun', over));
   }
-  if (miss(byMiss[byMiss.length - 1]) < 0) {
-    sentences.push(describe('Biggest saving', byMiss[byMiss.length - 1]));
+  if (miss(under) < 0 && visible(under)) {
+    sentences.push(describe('Biggest saving', under));
   }
 
   const unlogged = solved.length - logged.length;
@@ -158,15 +161,12 @@ export function formatDateTime(iso: string): string {
   return `${day} ${two(date.getHours())}:${two(date.getMinutes())}`;
 }
 
-/** A name with a pipe in it would start a new table column. */
-const escapeCell = (text: string) => text.replace(/[\\|]/g, '\\$&');
-
 const tableRow = (cells: (string | number)[]) => `| ${cells.join(' | ')} |`;
 
 /** The summary as a Markdown file. The period comes in formatted: it depends on the time zone. */
 export function toMarkdown(event: CtfEvent, challenges: Challenge[], period: string): string {
   const summary = summarize(challenges);
-  const lines = [`# ${event.name}`, '', period, ''];
+  const lines = [`# ${oneLine(event.name)}`, '', period, ''];
   if (summary.total === 0) {
     return [...lines, 'This event had no challenges.', ''].join('\n');
   }
@@ -200,10 +200,10 @@ export function toMarkdown(event: CtfEvent, challenges: Challenge[], period: str
       '| --- | ---: | ---: | ---: |',
       ...summary.players.map((row) =>
         tableRow([
-          escapeCell(row.name),
+          oneLine(row.name),
           row.solves,
           row.points,
-          `${row.hours} h (${row.estimate} h)`,
+          `${formatHours(row.hours)} (${formatHours(row.estimate)})`,
         ]),
       ),
       '',
@@ -214,8 +214,8 @@ export function toMarkdown(event: CtfEvent, challenges: Challenge[], period: str
     '',
     ...solved.map(
       (c) =>
-        `- ${escapeCell(c.name)} (${c.category}, ${c.points} points), ` +
-        `solved by ${escapeCell(c.assignee ?? 'nobody assigned')}`,
+        `- ${oneLine(c.name)} (${c.category}, ${c.points} points), ` +
+        `solved by ${oneLine(c.assignee ?? 'nobody assigned')}`,
     ),
     '',
   );
@@ -232,7 +232,7 @@ export function figuresMarkdown(challenges: Challenge[]): string {
     '',
     '## Estimates against reality',
     '',
-    ...estimateSentences(challenges).flatMap((sentence) => [escapeCell(sentence), '']),
+    ...estimateSentences(challenges).flatMap((sentence) => [oneLine(sentence), '']),
     '## Player figures',
     '',
     ...(players.length === 0
@@ -242,7 +242,7 @@ export function figuresMarkdown(challenges: Challenge[]): string {
           '| --- | ---: | ---: | ---: | ---: | ---: |',
           ...players.map((row) =>
             tableRow([
-              escapeCell(row.name),
+              oneLine(row.name),
               row.solves,
               row.points,
               row.hours,

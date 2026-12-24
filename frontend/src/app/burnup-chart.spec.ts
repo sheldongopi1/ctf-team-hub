@@ -95,6 +95,22 @@ describe('BurnupChart', () => {
     expect(tableValues()).toEqual(['0', '0', '200']);
   });
 
+  it('goes back to all categories when the picked one is gone', async () => {
+    const picker = el.querySelector<HTMLSelectElement>('.category-picker')!;
+    picker.value = 'CRYPTO';
+    picker.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.componentRef.setInput('progress', {
+      ...progress,
+      totalPoints: 300,
+      totalByCategory: { WEB: 300 },
+    });
+    await fixture.whenStable();
+
+    expect(picker.value).toBe('ALL');
+    expect(el.querySelector('.target-label')?.textContent).toContain('Available: 300');
+  });
+
   it('reads out a moment with the arrow keys', async () => {
     const svg = el.querySelector('svg')!;
     expect(el.querySelector('.tooltip')).toBeNull();

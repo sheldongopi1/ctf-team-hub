@@ -56,7 +56,7 @@ export type BoardSort = 'BOARD' | 'POINTS' | 'VALUE';
 
 /** Points per estimated hour; a challenge without an estimate counts as one hour. */
 function value(challenge: Challenge): number {
-  return challenge.points / Math.max(challenge.estimateHours, 1);
+  return challenge.points / (challenge.estimateHours || 1);
 }
 
 /** Returns a sorted copy, highest first; equal cards keep the order they had. */

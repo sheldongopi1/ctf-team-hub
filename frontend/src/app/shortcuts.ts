@@ -59,7 +59,9 @@ export function shortcutFor(event: {
     return null;
   }
   const tag = (event.target as HTMLElement | null)?.tagName;
-  const typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+  // Nobody types in a checkbox, and it keeps the focus after a click.
+  const checkbox = (event.target as HTMLInputElement | null)?.type === 'checkbox';
+  const typing = (tag === 'INPUT' && !checkbox) || tag === 'SELECT' || tag === 'TEXTAREA';
   if (typing && event.key !== 'Escape') {
     return null;
   }

@@ -40,8 +40,15 @@ export class BurnupChart {
   protected readonly height = HEIGHT;
   protected readonly plot = { left: LEFT, right: WIDTH - RIGHT, top: TOP, bottom: HEIGHT - BOTTOM };
 
-  /** The category to show, or 'ALL' for the whole event. */
-  protected readonly selected = signal<Category | 'ALL'>('ALL');
+  private readonly picked = signal<Category | 'ALL'>('ALL');
+  /**
+   * The category to show, or 'ALL' for the whole event. Also when the picked one is gone, because
+   * its last challenge was deleted: the dropdown has no option for it any more.
+   */
+  protected readonly selected = computed(() => {
+    const picked = this.picked();
+    return picked !== 'ALL' && this.categories().includes(picked) ? picked : 'ALL';
+  });
   /** Index of the sample under the pointer or keyboard cursor; null when none. */
   protected readonly active = signal<number | null>(null);
 
@@ -167,7 +174,7 @@ export class BurnupChart {
   });
 
   protected onPicked(event: Event): void {
-    this.selected.set((event.target as HTMLSelectElement).value as Category | 'ALL');
+    this.picked.set((event.target as HTMLSelectElement).value as Category | 'ALL');
   }
 
   /** The crosshair snaps to the sample closest to the pointer, so nobody has to hit the line. */

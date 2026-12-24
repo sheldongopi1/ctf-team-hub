@@ -8,6 +8,7 @@ import {
   linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { parseBulk } from './bulk-challenges';
@@ -25,6 +26,19 @@ import {
 export function toLocalInput(iso: string): string {
   const date = new Date(iso);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+/**
+ * Puts the values of another challenge or event in its form. The bindings only write a value that
+ * differs from the one before, so what was typed for the previous one could stay in the form.
+ */
+function fill(form: HTMLFormElement | undefined, values: Record<string, string>): void {
+  for (const [name, value] of Object.entries(values)) {
+    const field = form?.querySelector<HTMLInputElement | HTMLSelectElement>(`[name=${name}]`);
+    if (field) {
+      field.value = value;
+    }
+  }
 }
 
 export const CATEGORIES: Category[] = ['WEB', 'CRYPTO', 'PWN', 'REVERSING', 'FORENSICS', 'MISC'];
@@ -77,19 +91,40 @@ export class AdminPanel {
   readonly stateFilePicked = output<string>();
 
   protected readonly toLocalInput = toLocalInput;
+  private readonly challengeForm = viewChild<ElementRef<HTMLFormElement>>('challengeForm');
+  private readonly editEventForm = viewChild<ElementRef<HTMLFormElement>>('editEventForm');
   private readonly addEventForm = viewChild<ElementRef<HTMLFormElement>>('addEventForm');
   private shownEventId: number | undefined;
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
   constructor() {
-    // After a successful add the page switches to the new event; that is the moment to
-    // empty the form. A refused add keeps what was typed, so it can be corrected.
     effect(() => {
-      const id = this.event()?.id;
-      if (this.shownEventId !== undefined && id !== this.shownEventId) {
-        this.addEventForm()?.nativeElement.reset();
+      const event = this.event();
+      if (event && this.shownEventId !== undefined && event.id !== this.shownEventId) {
+        // After a successful add the page switches to the new event; that is the moment to
+        // empty the form. A refused add, or a look at another event, keeps what was typed.
+        const form = this.addEventForm()?.nativeElement;
+        const typed = form?.querySelector<HTMLInputElement>('[name=eventName]')?.value.trim();
+        if (typed === event.name) {
+          form?.reset();
+        }
+        fill(this.editEventForm()?.nativeElement, {
+          eventName: event.name,
+          start: toLocalInput(event.start),
+          end: toLocalInput(event.end),
+        });
       }
-      this.shownEventId = id;
+      this.shownEventId = event?.id;
+    });
+    effect(() => {
+      this.editingId();
+      const challenge = untracked(this.editing);
+      fill(untracked(this.challengeForm)?.nativeElement, {
+        name: challenge?.name ?? '',
+        category: challenge?.category ?? 'WEB',
+        points: String(challenge?.points ?? 100),
+        estimateHours: String(challenge?.estimateHours ?? 2),
+      });
     });
   }
 
@@ -205,7 +240,8 @@ export class AdminPanel {
     if (!file) {
       return;
     }
-    const text = await file.text();
+    // Unreadable, for example moved or far too large: the page then says it is not a saved state.
+    const text = await file.text().catch(() => '');
     // Empty the field, so picking the same file again counts as a change.
     input.value = '';
     this.stateFilePicked.emit(text);
@@ -220,8 +256,17 @@ export class AdminPanel {
 
   protected onEventEditSubmit(event: Event): void {
     const details = this.readEvent(event);
-    if (details) {
-      this.eventChanged.emit(details);
+    const current = this.event();
+    if (details && current) {
+      // The fields have no seconds and cannot tell the repeated hour of a clock change apart, so
+      // a date that was not touched keeps the exact time it had.
+      const exact = (typed: string, saved: string) =>
+        toLocalInput(typed) === toLocalInput(saved) ? new Date(saved).toISOString() : typed;
+      this.eventChanged.emit({
+        ...details,
+        start: exact(details.start, current.start),
+        end: exact(details.end, current.end),
+      });
     }
   }
 
@@ -255,7 +300,12 @@ export class AdminPanel {
     if (newName) {
       this.playerRenamed.emit({
         value: { name, newName },
-        done: () => this.stopRenaming(index),
+        // Not the form of another player that was opened meanwhile.
+        done: () => {
+          if (this.renaming() === name) {
+            this.stopRenaming(index);
+          }
+        },
       });
     }
   }

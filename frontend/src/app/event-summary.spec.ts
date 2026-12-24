@@ -132,6 +132,10 @@ describe('estimateSentences', () => {
     );
   });
 
+  it('names no miss that rounds to nothing', () => {
+    expect(estimateSentences([solved('A', 2, 2.02), solved('B', 1, 0.98)])).toHaveLength(1);
+  });
+
   it('leaves solved challenges without hours out, and counts them', () => {
     const one = estimateSentences([solved('A', 2, 2), solved('B', 8, 0)]);
     const two = estimateSentences([solved('A', 2, 2), solved('B', 8, 0), solved('C', 1, 0)]);
@@ -265,6 +269,30 @@ describe('toMarkdown', () => {
 - Pipe \\| Dream (PWN, 300 points), solved by J\\|x
 - Warmup (WEB, 100 points), solved by Maya
 `);
+  });
+
+  it('rounds the hours of a player, like the page does', () => {
+    const text = toMarkdown(
+      event,
+      [
+        challenge({ hoursSpent: 0.1, estimateHours: 1.1 }),
+        challenge({ id: 2, hoursSpent: 0.2, estimateHours: 2.2 }),
+      ],
+      period,
+    );
+
+    expect(text).toContain('| Maya | 2 | 200 | 0.3 h (3.3 h) |');
+  });
+
+  it('shows names as they are, not as Markdown or HTML', () => {
+    const text = toMarkdown(
+      { ...event, name: 'Winter\n# Fake' },
+      [challenge({ name: '# __free_hook <!-- `x`' })],
+      period,
+    );
+
+    expect(text).toContain('# Winter \\# Fake\n');
+    expect(text).toContain('- \\# \\_\\_free\\_hook \\<!-- \\`x\\` (WEB');
   });
 
   it('says so when there are no challenges', () => {

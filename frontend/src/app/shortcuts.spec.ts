@@ -35,6 +35,13 @@ describe('shortcutFor', () => {
     expect(press('Escape', { target: input })).toEqual({ kind: 'close' });
   });
 
+  it('works from a checkbox, which keeps the focus after a click', () => {
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+
+    expect(press('?', { target: checkbox })).toEqual({ kind: 'help' });
+  });
+
   it('documents every key in the help list', () => {
     const documented = SHORTCUT_HELP.flatMap((row) => row.keys);
 

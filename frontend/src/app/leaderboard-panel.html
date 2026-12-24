@@ -23,7 +23,8 @@
           </div>
           <p class="numbers">
             {{ score.xp }} XP · {{ score.xpIntoLevel }} of {{ score.xpForNextLevel }} to level
-            {{ score.level + 1 }} · {{ score.solves }} solved · {{ score.firstBloods }} first blood
+            {{ score.level + 1 }} · {{ score.solves }} solved · {{ score.firstBloods }}
+            {{ score.firstBloods === 1 ? 'first blood' : 'first bloods' }}
           </p>
           @if (score.badges.length > 0) {
             <ul class="badges" [attr.aria-label]="'Badges of ' + score.name">

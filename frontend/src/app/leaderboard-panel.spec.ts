@@ -42,6 +42,21 @@ describe('LeaderboardPanel', () => {
     await fixture.whenStable();
   });
 
+  it('counts first bloods in the plural, except one', async () => {
+    const [jax, maya] = game.leaderboard;
+    fixture.componentRef.setInput('game', {
+      ...game,
+      leaderboard: [
+        { ...jax, firstBloods: 2 },
+        { ...maya, firstBloods: 1 },
+      ],
+    });
+    await fixture.whenStable();
+
+    expect(rows()[0].textContent).toContain('first bloods');
+    expect(rows()[1].textContent).not.toContain('first bloods');
+  });
+
   it('lists the players in order with rank, XP and level', () => {
     expect(rows()).toHaveLength(2);
     expect(rows()[0].querySelector('.rank')?.textContent).toBe('1');

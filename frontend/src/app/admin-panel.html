@@ -5,7 +5,7 @@
     restarts, unless it keeps a state file.
   </p>
 
-  <form (submit)="onSubmit($event)">
+  <form #challengeForm (submit)="onSubmit($event)">
     <h3>{{ editing() ? 'Edit ' + editing()!.name : 'Add a challenge' }}</h3>
     <label class="name">
       Name
@@ -129,7 +129,7 @@
   </form>
 
   @if (event(); as current) {
-    <form class="event-form event-edit-form" (submit)="onEventEditSubmit($event)">
+    <form #editEventForm class="event-form event-edit-form" (submit)="onEventEditSubmit($event)">
       <h3>This event</h3>
       <label class="name">
         Name
