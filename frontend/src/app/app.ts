@@ -47,7 +47,7 @@ import {
 } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
-import { dropTimer } from './work-timer';
+import { dropTimer, solvedChange } from './work-timer';
 
 const UNREACHABLE = 'Could not load the board. Is the backend running?';
 /** How often the board asks the backend for changes made by teammates. */
@@ -531,7 +531,12 @@ export class App {
       return;
     }
     if (shortcut.kind === 'status') {
-      this.save(challenge, { status: shortcut.status }, true);
+      // The shortcut skips the card, so a running timer has to be counted here.
+      const change =
+        shortcut.status === 'SOLVED'
+          ? solvedChange(challenge, Date.now())
+          : { status: shortcut.status };
+      this.save(challenge, change, true);
     } else if (shortcut.kind === 'assignMe') {
       if (this.me()) {
         this.save(challenge, { assignee: this.me() }, true);

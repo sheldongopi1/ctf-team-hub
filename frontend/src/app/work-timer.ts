@@ -58,3 +58,33 @@ export function formatElapsed(ms: number): string {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 }
+
+/** Asks the user whether a timer that ran very long may be counted. */
+export function confirmLongTimer(start: number, now: number): boolean {
+  return (
+    !ranTooLong(start, now) ||
+    confirm(`This timer ran for ${formatDuration(now - start)}. Add all of it to the hours spent?`)
+  );
+}
+
+/**
+ * The change that sets a challenge to solved. Solving ends the work, so a running timer is
+ * counted in the same save. The timer itself is dropped when the solved card appears, so it
+ * keeps running if the save is refused. Hours the user refuses are dropped at once.
+ */
+export function solvedChange(
+  challenge: { id: number; hoursSpent: number },
+  now: number,
+  mayAdd: (start: number, now: number) => boolean = confirmLongTimer,
+): { status: 'SOLVED'; hoursSpent?: number } {
+  const start = readTimers()[challenge.id];
+  if (start === undefined) {
+    return { status: 'SOLVED' };
+  }
+  if (!mayAdd(start, now)) {
+    dropTimer(challenge.id);
+    return { status: 'SOLVED' };
+  }
+  const total = addElapsed(challenge.hoursSpent, start, now);
+  return total === null ? { status: 'SOLVED' } : { status: 'SOLVED', hoursSpent: total };
+}

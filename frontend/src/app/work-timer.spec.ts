@@ -6,6 +6,7 @@ import {
   formatElapsed,
   ranTooLong,
   readTimers,
+  solvedChange,
   startTimer,
 } from './work-timer';
 
@@ -64,5 +65,32 @@ describe('work timer', () => {
     expect(formatElapsed(725_999)).toBe('0:12:05');
     expect(formatElapsed(36_061_000)).toBe('10:01:01');
     expect(formatElapsed(-1000)).toBe('0:00:00');
+  });
+});
+
+describe('solvedChange', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('is only the status when no timer runs', () => {
+    expect(solvedChange({ id: 7, hoursSpent: 1 }, 0)).toEqual({ status: 'SOLVED' });
+  });
+
+  it('counts a running timer and leaves it stored until the solved card appears', () => {
+    startTimer(7, 0);
+
+    expect(solvedChange({ id: 7, hoursSpent: 1 }, 30 * 60_000)).toEqual({
+      status: 'SOLVED',
+      hoursSpent: 1.5,
+    });
+    expect(readTimers()).toEqual({ 7: 0 });
+  });
+
+  it('drops the timer and adds nothing when the user refuses the hours', () => {
+    startTimer(7, 0);
+
+    expect(solvedChange({ id: 7, hoursSpent: 1 }, 9 * 3_600_000, () => false)).toEqual({
+      status: 'SOLVED',
+    });
+    expect(readTimers()).toEqual({});
   });
 });

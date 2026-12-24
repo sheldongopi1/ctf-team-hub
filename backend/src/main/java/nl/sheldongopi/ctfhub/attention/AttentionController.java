@@ -23,6 +23,7 @@ public class AttentionController {
     @GetMapping("/events/{eventId}/attention")
     public List<AttentionItem> attention(@PathVariable long eventId) {
         return attention.forEvent(eventId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Event %d does not exist.".formatted(eventId)));
     }
 }

@@ -11,10 +11,11 @@ import {
 import { Challenge, ChallengeUpdate, Player, Status } from './hub.service';
 import {
   addElapsed,
+  confirmLongTimer,
   dropTimer,
-  formatDuration,
   formatElapsed,
   ranTooLong,
+  solvedChange,
   readTimers,
   startTimer,
 } from './work-timer';
@@ -112,31 +113,23 @@ export class ChallengeCard implements OnInit {
     const select = event.target as HTMLSelectElement;
     const status = select.value as Status;
     select.value = this.challenge().status;
-    // Solving ends the work, so a running timer is counted in the same save. The timer itself
-    // is dropped when the solved card appears; if the save is refused it keeps running.
-    const start = status === 'SOLVED' ? readTimers()[this.challenge().id] : undefined;
-    const now = Date.now();
-    let total: number | null = null;
-    if (start !== undefined) {
-      if (this.mayAdd(start, now)) {
-        total = addElapsed(this.challenge().hoursSpent, start, now);
-      } else {
-        // Refused hours are gone for good, also when the save of the status fails.
-        dropTimer(this.challenge().id);
-        this.startedAt.set(null);
-      }
+    if (status !== 'SOLVED') {
+      this.changed.emit({ status });
+      return;
     }
-    this.changed.emit(total === null ? { status } : { status, hoursSpent: total });
+    const change = solvedChange(this.challenge(), Date.now(), (start, now) =>
+      this.mayAdd(start, now),
+    );
+    if (readTimers()[this.challenge().id] === undefined) {
+      // The hours were refused, so the timer is gone; show that at once.
+      this.startedAt.set(null);
+    }
+    this.changed.emit(change);
   }
 
   /** A timer that ran very long is only counted when the user says so. */
   private mayAdd(start: number, now: number): boolean {
-    return (
-      !ranTooLong(start, now) ||
-      confirm(
-        `This timer ran for ${formatDuration(now - start)}. Add all of it to the hours spent?`,
-      )
-    );
+    return confirmLongTimer(start, now);
   }
 
   protected onAssignee(event: Event): void {
