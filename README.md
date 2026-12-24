@@ -1,43 +1,46 @@
 # CTF Team Hub
 
-Jira for CTFs. A side project I'm building for fun, to learn Angular, Spring Boot and cloud deployment by making something I'd use myself.
+Jira for CTFs: a hub for a team playing a capture the flag event. It has a board of challenges, shows who is on what and how many hours went into it, suggests a plan and has an assistant that answers questions about the event. All data is invented demo data and there is no login. It is a side project to learn Angular, Spring Boot and cloud deployment by making something I would use myself. Inspired by [CTFNote](https://github.com/TFNS/CTFNote); this is my own smaller take, written from scratch.
 
-Every challenge in a CTF is a ticket on a board: open, in progress, stuck or solved, with its category, points, who is on it and the hours spent. Each CTF event has its own board, with a capacity panel that shows per player the hours spent, the work still planned and the hours left, and warns when someone is overloaded. A burn-up chart shows the points solved over time against the points available, for the whole event or one category. The team score updates as tickets move to solved. Work in progress.
+`backend/` is a REST API in Java 25 with Spring Boot 4. `frontend/` is Angular 22 with TypeScript.
 
-Data lives in memory and is filled with invented demo data at startup, so every restart gives a fresh board. The demo event is always placed around the current time.
+## Run it
 
-| Part | Stack |
-|---|---|
-| `backend/` | Java 25, Spring Boot 4 (REST API) |
-| `frontend/` | Angular 22, TypeScript |
-
-Planned:
-- Importing events from CTFtime.
-- Claiming a ticket, so two people don't work on the same challenge.
-- Notes and a writeup per ticket, kept after the competition.
-- Team accounts.
-- Deployment to AWS and Kubernetes.
-
-Inspired by [CTFNote](https://github.com/TFNS/CTFNote), the collaborative tool many CTF teams use. This is my own smaller take on the idea, written from scratch.
-
-## Run locally
-
-Needs Java 25, Node.js 24.15 or newer.
+You need Java 25 and Node.js 24.15 or newer. Start the two parts in separate terminals.
 
 ```sh
 # API on http://localhost:8081
 cd backend
 ./mvnw spring-boot:run
+```
 
-# Frontend on http://localhost:4200, forwards /api to the backend
+```sh
+# page on http://localhost:4200, forwards /api to the backend
 cd frontend
 npm install
 npm start
 ```
 
-The backend uses port 8081, so it can run next to other projects on 8080. Change it with the `PORT` environment variable.
+`backend/mvnw` is not marked executable, so on Linux or macOS use `sh ./mvnw`. In Windows cmd or PowerShell use `.\mvnw.cmd`.
 
-## Run with Docker
+### Tests, lint and build
+
+```sh
+cd backend
+./mvnw test
+./mvnw -q -B -DskipTests package
+```
+
+```sh
+cd frontend
+npm run lint                  # Prettier check; npm run format fixes it
+npx ng test --watch=false
+npm run build
+```
+
+`./mvnw test` also runs the AI eval set with the rule-based assistant (see [tests/ai_eval/README.md](tests/ai_eval/README.md)). GitHub Actions runs lint, tests and the frontend build on every push and pull request.
+
+### Docker
 
 One image holds both parts: Spring Boot serves the API and the built Angular app. It is a multi-stage build and runs as a non-root user.
 
@@ -49,62 +52,107 @@ docker run --rm -p 8090:8080 -v ctfhub-data:/data -e HUB_STATE_FILE=/data/hub-st
 # in Git Bash on Windows, put MSYS_NO_PATHCONV=1 in front, or /data is rewritten to a Windows path
 ```
 
+## Settings
+
+All are optional environment variables. For a local run you can also copy `.env.example` to `.env` (never committed), in the repository root or in `backend/`.
+
+| Variable | What it does | Default |
+|---|---|---|
+| `PORT` | port of the backend; the Docker image sets 8080 | `8081` |
+| `HUB_STATE_FILE` | JSON file that keeps the data over a restart; empty is off | empty |
+| `ASSISTANT_ADAPTER` | `rule-based` or `ollama` | `rule-based` |
+| `OLLAMA_URL` | where Ollama runs | `http://localhost:11434` |
+| `OLLAMA_MODEL` | model the assistant asks | `llama3.2` |
+| `OLLAMA_TIMEOUT_SECONDS` | how long to wait for an answer | `60` |
+
+The page in development always forwards to port 8081. If you change `PORT`, change `frontend/proxy.conf.json` too.
+
+## What it can do
+
+**The board**
+- Two demo events: one that is running now and one that is over. Every challenge is a card that is open, in progress, stuck or solved, with category, points, assignee, hours spent, an optional link and first blood.
+- Team score, a countdown to the start or end, and a pinned message for the team.
+- Filter by name, category, assignee, "only mine" or "hide solved"; sort by points or points per hour. Remembered per event.
+- The board reloads every 10 seconds and says so when the backend is away.
+
+**Working on a challenge**
+- Pick "I am" to get **My work**: your cards, suggestions for you and what you solved.
+- A work timer per card, kept in your own browser. Stopping it adds the time to the hours spent.
+- A note per card, with who changed it last. The page asks before you overwrite a teammate's newer note.
+- The last change to a card can be undone for 15 seconds.
+- A getting started card, a light theme and keyboard shortcuts.
+
+**Under the board** (each panel folds away)
+- Needs attention: long stuck challenges, overloaded players, valuable open challenges and unfinished work near the end.
+- Suggested plan: who could take which open challenge, and what nobody has time for.
+- Capacity per player, a burn-up chart with a forecast, a leaderboard with XP, levels and badges, and an activity feed.
+- After an event ends: a summary per category and per player, estimates against reality, and a Markdown download.
+
+**Admin mode** (a switch at the top of the page)
+- Add, edit and delete challenges, also up to 50 at once, one `name, category, points, estimate hours, link` per line.
+- Add, edit and delete events, pin a message, set each player's available hours.
+- Save the whole state to a file and load it back.
+
+**Assistant**
+- Answers questions about the current event, such as "who still has capacity?" or "which crypto challenges are stuck?", and shows which data each answer is based on. It only reads.
+- Rule-based by default: free, the same answer for the same data, and it knows a fixed set of question types.
+- Optional: a local model through [Ollama](https://ollama.com). Run `ollama pull llama3.2` and set `ASSISTANT_ADAPTER=ollama`. When Ollama does not answer, the rule-based assistant does and the panel says so. No paid API is used.
+
+**State file**
+- Without `HUB_STATE_FILE` every start gives fresh demo data. With it (for example `hub-state.json`, forward slashes also on Windows), the hub loads the file at start and writes it after every change. A file that cannot be read is left alone, and saving stays off until it is repaired or removed and the hub is restarted.
+
 ## API
+
+Errors come back as a ProblemDetail whose `detail` says in plain English what to change: 400 for a wrong request, 404 for something that does not exist. Endpoints marked "admin" are the ones admin mode uses; the server does not protect them.
 
 | Method | Path | What |
 |---|---|---|
 | GET | `/api/events` | all events |
 | GET | `/api/players` | the team |
 | GET | `/api/events/{id}/challenges` | the board of one event |
-| GET | `/api/events/{id}/capacity` | hours per player and for the team: available, spent, planned, remaining, overloaded |
-| GET | `/api/events/{id}/progress` | burn-up data: points solved per hour, in total and per category, and the points available |
-| POST | `/api/events/{id}/assistant` | ask the assistant a question; answers with text, the data it used and the adapter |
+| GET | `/api/events/{id}/capacity` | hours available, spent, planned and left, per player and for the team |
+| GET | `/api/events/{id}/progress` | burn-up data: points solved per hour, total and per category |
+| GET | `/api/events/{id}/game` | leaderboard with XP, levels and badges, and team milestones |
+| GET | `/api/events/{id}/activity` | the newest 50 changes |
+| GET | `/api/events/{id}/attention` | what needs attention now |
+| GET | `/api/events/{id}/plan` | suggested plan; changes nothing |
+| POST | `/api/events/{id}/assistant` | ask a question (at most 500 characters, optional `asker`) |
+| GET | `/api/events/{id}/notes` | notes per challenge id |
+| GET | `/api/events/{id}/notes/details` | notes with who wrote each one and when |
+| GET | `/api/events/{id}/pin` | the pinned message; 204 when there is none |
+| PUT | `/api/events/{id}/pin` | pin a message (at most 280 characters, optional `author`); a blank text removes it and gives 204 |
 | PUT | `/api/challenges/{id}` | change status, assignee, hours spent and first blood |
-| GET | `/api/events/{id}/game` | leaderboard with XP, levels and badges, and the team milestones |
-| GET | `/api/events/{id}/activity` | the newest 50 changes on the board: who did what, and when |
-| GET | `/api/events/{id}/attention` | what needs attention now: long stuck challenges, overloaded players, valuable open challenges and unfinished work near the end |
-| GET | `/api/events/{id}/plan` | suggestion of who could take which open challenge, and what nobody has time for; changes nothing |
-| GET | `/api/events/{id}/notes` | the notes of the challenges of one event, per challenge id |
-| GET | `/api/events/{id}/notes/details` | the same notes with who wrote each one last and when |
-| PUT | `/api/challenges/{id}/notes` | set or clear the note of a challenge (at most 2000 characters, optional `author`) |
-| GET | `/api/events/{id}/pin` | the message pinned for the team, with who and when; 204 when there is none |
-| PUT | `/api/events/{id}/pin` | pin a message (at most 280 characters, optional `author`); a blank text removes it. A button in admin mode |
-| GET | `/api/state` | admin: the whole state as one JSON object, to save as a file |
-| PUT | `/api/state` | admin: replace the whole state with a saved one (all or nothing) |
-| POST | `/api/events` | admin: add an event (name, start, end; at most 7 days) |
-| PUT | `/api/events/{id}` | admin: change the name and period of an event |
-| DELETE | `/api/events/{id}` | admin: delete an event with its challenges, notes and log (not the last one) |
-| POST | `/api/events/{id}/challenges` | admin: add a challenge (name, category, points, estimate, optional http(s) link) |
-| POST | `/api/events/{id}/challenges/bulk` | admin: add 1 to 50 challenges at once; all or nothing, the refusal names the line. In the page: one `name, category, points, estimate hours, link` per line, the link optional |
+| PUT | `/api/challenges/{id}/notes` | set or clear a note (at most 2000 characters, optional `author`) |
+| POST | `/api/events` | admin: add an event of at most 7 days; 201 |
+| PUT | `/api/events/{id}` | admin: change name and period |
+| DELETE | `/api/events/{id}` | admin: delete an event and everything on it, except the last event; 204 |
+| POST | `/api/events/{id}/challenges` | admin: add a challenge; 201 |
+| POST | `/api/events/{id}/challenges/bulk` | admin: add 1 to 50 challenges, all or nothing; a refusal names the line; 201 |
 | PUT | `/api/challenges/{id}/details` | admin: change name, category, points, estimate and link |
-| DELETE | `/api/challenges/{id}` | admin: delete a challenge |
-| PUT | `/api/players/{name}` | admin: set a player's available hours |
-
-Admin mode is a switch in the page, not security: there are no accounts, so anyone who can reach the API can call the admin endpoints. Do not put this on a public server as it is.
-
-## Assistant
-
-The chat panel answers questions about the current event, such as "who still has capacity?", "which crypto challenges are stuck?" or "what should we pick next?". Under every answer it shows which data the answer is based on.
-
-- **Rule-based (default):** free and always gives the same answer for the same data. It recognises a small set of question types.
-- **Ollama (optional):** a free model on your own PC. Install [Ollama](https://ollama.com), run `ollama pull llama3.2`, copy `.env.example` to `.env` and set `ASSISTANT_ADAPTER=ollama`. When Ollama is not running, the rule-based assistant answers and the panel says so.
-- **Keep the data over a restart (optional):** set `HUB_STATE_FILE=hub-state.json` in `.env`. The hub loads that JSON file at start and writes it after every change. Without it, each start begins with fresh demo data. A file that cannot be read is left alone and saving stays off until it is repaired or removed.
-- **Wrong requests:** every error answer is a ProblemDetail whose `detail` says in plain English what to change, for example `Event 99 does not exist.` (404) or `Hours spent must be a number from 0 to 1000.` (400).
-
-Both adapters can only read hub data through five read-only functions (`getChallenges`, `getCapacity`, `getProgress`, `getGame`, `getActivity`). No paid API is used.
-
-The eval set in `tests/ai_eval` checks the answers against fixed facts; see `tests/ai_eval/README.md`.
+| DELETE | `/api/challenges/{id}` | admin: delete a challenge; 204 |
+| PUT | `/api/players/{name}` | admin: set available hours |
+| GET | `/api/state` | admin: the whole state as one JSON object |
+| PUT | `/api/state` | admin: replace the whole state, all or nothing; 204 |
 
 ## Keyboard shortcuts
 
-Press `?` on the board for the list. `j` and `k` move between cards, `o` `p` `x` `s` set the status of the focused card, `m` assigns it to you (pick "I am" first), `b` toggles first blood and `/` jumps to the assistant.
+| Key | What |
+|---|---|
+| `j` `k` | next or previous card |
+| `o` `p` `x` `s` | set the focused card to open, in progress, stuck or solved |
+| `m` | assign the focused card to me (pick "I am" first) |
+| `b` | toggle first blood on a solved card |
+| `z` | undo the last change to a card |
+| `/` | go to the assistant question box |
+| `?` | show or hide the help, where shortcuts can also be switched off |
+| `Esc` | close the help |
 
-## Lint and tests
+## Known limits
 
-```sh
-cd backend && ./mvnw test
-cd frontend && npm run lint          # Prettier check; npm run format fixes it
-cd frontend && npx ng test --watch=false
-```
+- No login. Admin mode is a view, not security: anyone who can reach the API can change or replace everything. Do not put this on a public server as it is.
+- Data lives in memory unless the state file is set.
+- Run one backend instance: each instance has its own data.
+- The assistant is rule-based by default and only understands the question types it knows.
+- The check before overwriting a note happens in the page; the API keeps the last write.
 
-`./mvnw test` also runs the AI eval set with the rule-based assistant. GitHub Actions runs all of this on every push (`.github/workflows/ci.yml`).
+Not built yet: importing events from CTFtime, claiming a challenge so two people do not work on the same one, a writeup per challenge, team accounts, and deployment to AWS and Kubernetes.
