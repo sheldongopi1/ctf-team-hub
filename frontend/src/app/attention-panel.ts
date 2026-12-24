@@ -5,6 +5,7 @@ import { AttentionItem } from './hub.service';
 const LABELS: Record<AttentionItem['kind'], string> = {
   STUCK_LONG: 'Stuck',
   OVERLOADED: 'Overloaded',
+  LONG_TIMER: 'Long timer',
   UNASSIGNED_VALUE: 'Open',
   ENDING_SOON: 'Ending soon',
 };

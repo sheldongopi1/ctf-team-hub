@@ -40,6 +40,7 @@ li {
 
 li[data-kind='STUCK_LONG'],
 li[data-kind='OVERLOADED'],
+li[data-kind='LONG_TIMER'],
 li[data-kind='ENDING_SOON'] {
   border-left-color: var(--danger);
 }

@@ -162,7 +162,7 @@ export interface Pin {
 
 /** One thing the team should look at now. The backend decides what is on the list. */
 export interface AttentionItem {
-  kind: 'STUCK_LONG' | 'OVERLOADED' | 'UNASSIGNED_VALUE' | 'ENDING_SOON';
+  kind: 'STUCK_LONG' | 'OVERLOADED' | 'LONG_TIMER' | 'UNASSIGNED_VALUE' | 'ENDING_SOON';
   subject: string;
   text: string;
 }
