@@ -24,6 +24,9 @@ FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 COPY --from=backend /backend/target/ctf-team-hub-api-*.jar app.jar
+# A folder the app may write to, for the optional state file (HUB_STATE_FILE=/data/hub-state.json)
+RUN mkdir /data && chown app:app /data
+VOLUME /data
 USER app
 # AWS App Runner (and most hosts) expect the app on 8080 inside the container
 ENV PORT=8080

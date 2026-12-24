@@ -266,6 +266,18 @@ Round six is built, browser-checked and pushed. What to know:
 - **A saved state gets an optional `noteDetails` map.** Version stays 1; older files load with
   no author and no time.
 
+### Q17. Round seven (24 Dec 2026)
+
+- **Collapsible panels with a jump bar** (R27, building): nine panels under the board is a
+  long scroll. Pick: build, everything expanded by default. Case against: one more thing to
+  click, and a collapsed panel can hide something that needs attention.
+- **The assistant answers from the plan and the attention list** (R28, building). Pick: build,
+  so the assistant knows what the panels know. Case against: more rules to keep in order.
+- **The activity log covers every board change, with a filter** (R29, building); hours are
+  not logged, on purpose, or the timer would flood it. Pick: build.
+  Case against: a busy log pushes the solves out of sight, hence the filter.
+- **Docker image keeps its data** (R30, mine): a writable `/data` volume for the state file.
+
 ## Answered
 
 (none yet)

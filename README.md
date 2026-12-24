@@ -44,6 +44,9 @@ One image holds both parts: Spring Boot serves the API and the built Angular app
 ```sh
 docker build -t ctf-team-hub .
 docker run --rm -p 8090:8080 ctf-team-hub   # open http://localhost:8090
+# keep the data over a restart: a named volume and the state file in it
+docker run --rm -p 8090:8080 -v ctfhub-data:/data -e HUB_STATE_FILE=/data/hub-state.json ctf-team-hub
+# in Git Bash on Windows, put MSYS_NO_PATHCONV=1 in front, or /data is rewritten to a Windows path
 ```
 
 ## API

@@ -30,7 +30,8 @@ running and next.
   `flamboyant` (allowed now); never merge to `main`, deploy, or spend money. No long test
   runs; GitHub CI is out of minutes, local checks decide.
 - Round three R15 to R17 (Q13) is done, browser-checked and pushed. Round four R18 to R20
-  (Q14) too. Round five R21 to R23 (Q15) too. Round six R24 to R26 (Q16) too; no builder is running.
+  (Q14) too. Round five R21 to R23 (Q15) too. Round six R24 to R26 (Q16) too. Round seven R27 to R29 (Q17) is with three builders; R30
+  (Docker volume) is mine.
   In the browser pane a scripted `focus()` does not fire the focus event; dispatch it yourself. Note: `preview_start backend` moves
   the browser tab to port 8081, so navigate back to 4200 afterwards. For builders:
   worktrees under `.claude/worktrees/`. Take each commit with `git cherry-pick`, run the tests, use it in the
