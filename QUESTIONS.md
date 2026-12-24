@@ -639,6 +639,47 @@ Built, checked and pushed: R61 to R63.
   took half-hour steps while the server takes any value, so a bulk-added 0.25 h could not
   be edited. Fixed.
 
+### Q30. Round nineteen (24 Dec 2026)
+
+Built, checked and pushed: R64 to R67.
+
+- **Review of the page's state handling (R64).** Eighteen defects in how features interact,
+  fixed with 23 new tests; no existing test changed. The ones that could give wrong data:
+  two quick changes on one card (the second put the old value back; saves are now queued
+  per card), a refresh that answered after a save and put the old card back, the edit form
+  saving into an event you had left, a double click adding two events, a held-down key
+  saving over and over, and the board no longer refreshing after you used a dropdown
+  (it kept the focus). Seen in the browser: assignee then status without waiting both
+  landed; the edit form and undo still work.
+  **A warning about the tests themselves:** on this PC the test runner's cache
+  (`frontend/node_modules/.vitest-cache`) served old code once and reported green on it.
+  Delete that folder before trusting a run. I do so before every check now.
+  **Reported, not changed; your decision:**
+  1. Undo can overwrite a teammate's change made within its 15 seconds (a comment in the
+     code says this is deliberate). More general: every save sends all four values of a
+     card, so a page that has not refreshed yet overwrites the other fields. A real fix is
+     a partial update or a version check in the backend.
+  2. If somebody deletes the event you are on, the page says "Is the backend running?"
+     every 10 seconds until you pick another event. The event list is never refreshed.
+  3. A text or number field that keeps the focus still pauses the refresh.
+  4. A second team change (add, rename, remove a player) while the first is in flight is
+     ignored without a message.
+- **Backend loose ends (R65):** failed saves retry every 30 seconds; temp files of a crash
+  are cleaned at start; a file with duplicate or refused player names, or an unsolved
+  challenge with a solve time, is refused on load (hand-edited files only); the assistant
+  answers 404 instead of 500 when its event or player disappears mid-question.
+- **History on the card (R66, R67).** Each card has a "History" section from the activity
+  log. The page's feed holds only the newest 50 entries of an event, so when the feed is
+  full a card fetches its own full history when you open it (new endpoint
+  `GET /api/challenges/{id}/activity`). Seen in the browser with 64 entries: a card with
+  nothing in the feed showed "History", and "History · 4" after opening.
+  With a full feed every card shows a History line. The page learns "this card may have
+  history" through a small trick in `card-history.ts` (a map that answers for unknown ids),
+  chosen so the page file did not have to change during its review; a plain flag from the
+  page would be clearer. Your call.
+- **Seen while checking:** undoing right after two quick changes takes both back, not only
+  the last one. Coherent, but different from "undo covers the last change".
+
 ## Answered
 
 (none yet)

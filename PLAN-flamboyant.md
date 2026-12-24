@@ -228,6 +228,10 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R61 | Review of timers, players and state file: five defects fixed (Q29) | `EventStore`, `PlayerName` | done |
 | R62 | README checked against the code (Q29) | `README.md` | done |
 | R63 | Other tabs follow player changes; compact save warning (Q29) | `app.ts`, `save-status.*` | done |
+| R64 | Review of the page's state handling: eighteen defects fixed (Q30) | `app.ts` | done |
+| R65 | Backend loose ends: save retry, temp files, stricter load (Q30) | `StateFile`, `EventStore` | done |
+| R66 | History on the card (Q30) | new `card-history.*` | done |
+| R67 | Full history per challenge on open (Q30) | `EventController`, `card-history.*` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

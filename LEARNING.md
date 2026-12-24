@@ -334,3 +334,11 @@
 - De reviewer kreeg van mij geen lijst met vermoedens, alleen de code en de soorten fouten. Daardoor zocht hij zelf, in plaats van mijn idee te bevestigen.
 - Duizenden willekeurige reeksen handelingen, met na elke stap opslaan en opnieuw laden, vinden fouten die ik met de hand niet bedenk.
 - Volgende keer plan ik zo'n review na elke drie rondes in, niet pas na vier rondes bouwen.
+
+## Ronde negentien: de pagina als één programma lezen (24 december 2026)
+
+- Een review van de hele pagina vond achttien fouten in hoe onderdelen op elkaar ingrijpen, en elke kaart heeft nu een eigen geschiedenis.
+- Elke functie was los getest en werkte. De fouten zaten ertussen: twee snelle wijzigingen op één kaart, of een verversing die een oud antwoord over een nieuwe opslag heen zet.
+- Opslaan per kaart gaat nu in een rij, zodat de tweede wijziging voortbouwt op het antwoord van de eerste.
+- De testrunner gaf één keer groen op oude code uit zijn cache. Een groene test bewijst alleen iets als ik zeker weet welke code er draaide.
+- Volgende keer stuur ik per veld alleen de waarde die veranderd is naar de server. Alles meesturen is de bron van de meeste van deze fouten.
