@@ -32,6 +32,19 @@ describe('SaveStatus', () => {
     expect(el.querySelector('button')).toBeNull();
   });
 
+  it('shows one short line and keeps the rest closed under "What to do"', async () => {
+    await show('Disk full.');
+
+    const details = el.querySelector('details')!;
+    expect(el.querySelector('.warning > p')?.textContent).toBe(
+      'Changes are not being saved to disk.',
+    );
+    expect(details.open).toBe(false);
+    expect(details.querySelector('summary')?.getAttribute('aria-label')).toBe('What to do');
+    expect(details.querySelector('p')?.textContent).toContain('Disk full. Ask an admin');
+    expect(el.querySelector('.warning')?.closest('[role=status]')).not.toBeNull();
+  });
+
   it('leaves the text alone while the error stays the same, so it is not read again', async () => {
     await show('Disk full.');
     let changes = 0;

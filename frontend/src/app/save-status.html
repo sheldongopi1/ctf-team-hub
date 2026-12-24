@@ -3,10 +3,18 @@
   <!-- Read in every state: it has to see the error to know later that it went away. -->
   @let back = recovered();
   @if (error(); as text) {
-    <p class="warning">
-      Changes are not being saved to disk. {{ text }} Ask an admin to check the hub, and download
-      the state from the Admin panel to be safe.
-    </p>
+    <div class="warning">
+      <p>Changes are not being saved to disk.</p>
+      <!-- Closed, so the sticky warning does not lie over the board. -->
+      <details>
+        <!-- The label comes from the CSS, so the text stays one readable sentence. -->
+        <summary aria-label="What to do"></summary>
+        <p>
+          {{ text }} Ask an admin to check the hub, and download the state from the Admin panel to
+          be safe.
+        </p>
+      </details>
+    </div>
   } @else if (back) {
     <p class="visually-hidden">Saving works again.</p>
   }

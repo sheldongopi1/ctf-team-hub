@@ -121,9 +121,10 @@ button[type='submit'] {
   gap: 0.5rem;
 }
 
+/* Wide enough a basis that on a phone the buttons go under the field, not beside a long name. */
 .players label,
 .rename-form {
-  flex: 1 1 8rem;
+  flex: 1 1 12rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }

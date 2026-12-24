@@ -244,8 +244,15 @@ export class App {
     Object.fromEntries((this.game()?.leaderboard ?? []).map((score) => [score.name, score.level])),
   );
   private celebrationTimer?: ReturnType<typeof setTimeout>;
-  /** One step only. `before` is the card as it was; null when there is nothing left to undo. */
-  protected readonly undoBar = signal<{ text: string; before: Challenge | null } | null>(null);
+  /**
+   * One step only. `before` is the card as it was; null when there is nothing left to undo.
+   * `after` is the assignee the step gave the card, which the text can name.
+   */
+  protected readonly undoBar = signal<{
+    text: string;
+    before: Challenge | null;
+    after?: string | null;
+  } | null>(null);
   private undoTimer?: ReturnType<typeof setTimeout>;
   private focusBeforeHelp: HTMLElement | null = null;
 
@@ -336,6 +343,41 @@ export class App {
     }
   }
 
+  /** Takes over what was changed to the team in another tab or browser. */
+  private refreshPlayers(): void {
+    const known = this.players();
+    this.hub.getPlayers().subscribe({
+      next: (players) => {
+        // An answer from before a change made here is old news, and one that overtakes
+        // that change would call the renamed "I am" gone. Nor may it replace the options
+        // of a select that was opened meanwhile. The next refresh asks again.
+        if (this.players() !== known || this.changingTeam || this.fieldFocused()) {
+          return;
+        }
+        // The backend sends the same list in the same order while nothing changed.
+        if (JSON.stringify(players) === JSON.stringify(known)) {
+          return;
+        }
+        const me = this.me();
+        this.setPlayers(players);
+        if (me && !this.me()) {
+          this.warn(`${me} is no longer a player, so "I am" was reset.`);
+        }
+        const bar = this.undoBar();
+        const named = [bar?.before?.assignee, bar?.after];
+        if (named.some((name) => name && !players.some((p) => p.name === name))) {
+          this.leaveUndoBar();
+        }
+      },
+      // Silent: the list stays as it was, and the board reports a backend that is away.
+      error: () => {},
+    });
+  }
+
+  private fieldFocused(): boolean {
+    return ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName ?? '');
+  }
+
   /**
    * Loads the board again without clearing it, so a teammate's change shows up by itself.
    * It waits while the tab is hidden, and while a field has the focus, so it never
@@ -350,11 +392,11 @@ export class App {
       return;
     }
     const eventId = this.selectedEventId();
-    const editing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName ?? '');
-    if (eventId === null || document.hidden || editing) {
+    if (eventId === null || document.hidden || this.fieldFocused()) {
       return;
     }
     this.reload(eventId);
+    this.refreshPlayers();
   }
 
   /** Asks the backend for the board and its numbers again, keeping what is on screen meanwhile. */
@@ -1089,7 +1131,7 @@ export class App {
     if (!announced) {
       this.announcement.set(text);
     }
-    this.showUndoBar({ text, before }, UNDO_MS);
+    this.showUndoBar({ text, before, after: after.assignee }, UNDO_MS);
   }
 
   private confirmUndone(challengeId: number): void {
@@ -1104,7 +1146,7 @@ export class App {
     }
   }
 
-  private showUndoBar(bar: { text: string; before: Challenge | null }, ms: number): void {
+  private showUndoBar(bar: NonNullable<ReturnType<typeof this.undoBar>>, ms: number): void {
     this.hideUndoBar();
     this.undoBar.set(bar);
     this.undoTimer = setTimeout(() => this.leaveUndoBar(), ms);

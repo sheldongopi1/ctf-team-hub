@@ -7,4 +7,27 @@
   /* It can stay in view over the board, so it has to stand apart from it. */
   box-shadow: 0 6px 20px rgb(0 0 0 / 50%);
   overflow-wrap: anywhere;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+p {
+  margin: 0;
+}
+
+summary {
+  cursor: pointer;
+}
+
+summary::after {
+  content: 'What to do';
+  text-decoration: underline;
+}
+
+/* Opened, the advice gets the full width under the short line. */
+details[open] {
+  flex-basis: 100%;
 }

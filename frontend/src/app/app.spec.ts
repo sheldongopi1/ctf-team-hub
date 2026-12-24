@@ -133,6 +133,10 @@ const savingFine: HttpInterceptorFn = (request, next) =>
     ? of(new HttpResponse({ body: { file: false, lastSaved: null, lastError: null } }))
     : next(request);
 
+/** A refresh also asks for the players; outside the tests about them, nothing changed. */
+const samePlayers = (http: HttpTestingController, fixture: ComponentFixture<App>) =>
+  http.expectOne('/api/players').flush(fixture.componentInstance['players']());
+
 // The board filter is remembered in sessionStorage; no test may inherit another's choice.
 beforeEach(() => sessionStorage.clear());
 
@@ -403,6 +407,7 @@ describe('App', () => {
 
   it("refreshes by itself, shows a teammate's solve and celebrates it", async () => {
     fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
 
     http
       .expectOne('/api/events/1/challenges')
@@ -436,6 +441,7 @@ describe('App', () => {
 
   it('drops the unreachable message when a refresh works again', async () => {
     fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
     http.expectOne('/api/events/1/challenges').error(new ProgressEvent('error'));
     http.expectOne('/api/events/1/capacity').flush(capacity);
     http.expectOne('/api/events/1/progress').flush(progress(100));
@@ -448,6 +454,7 @@ describe('App', () => {
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
 
     fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
     http.expectOne('/api/events/1/challenges').flush([challenge(1, 'Cookie Monster', {})]);
     http.expectOne('/api/events/1/capacity').flush(capacity);
     http.expectOne('/api/events/1/progress').flush(progress(100));
@@ -993,6 +1000,120 @@ describe('App', () => {
     });
   });
 
+  describe('players changed in another tab', () => {
+    const sheldon = { name: 'Sheldon', availableHours: 10 };
+    const maya = { name: 'Maya', availableHours: 8 };
+    const robin = { name: 'Robin', availableHours: 8 };
+    const reset = 'Maya is no longer a player, so "I am" was reset.';
+    const options = (selector: string) =>
+      [...el.querySelector<HTMLSelectElement>(selector)!.options].map((o) => o.text.trim());
+    const picked = () => el.querySelector<HTMLSelectElement>('.me-picker')!.value;
+    const notice = () => el.querySelector('app-page-notice')?.textContent;
+
+    /** A refresh whose players request is left for the test to answer. */
+    const refresh = () => {
+      fixture.componentInstance.refresh();
+      http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush(notes);
+      http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
+      return http.expectOne('/api/players');
+    };
+    const pickMaya = async () => {
+      change('.me-picker', 'Maya');
+      fixture.componentInstance['setFilter']({
+        category: 'ALL',
+        onlyMine: false,
+        search: '',
+        assignee: 'Maya',
+      });
+      await fixture.whenStable();
+    };
+
+    it('updates the lists, resets a missing "I am" once and lets the filter go', async () => {
+      await pickMaya();
+
+      refresh().flush([sheldon, robin]);
+      await fixture.whenStable();
+
+      expect(options('.me-picker')).toEqual(['Not set', 'Sheldon', 'Robin']);
+      expect(options('article[data-id="3"] .assignee')).toEqual(['Nobody', 'Sheldon', 'Robin']);
+      expect(picked()).toBe('');
+      expect(localStorage.getItem('ctfhub.me')).toBeNull();
+      expect(el.querySelector<HTMLSelectElement>('app-board-filter .assignee')!.value).toBe('ALL');
+      expect(columns()[0]).toContain('Stack Smash');
+      expect(notice()).toContain(reset);
+
+      el.querySelector<HTMLButtonElement>('app-page-notice button')!.click();
+      refresh().flush([sheldon, robin]);
+      await fixture.whenStable();
+
+      expect(notice()).toBeUndefined();
+    });
+
+    it('does nothing for the same list or a failed request', async () => {
+      await pickMaya();
+
+      refresh().flush([sheldon, maya]);
+      refresh().flush({}, { status: 500, statusText: 'Error' });
+      await fixture.whenStable();
+
+      expect(picked()).toBe('Maya');
+      expect(options('.me-picker')).toEqual(['Not set', 'Sheldon', 'Maya']);
+      expect(notice()).toBeUndefined();
+      expect(el.querySelector('[role=alert]')).toBeNull();
+    });
+
+    it('leaves the options alone when a select got the focus while it was asked', async () => {
+      document.body.append(el);
+      const request = refresh();
+      el.querySelector<HTMLSelectElement>('.me-picker')!.focus();
+
+      request.flush([sheldon]);
+      await fixture.whenStable();
+
+      expect(options('.me-picker')).toEqual(['Not set', 'Sheldon', 'Maya']);
+      el.remove();
+    });
+
+    it('ignores an answer from before the hours were changed here', async () => {
+      const request = refresh();
+      fixture.componentInstance['players'].set([sheldon, { ...maya, availableHours: 12 }]);
+
+      request.flush([sheldon]);
+      await fixture.whenStable();
+
+      expect(options('.me-picker')).toEqual(['Not set', 'Sheldon', 'Maya']);
+    });
+
+    it('closes the undo bar when its step names a player who is gone', async () => {
+      change('section:nth-of-type(2) .assignee', 'Maya');
+      http
+        .expectOne('/api/challenges/2')
+        .flush(challenge(2, 'Baby RSA', { status: 'IN_PROGRESS', assignee: 'Maya' }));
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush(notes);
+      http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
+      await fixture.whenStable();
+
+      refresh().flush([sheldon, maya, robin]);
+      await fixture.whenStable();
+      expect(el.querySelector('app-undo-bar')).not.toBeNull();
+
+      refresh().flush([sheldon, robin]);
+      await fixture.whenStable();
+      expect(el.querySelector('app-undo-bar')).toBeNull();
+    });
+  });
+
   it('shows the activity feed and no loading text once everything has arrived', () => {
     expect(el.querySelector('app-activity-panel')?.textContent).toContain(
       'Sheldon solved Cookie Monster (+100 points)',
@@ -1068,6 +1189,7 @@ describe('App', () => {
     it('saves me as the assignee with "Assign to me"', async () => {
       change('.me-picker', 'Maya');
       fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
       http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
       http.expectOne('/api/events/1/capacity').flush(capacity);
       http.expectOne('/api/events/1/progress').flush(progress(100));
@@ -1118,6 +1240,7 @@ describe('App', () => {
       reason: 'Maya has the most time left (6 h).',
     });
     fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
     http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
     flushNumbers({
       suggestions: [suggested(3, 'Stack Smash'), suggested(99, 'Deleted')],
@@ -1429,6 +1552,7 @@ describe('App', () => {
     /** A refresh where the board does not arrive but the panels still do. */
     const loseBoard = async () => {
       fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
       http.expectOne('/api/events/1/challenges').error(lost());
       flushPanels();
       await fixture.whenStable();
@@ -1512,6 +1636,7 @@ describe('App', () => {
 
     it('also goes offline when a proxy answers that the backend is away', async () => {
       fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
       http
         .expectOne('/api/events/1/challenges')
         .flush('Bad Gateway', { status: 502, statusText: 'Bad Gateway' });
@@ -1526,6 +1651,7 @@ describe('App', () => {
       await loseBoard();
 
       fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
       http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
       flushPanels();
       await fixture.whenStable();
@@ -1566,6 +1692,7 @@ describe('App', () => {
 
     it('says it is the notes, not the board', async () => {
       fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
       http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
       http.expectOne('/api/events/1/capacity').flush(capacity);
       http.expectOne('/api/events/1/progress').flush(progress(100));
@@ -2194,6 +2321,7 @@ describe('App', () => {
     };
     const refreshWithFailure = async (failing: string, status = 500) => {
       fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
       http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
       answerNumbers(1, failing, status);
       await fixture.whenStable();
@@ -2323,6 +2451,7 @@ describe('the pinned message on the page', () => {
   };
   const refresh = async (answer: (url: string) => void) => {
     fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
     flushRest();
     answer('/api/events/1/pin');
     await fixture.whenStable();
@@ -2637,6 +2766,7 @@ describe('work timers on the server', () => {
     expect(running()).toBeUndefined();
 
     fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
     flushBoard({ 2: ago(60_000) });
     await fixture.whenStable();
 
@@ -2800,6 +2930,7 @@ describe('work timers on the server', () => {
     expect(button().textContent).toContain('Start timer');
 
     fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
     flushBoard({ 2: ago(60_000) });
     await fixture.whenStable();
     await click();
@@ -2988,6 +3119,7 @@ describe('the save status on the page', () => {
   };
   const refresh = () => {
     fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
     flushBoard([]);
   };
 
