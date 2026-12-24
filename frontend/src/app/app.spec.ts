@@ -1293,6 +1293,140 @@ describe('App', () => {
     });
   });
 
+  describe('notes the server cannot give', () => {
+    const fail = { status: 500, statusText: 'Server Error' };
+    const alert = () => el.querySelector('[role=alert] span')?.textContent;
+
+    it('says it is the notes, not the board', async () => {
+      fixture.componentInstance.refresh();
+      http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush('boom', fail);
+      http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
+      await fixture.whenStable();
+
+      expect(alert()).toBe(
+        'Could not load the notes. The board still works; reload the page to try again.',
+      );
+    });
+
+    it('says the same for the note details', async () => {
+      const section = el.querySelector<HTMLDetailsElement>('article[data-id="4"] .notes')!;
+      const opened = new Promise((done) =>
+        section.addEventListener('toggle', done, { once: true }),
+      );
+      section.open = true;
+      await opened;
+      http.expectOne('/api/events/1/notes/details').flush('boom', fail);
+      await fixture.whenStable();
+
+      expect(alert()).toContain('Could not load the notes.');
+    });
+  });
+
+  describe('getting started', () => {
+    const welcome = () => el.querySelector('app-getting-started');
+    const click = async (root: HTMLElement, selector: string) => {
+      root.querySelector<HTMLButtonElement>(selector)!.click();
+      await fixture.whenStable();
+    };
+
+    /** The page as a new visit would build it, with what the browser remembers by now. */
+    const visitAgain = async () => {
+      const page = TestBed.createComponent(App);
+      http.expectOne('/api/events').flush([]);
+      http.expectOne('/api/players').flush([]);
+      await page.whenStable();
+      return page.nativeElement as HTMLElement;
+    };
+
+    // Focus only works on elements that are in the document.
+    beforeEach(() => document.body.append(el));
+    afterEach(() => el.remove());
+
+    it('shows on a first visit, between the header controls and the board filter', () => {
+      const follows = (a: string, b: string) =>
+        el.querySelector(a)!.compareDocumentPosition(el.querySelector(b)!) &
+        Node.DOCUMENT_POSITION_FOLLOWING;
+      expect(follows('.event', 'app-getting-started')).toBeTruthy();
+      expect(follows('app-getting-started', 'app-board-filter')).toBeTruthy();
+      expect(welcome()?.textContent).toContain('Getting started');
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('stays away after Dismiss, also on the next visit', async () => {
+      await click(el, '.close-welcome');
+
+      expect(welcome()).toBeNull();
+      expect(localStorage.getItem('ctfhub.welcome')).toBe('1');
+      expect(document.activeElement).toBe(el.querySelector('.help-button'));
+      expect((await visitAgain()).querySelector('app-getting-started')).toBeNull();
+    });
+
+    it('moves the focus to "I am" for "Choose your name"', async () => {
+      await click(el, '.choose-name');
+
+      expect(document.activeElement).toBe(el.querySelector('.me-picker'));
+    });
+
+    it('opens the shortcuts, and comes back from there', async () => {
+      await click(el, '.close-welcome');
+      await click(el, '.help-button');
+      await click(el, '.show-welcome');
+
+      expect(welcome()).not.toBeNull();
+      expect(el.querySelector('.help')).toBeNull();
+      expect(localStorage.getItem('ctfhub.welcome')).toBeNull();
+    });
+
+    it('opens the existing shortcuts dialog from the card', async () => {
+      await click(el, '.show-shortcuts');
+
+      expect(el.querySelector('.help [id=help-title]')).not.toBeNull();
+    });
+
+    it('still shows, and can be dismissed, when storage throws for it', async () => {
+      const real = {
+        get: Storage.prototype.getItem,
+        set: Storage.prototype.setItem,
+      };
+      const refuse = (key: string) => {
+        if (key === 'ctfhub.welcome') {
+          throw new Error('refused');
+        }
+      };
+      const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (
+        this: Storage,
+        key: string,
+      ) {
+        refuse(key);
+        return real.get.call(this, key);
+      });
+      const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+        this: Storage,
+        key: string,
+        value: string,
+      ) {
+        refuse(key);
+        real.set.call(this, key, value);
+      });
+      try {
+        const root = await visitAgain();
+        expect(root.querySelector('app-getting-started')).not.toBeNull();
+
+        await click(root, '.close-welcome');
+        expect(root.querySelector('app-getting-started')).toBeNull();
+      } finally {
+        get.mockRestore();
+        set.mockRestore();
+      }
+    });
+  });
+
   describe('polish', () => {
     const press = (key: string) =>
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));

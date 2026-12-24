@@ -33,6 +33,7 @@ import { Celebration, ChallengeCard, NoteChange, STATUSES, formatNoteTime } from
 import { EventCountdown } from './event-countdown';
 import { EventSummary } from './event-summary';
 import { GameChanges, NO_CHANGES, gameChanges } from './game-changes';
+import { GettingStarted, rememberWelcome, welcomeDismissed } from './getting-started';
 import {
   Activity,
   AttentionItem,
@@ -62,6 +63,8 @@ import { UndoBar, changeSentence } from './undo-bar';
 import { dropTimer, solvedChange } from './work-timer';
 
 const UNREACHABLE = 'Could not load the board. Is the backend running?';
+const NOTES_FAILED =
+  'Could not load the notes. The board still works; reload the page to try again.';
 /** How often the board asks the backend for changes made by teammates. */
 const REFRESH_MS = 10_000;
 /** How long the last change can be taken back, and how long "Undone." stays. */
@@ -105,6 +108,7 @@ type PanelKey = keyof typeof PANEL_NOUNS;
     DatePipe,
     EventCountdown,
     EventSummary,
+    GettingStarted,
     LeaderboardPanel,
     MyWorkPanel,
     PanelFailure,
@@ -154,6 +158,8 @@ export class App {
   protected readonly me = signal(localStorage.getItem(ME_KEY) ?? '');
   protected readonly shortcutsOn = signal(localStorage.getItem(SHORTCUTS_KEY) !== 'off');
   protected readonly helpOpen = signal(false);
+  /** True while the Getting started card is on the page. */
+  protected readonly welcome = signal(!welcomeDismissed());
   /** The card that was just solved, for a moment, so it can play its animation. */
   protected readonly celebration = signal<{ id: number; kind: Celebration } | null>(null);
   /** Read out by screen readers, so the celebration is not only visual. */
@@ -327,6 +333,16 @@ export class App {
     }
   }
 
+  /** Only the notes are missing, so do not blame the whole board. */
+  private notesFailed(response: HttpErrorResponse): void {
+    if (isConnectionFailure(response)) {
+      this.loadFailed(response);
+    } else if (this.error() !== UNREACHABLE) {
+      // A board that failed too is the bigger news, and "the board still works" would be untrue.
+      this.error.set(NOTES_FAILED);
+    }
+  }
+
   /** A change was not accepted: show the server's reason, or what went wrong without one. */
   private saveFailed(response: HttpErrorResponse, what: string, fallback: string): void {
     this.goOfflineIfCutOff(response);
@@ -447,7 +463,7 @@ export class App {
           this.noteDetails.set(details);
         }
       },
-      error: (response: HttpErrorResponse) => this.loadFailed(response),
+      error: (response: HttpErrorResponse) => this.notesFailed(response),
     });
   }
 
@@ -811,6 +827,23 @@ export class App {
     );
   }
 
+  protected focusMePicker(): void {
+    this.host.querySelector<HTMLElement>('.me-picker')?.focus();
+  }
+
+  protected dismissWelcome(): void {
+    rememberWelcome(true);
+    this.welcome.set(false);
+    // The Dismiss button is about to go; park the focus where the card can be opened again.
+    this.host.querySelector<HTMLElement>('.help-button')?.focus();
+  }
+
+  protected showWelcome(): void {
+    rememberWelcome(false);
+    this.welcome.set(true);
+    this.toggleHelp(false);
+  }
+
   protected onKey(event: KeyboardEvent): void {
     const shortcut = shortcutFor(event);
     if (!shortcut) {
@@ -974,7 +1007,7 @@ export class App {
           this.notes.set(notes);
         }
       },
-      error: (response: HttpErrorResponse) => this.loadFailed(response),
+      error: (response: HttpErrorResponse) => this.notesFailed(response),
     });
     if (this.noteDetailsWanted) {
       this.loadNoteDetails(eventId);

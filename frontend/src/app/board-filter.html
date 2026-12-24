@@ -67,7 +67,8 @@
   <!-- Always in the page, so role="status" reads the count out, also the first time. -->
   <p role="status">
     @if (isFiltering(filter())) {
-      <span class="count">Showing {{ shown() }} of {{ total() }}</span> challenges.
+      <span class="count">Showing {{ shown() }} of {{ total() }}</span>
+      {{ total() === 1 ? 'challenge' : 'challenges' }}.
     }
   </p>
   @if (isFiltering(filter())) {

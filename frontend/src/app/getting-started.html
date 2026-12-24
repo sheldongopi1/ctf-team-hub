@@ -1,0 +1,31 @@
+<aside aria-label="Getting started" [class.collapsed]="allDone()">
+  @if (allDone()) {
+    <p class="summary">Getting started: 2 of 2 done.</p>
+  } @else {
+    <h2>Getting started</h2>
+  }
+  <button type="button" class="close-welcome" (click)="dismiss.emit()">Dismiss</button>
+  @if (!allDone()) {
+    <ol>
+      <li>
+        Say who you are: <strong>{{ done().name ? 'Done' : 'To do' }}</strong>
+        <button type="button" class="choose-name" (click)="chooseName.emit()">
+          Choose your name
+        </button>
+      </li>
+      <li>
+        Pick up a challenge: <strong>{{ done().pickedUp ? 'Done' : 'To do' }}</strong
+        >. Set a card to In progress, or “Assign to me” in My work.
+      </li>
+      <li>Track your time: Start timer adds your hours.</li>
+      <li>Stopping? Leave a note on the card.</li>
+      <li>
+        Know the shortcuts
+        <button type="button" class="show-shortcuts" (click)="showShortcuts.emit()">
+          Show shortcuts
+        </button>
+      </li>
+    </ol>
+    <p class="again">You can open this again from Shortcuts.</p>
+  }
+</aside>

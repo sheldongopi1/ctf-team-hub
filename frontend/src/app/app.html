@@ -48,6 +48,16 @@
     <button type="button" class="help-button" (click)="toggleHelp()">Shortcuts <kbd>?</kbd></button>
   </div>
 
+  @if (welcome() && !unreachable()) {
+    <app-getting-started
+      [me]="me()"
+      [challenges]="challenges() ?? []"
+      (chooseName)="focusMePicker()"
+      (showShortcuts)="toggleHelp(true)"
+      (dismiss)="dismissWelcome()"
+    />
+  }
+
   <div class="notices">
     <!-- Always in the page, so screen readers notice when the text appears. -->
     <div role="status">
@@ -299,6 +309,9 @@
         />
         Shortcuts on (the ? key always works)
       </label>
+      <button type="button" class="show-welcome" (click)="showWelcome()">
+        Show getting started again
+      </button>
       <button type="button" class="close primary" (click)="toggleHelp(false)">Close</button>
     </div>
   }

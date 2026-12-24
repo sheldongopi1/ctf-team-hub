@@ -232,6 +232,17 @@ describe('BoardFilterBar', () => {
     expect(changes).toEqual([NO_FILTER]);
   });
 
+  it('uses the singular for an event with one challenge', async () => {
+    fixture.componentRef.setInput('filter', { ...NO_FILTER, hideSolved: true });
+    fixture.componentRef.setInput('total', 1);
+    fixture.componentRef.setInput('shown', 1);
+    await fixture.whenStable();
+
+    expect(el.querySelector('[role=status]')!.textContent?.trim()).toBe(
+      'Showing 1 of 1 challenge.',
+    );
+  });
+
   it('reports a new sort order', () => {
     let order = '';
     fixture.componentInstance.sortChanged.subscribe((sort) => (order = sort));
