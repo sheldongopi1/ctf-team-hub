@@ -6,3 +6,7 @@
 
 # Worktrees of background builders
 .claude/worktrees/
+
+# Saved hub data (HUB_STATE_FILE), with its temporary files
+hub-state.json*
+*.state.json*

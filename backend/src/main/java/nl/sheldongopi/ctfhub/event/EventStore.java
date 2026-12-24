@@ -3,6 +3,7 @@ package nl.sheldongopi.ctfhub.event;
 import static nl.sheldongopi.ctfhub.challenge.Challenge.Category.*;
 import static nl.sheldongopi.ctfhub.challenge.Challenge.Status.*;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,6 +20,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import nl.sheldongopi.ctfhub.activity.Activity;
@@ -32,8 +35,9 @@ import nl.sheldongopi.ctfhub.challenge.Note;
 
 /**
  * Keeps all hub data in memory, filled with invented demo data at startup. Everything is lost
- * on restart. This is the only class that knows where data lives, so a real database can
- * replace it later without touching the controllers.
+ * on restart, unless a state file is set (see {@link StateFile}). This is the only class that
+ * knows where data lives, so a real database can replace it later without touching the
+ * controllers.
  */
 @Component
 public class EventStore {
@@ -65,7 +69,21 @@ public class EventStore {
     // One log per event id.
     private final Map<Long, TreeSet<Activity>> activities = new HashMap<>();
     private long lastActivityId;
+    // Null while persistence is off.
+    private StateFile stateFile;
 
+    @Autowired
+    public EventStore(Clock clock, @Value("${hub.state-file:}") String stateFilePath) {
+        this(clock);
+        if (!stateFilePath.isBlank()) {
+            StateFile file = new StateFile(Path.of(stateFilePath.strip()));
+            // Set only after loading, so that starting up never writes to the file.
+            file.load(this::importState);
+            stateFile = file;
+        }
+    }
+
+    /** A store that only lives in memory. */
     public EventStore(Clock clock) {
         this.clock = clock;
         // The demo event is placed around "now", so it is always running when you start the app.
@@ -190,6 +208,14 @@ public class EventStore {
             }
         }
         lastEventId = eventIds.stream().mapToLong(Long::longValue).max().orElseThrow();
+        changed();
+    }
+
+    /** Called at the end of every successful change, inside the same synchronized step. */
+    private void changed() {
+        if (stateFile != null) {
+            stateFile.save(exportState());
+        }
     }
 
     public synchronized List<CtfEvent> events() {
@@ -236,6 +262,7 @@ public class EventStore {
         } else {
             notes.put(challengeId, stripped);
         }
+        changed();
         return Optional.of(new Note(challengeId, stripped));
     }
 
@@ -253,6 +280,7 @@ public class EventStore {
         checkPeriod(details);
         CtfEvent added = new CtfEvent(++lastEventId, details.name(), details.start(), details.end());
         events.add(added);
+        changed();
         return added;
     }
 
@@ -268,6 +296,7 @@ public class EventStore {
                 checkPeriod(details);
                 CtfEvent changed = new CtfEvent(eventId, details.name(), details.start(), details.end());
                 events.set(i, changed);
+                changed();
                 return Optional.of(changed);
             }
         }
@@ -295,6 +324,7 @@ public class EventStore {
         }
         activities.remove(eventId);
         events.remove(found.get());
+        changed();
         return true;
     }
 
@@ -317,6 +347,7 @@ public class EventStore {
                 Status.OPEN, null, details.estimateHours(), 0, null, false);
         challenges.put(id, added);
         log(Kind.ADDED, added, clock.instant());
+        changed();
         return Optional.of(added);
     }
 
@@ -325,6 +356,7 @@ public class EventStore {
         Challenge edited = challenges.computeIfPresent(challengeId, (id, current) -> current.withDetails(details));
         if (edited != null) {
             log(Kind.EDITED, edited, clock.instant());
+            changed();
         }
         return Optional.ofNullable(edited);
     }
@@ -337,6 +369,7 @@ public class EventStore {
         }
         notes.remove(challengeId);
         log(Kind.DELETED, removed, clock.instant());
+        changed();
         return true;
     }
 
@@ -346,6 +379,7 @@ public class EventStore {
             if (players.get(i).name().equals(name)) {
                 Player changed = new Player(name, availableHours);
                 players.set(i, changed);
+                changed();
                 return Optional.of(changed);
             }
         }
@@ -370,6 +404,7 @@ public class EventStore {
         Challenge updated = current.apply(update, now);
         challenges.put(challengeId, updated);
         logChanges(current, updated, now);
+        changed();
         return Optional.of(updated);
     }
 
