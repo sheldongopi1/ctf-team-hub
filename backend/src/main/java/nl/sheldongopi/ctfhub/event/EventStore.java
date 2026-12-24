@@ -61,7 +61,6 @@ public class EventStore {
     static final Duration MAX_EVENT_LENGTH = Duration.ofDays(7);
     // Far above any real event, but stops a typo from wrecking the capacity numbers.
     static final double MAX_HOURS_SPENT = 1000;
-    // A loaded file cannot hold more players; the team is only changed by loading one.
     static final int MAX_PLAYERS = 100;
     // New ids count up from the highest loaded one, so a huge one would wrap around.
     static final long MAX_ID = 1_000_000_000;
@@ -178,7 +177,7 @@ public class EventStore {
         List<Activity> allActivities = events.stream().flatMap(e -> activity(e.id()).stream()).toList();
         return new HubState(HubState.VERSION, events(), players(), List.copyOf(challenges.values()),
                 Map.copyOf(notes), allActivities, Map.copyOf(noteStamps), Map.copyOf(pins),
-                Map.copyOf(timers));
+                Map.copyOf(timers), formerPlayers());
     }
 
     /**
@@ -238,6 +237,13 @@ public class EventStore {
             });
         }
 
+        // Players plus removed ones, who may only be named on what is history.
+        List<Player> newKnown = new ArrayList<>(newPlayers);
+        if (state.formerPlayers() != null) {
+            state.formerPlayers().stream().filter(name -> name != null && !name.isBlank())
+                    .forEach(name -> newKnown.add(new Player(name, 0)));
+        }
+
         Set<Long> eventIds = newEvents.stream().map(CtfEvent::id).collect(Collectors.toSet());
         Set<Long> challengeIds = newChallenges.stream().map(Challenge::id).collect(Collectors.toSet());
         if (eventIds.size() < newEvents.size() || challengeIds.size() < newChallenges.size()) {
@@ -260,13 +266,13 @@ public class EventStore {
         if (!complete) {
             throw new IllegalArgumentException("The file is damaged: an entry misses a field.");
         }
-        checkValues(newEvents, newPlayers, newChallenges, newNotes, newStamps, newTimers);
+        checkValues(newEvents, newPlayers, newKnown, newChallenges, newNotes, newStamps, newTimers);
         checkLog(newActivities);
         checkIds(Stream.of(newEvents.stream().map(CtfEvent::id), newChallenges.stream().map(Challenge::id),
                 newActivities.stream().map(Activity::id), newActivities.stream().map(Activity::challengeId))
                 .flatMap(ids -> ids));
         newPins.keySet().retainAll(eventIds);
-        checkPins(newEvents, newPlayers, newPins);
+        checkPins(newEvents, newKnown, newPins);
 
         events.clear();
         events.addAll(newEvents);
@@ -302,8 +308,9 @@ public class EventStore {
     }
 
     /** Refuses a loaded value that the endpoints would refuse too, and names the entry it is in. */
-    private void checkValues(List<CtfEvent> newEvents, List<Player> newPlayers, List<Challenge> newChallenges,
-            Map<Long, String> newNotes, Map<Long, NoteStamp> newStamps, Map<Long, Timer> newTimers) {
+    private void checkValues(List<CtfEvent> newEvents, List<Player> newPlayers, List<Player> newKnown,
+            List<Challenge> newChallenges, Map<Long, String> newNotes, Map<Long, NoteStamp> newStamps,
+            Map<Long, Timer> newTimers) {
         for (CtfEvent e : newEvents) {
             checkEntry("Event", e.id(), e.name(), () -> {
                 EventDetails details = new EventDetails(e.name(), e.start(), e.end());
@@ -311,7 +318,7 @@ public class EventStore {
                 checkPeriod(details);
             });
         }
-        for (Player p : newPlayers) {
+        for (Player p : newKnown) {
             checkEntry("Player", p.name(), p.name(), () -> {
                 checkFields("player", p);
                 checkFields("playerHours", new PlayerHours(p.availableHours()));
@@ -324,7 +331,7 @@ public class EventStore {
                                 c.link()));
                 ChallengeUpdate board = new ChallengeUpdate(c.status(), c.assignee(), c.hoursSpent(), c.firstBlood());
                 checkFields("challengeUpdate", board);
-                checkUpdate(board, newPlayers);
+                checkUpdate(board, c.status() == Status.SOLVED ? newKnown : newPlayers);
                 // Only for the board rules it throws on; the loaded challenge stays as it is.
                 c.apply(board, clock.instant());
                 // A note of an unknown challenge is dropped, so only these can end up in the hub.
@@ -333,7 +340,7 @@ public class EventStore {
                     NoteStamp stamp = newStamps.get(c.id());
                     String author = stamp == null ? null : stamp.author();
                     checkFields("noteText", new NoteText(note, author));
-                    checkPlayer(author, newPlayers);
+                    checkPlayer(author, newKnown);
                 }
                 Timer timer = newTimers.get(c.id());
                 if (timer != null) {
@@ -359,13 +366,13 @@ public class EventStore {
         }
     }
 
-    private static void checkPins(List<CtfEvent> newEvents, List<Player> newPlayers, Map<Long, Pin> newPins) {
+    private static void checkPins(List<CtfEvent> newEvents, List<Player> newKnown, Map<Long, Pin> newPins) {
         for (CtfEvent e : newEvents) {
             Pin pin = newPins.get(e.id());
             if (pin != null) {
                 checkEntry("Event", e.id(), e.name(), () -> {
                     checkFields("pinText", new PinText(pin.text(), pin.author()));
-                    checkPlayer(pin.author(), newPlayers);
+                    checkPlayer(pin.author(), newKnown);
                 });
             }
         }
@@ -738,6 +745,117 @@ public class EventStore {
         return true;
     }
 
+    private boolean isPlayer(String name) {
+        return players.stream().anyMatch(p -> p.name().equals(name));
+    }
+
+    /** @return the removed players whose name is still on a solve, a note or a pinned message */
+    private List<String> formerPlayers() {
+        return Stream.of(challenges.values().stream().map(Challenge::assignee),
+                noteStamps.values().stream().map(NoteStamp::author), pins.values().stream().map(Pin::author))
+                .flatMap(names -> names)
+                .filter(name -> name != null && !isPlayer(name))
+                .distinct().sorted().toList();
+    }
+
+    /** @param self the player who is being renamed, whose own name is not in the way; null for a new one */
+    private void checkNameIsFree(String name, String self) {
+        players.stream().map(Player::name)
+                .filter(taken -> !taken.equals(self) && nameKey(taken).equals(nameKey(name)))
+                .findFirst()
+                .ifPresent(taken -> {
+                    throw new IllegalArgumentException(taken + " is already a player.");
+                });
+    }
+
+    /**
+     * Adds a player. The name of a removed player is fine: that is somebody coming back, who gets
+     * the solves that still carry the name.
+     *
+     * @throws IllegalArgumentException when the name is taken or the team is full
+     */
+    public synchronized Player addPlayer(String name, double availableHours) {
+        checkNameIsFree(name, null);
+        if (players.size() >= MAX_PLAYERS) {
+            throw new IllegalArgumentException("The team can have at most %d players.".formatted(MAX_PLAYERS));
+        }
+        Player added = new Player(name, availableHours);
+        players.add(added);
+        changed();
+        return added;
+    }
+
+    /**
+     * Gives a player another name, everywhere the old one is a reference. The sentences in the
+     * activity log stay as they were written; only the player they belong to follows, because the
+     * badges are worked out from that.
+     *
+     * @return the renamed player, or empty when nobody has this name
+     * @throws IllegalArgumentException when the new name belongs to another player, now or in the history
+     */
+    public synchronized Optional<Player> renamePlayer(String from, String to) {
+        if (!isPlayer(from)) {
+            return Optional.empty();
+        }
+        checkNameIsFree(to, from);
+        // Otherwise the renamed player would silently get the solves and badges of the removed one.
+        Stream<String> logged = activities.values().stream().flatMap(Set::stream).map(Activity::player)
+                .filter(name -> name != null && !isPlayer(name));
+        if (Stream.concat(formerPlayers().stream(), logged).anyMatch(gone -> nameKey(gone).equals(nameKey(to)))) {
+            throw new IllegalArgumentException(
+                    to + " is a removed player who is still in the history. Pick another name.");
+        }
+        players.replaceAll(p -> p.name().equals(from) ? new Player(to, p.availableHours()) : p);
+        challenges.replaceAll((id, c) -> from.equals(c.assignee())
+                ? new Challenge(id, c.eventId(), c.name(), c.category(), c.points(), c.status(), to,
+                        c.estimateHours(), c.hoursSpent(), c.solvedAt(), c.firstBlood(), c.link())
+                : c);
+        timers.replaceAll((id, t) -> from.equals(t.player()) ? new Timer(to, t.startedAt()) : t);
+        noteStamps.replaceAll((id, s) -> from.equals(s.author()) ? new NoteStamp(to, s.updatedAt()) : s);
+        pins.replaceAll((id, p) -> from.equals(p.author()) ? new Pin(p.text(), to, p.updatedAt()) : p);
+        activities.replaceAll((id, log) -> log.stream()
+                .map(a -> from.equals(a.player())
+                        ? new Activity(a.id(), a.eventId(), a.time(), a.kind(), a.challengeId(), a.challengeName(),
+                                to, a.text())
+                        : a)
+                .collect(Collectors.toCollection(() -> new TreeSet<>(NEWEST_FIRST))));
+        changed();
+        return players.stream().filter(p -> p.name().equals(to)).findFirst();
+    }
+
+    /**
+     * Removes a player from the team. Unfinished challenges become unassigned and running timers
+     * stop without adding hours. Solves, notes and the log keep the name: they are history, and the
+     * board does not allow a solve by nobody.
+     *
+     * @return what changed, or empty when nobody has this name
+     * @throws IllegalArgumentException when it is the only player left
+     */
+    public synchronized Optional<PlayerRemoval> removePlayer(String name) {
+        if (!isPlayer(name)) {
+            return Optional.empty();
+        }
+        // A state without players is refused when it is loaded, so the hub could not start again with it.
+        if (players.stream().allMatch(p -> p.name().equals(name))) {
+            throw new IllegalArgumentException("The last player cannot be removed. Add or rename a player instead.");
+        }
+        players.removeIf(p -> p.name().equals(name));
+        int running = timers.size();
+        timers.values().removeIf(t -> name.equals(t.player()));
+        Instant now = clock.instant();
+        List<Challenge> unfinished = challenges.values().stream()
+                .filter(c -> name.equals(c.assignee()) && c.status() != Status.SOLVED).toList();
+        for (Challenge c : unfinished) {
+            // The board does not allow work in progress by nobody, so that goes back to open.
+            Status status = c.status() == IN_PROGRESS ? OPEN : c.status();
+            Challenge freed = c.apply(new ChallengeUpdate(status, null, c.hoursSpent(), false), now);
+            challenges.put(c.id(), freed);
+            logChanges(c, freed, now);
+        }
+        changed();
+        return Optional.of(new PlayerRemoval(unfinished.size(), running - timers.size()));
+    }
+
     /** @return the changed player, or empty when nobody has this name */
     public synchronized Optional<Player> setAvailableHours(String name, double availableHours) {
         for (int i = 0; i < players.size(); i++) {
@@ -762,7 +880,10 @@ public class EventStore {
         if (current == null) {
             return Optional.empty();
         }
-        checkUpdate(update, players);
+        // A solve keeps the name of a removed player, so its hours can still be corrected.
+        boolean keepsSolver = current.status() == Status.SOLVED && update.status() == Status.SOLVED
+                && Objects.equals(current.assignee(), update.assignee());
+        checkUpdate(update, keepsSolver ? List.of(new Player(update.assignee(), 0)) : players);
         Instant now = clock.instant();
         Challenge updated = current.apply(update, now);
         challenges.put(challengeId, updated);

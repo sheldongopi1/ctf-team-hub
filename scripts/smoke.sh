@@ -5,7 +5,8 @@
 #
 # Safe on a hub that is in use: it makes its own event ("smoke test <time>"), writes only inside
 # that event and deletes it at the end, also after a failed check or Ctrl+C. It never touches
-# another event, never reads or replaces /api/state (only its status) and never changes the hours of a player.
+# another event, never reads or replaces /api/state (only its status) and never changes a player of the
+# team: it adds one of its own ("smoke player <time>") and removes that one again in the same way.
 #
 # This is a smoke test and not a contract test: without jq, JSON is read by looking for pieces of
 # text ('"id":123' with sed, the rest with grep), which leans on how the hub writes its JSON.
@@ -27,6 +28,8 @@ STATUS=000
 EVENT_ID=
 EVENT_NAME=
 CREATING=0
+# The address of our own player while there is one, already encoded.
+PLAYER_PATH=
 
 # ---- requests ----
 
@@ -108,6 +111,17 @@ cleanup() {
         get /api/events
         EVENT_ID=$(tr '{' '\n' <body | grep -F "\"name\":\"$EVENT_NAME\"" \
             | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+    fi
+    # Both names, because the answer to the rename may have been lost.
+    if [ -n "$PLAYER_PATH" ]; then
+        for path in "$PLAYER_PATH" "$PLAYER_PATH%20new"; do
+            delete "$path"
+            if [ "$STATUS" = 200 ]; then
+                printf 'cleaned up: the smoke player removed\n'
+            elif [ "$STATUS" != 404 ]; then
+                printf 'WARNING: could not remove "%s" (status %s); remove it in admin mode.\n' "$path" "$STATUS"
+            fi
+        done
     fi
     if [ -n "$EVENT_ID" ]; then
         delete "/api/events/$EVENT_ID"
@@ -210,6 +224,24 @@ shown() {
     done
 }
 verdict "the board shows the change" shown
+
+# ---- a player of our own ----
+
+STAMP="$(date -u +%m%d%H%M%S)-$$"
+PLAYER_PATH="/api/players/smoke%20player%20$STAMP"
+post /api/players "{\"name\":\"smoke player $STAMP\",\"availableHours\":1}"
+expect "POST players adds a player" 201 "\"name\":\"smoke player $STAMP\""
+post /api/players "{\"name\":\"SMOKE player $STAMP\",\"availableHours\":1}"
+expect "the same name in other case is refused" 400 "smoke player $STAMP is already a player."
+post "$PLAYER_PATH/rename" "{\"name\":\"smoke player $STAMP new\"}"
+expect "POST rename gives the player another name" 200 "\"name\":\"smoke player $STAMP new\""
+delete "$PLAYER_PATH%20new"
+if expect "DELETE player removes it and says what changed" 200 '"unassigned":0' '"timersStopped":0'; then
+    PLAYER_PATH=
+fi
+get /api/players
+player_gone() { [ "$STATUS" = 200 ] && ! has "smoke player $STAMP"; }
+verdict "the smoke player is gone" player_gone
 
 # ---- note and pin ----
 

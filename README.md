@@ -102,7 +102,8 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 
 **Admin mode** (a switch at the top of the page)
 - Add, edit and delete challenges, also up to 50 at once, one `name, category, points, estimate hours, link` per line.
-- Add, edit and delete events, pin a message, set each player's available hours.
+- Add, edit and delete events, pin a message.
+- Add, rename and remove players, and set their available hours. Solves of a removed player keep the name and the points.
 - Save the whole state to a file and load it back.
 
 **Assistant**
@@ -148,6 +149,9 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | PUT | `/api/challenges/{id}/details` | admin: change name, category, points, estimate and link |
 | DELETE | `/api/challenges/{id}` | admin: delete a challenge; 204 |
 | PUT | `/api/players/{name}` | admin: set available hours |
+| POST | `/api/players` | admin: add a player (`name` of at most 40 characters, `availableHours`), at most 100; 201 |
+| POST | `/api/players/{name}/rename` | admin: give a player another `name`, everywhere it is used; sentences already in the activity log stay as written |
+| DELETE | `/api/players/{name}` | admin: remove a player, except the last one; unfinished challenges become unassigned (in progress goes back to open), timers stop without adding hours, and solves, notes and the log keep the name; returns `unassigned` and `timersStopped` |
 | GET | `/api/state` | admin: the whole state as one JSON object |
 | PUT | `/api/state` | admin: replace the whole state, all or nothing; 204 |
 | GET | `/api/state/status` | whether the state file is set and saving works: `file`, `lastSaved`, `lastError` |

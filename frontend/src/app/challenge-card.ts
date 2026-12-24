@@ -71,6 +71,13 @@ export class ChallengeCard {
   readonly remove = output<void>();
 
   protected readonly statuses = STATUSES;
+  /** A solve keeps the name of a removed player; without an option it would read as "Nobody". */
+  protected readonly formerAssignee = computed(() => {
+    const { assignee } = this.challenge();
+    // An empty list means the players have not arrived yet.
+    const gone = this.players().length > 0 && !this.players().some((p) => p.name === assignee);
+    return gone ? assignee : null;
+  });
   protected readonly href = computed(() => webLink(this.challenge().link));
   /** The category art lives in public/art, one file per category. */
   protected readonly iconUrl = computed(

@@ -13,7 +13,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { ActivityPanel } from './activity-panel';
-import { AdminPanel, BulkRequest } from './admin-panel';
+import { AdminPanel, BulkRequest, PlayerRequest } from './admin-panel';
 import { AssistantPanel } from './assistant-panel';
 import { AttentionPanel } from './attention-panel';
 import {
@@ -296,13 +296,7 @@ export class App {
   protected loadEvents(): void {
     this.hub.getPlayers().subscribe({
       next: (players) => {
-        this.players.set(players);
-        // A loaded file can have other players. A remembered name that no longer exists
-        // would show as "Not set" while "Only mine" and the shortcuts still used it.
-        if (this.me() && !players.some((p) => p.name === this.me())) {
-          this.me.set('');
-          removeStored('local', ME_KEY);
-        }
+        this.setPlayers(players);
         this.moveOldTimers();
       },
       error: () => this.error.set(UNREACHABLE),
@@ -332,6 +326,16 @@ export class App {
     });
   }
 
+  private setPlayers(players: Player[]): void {
+    this.players.set(players);
+    // A loaded file can have other players. A remembered name that no longer exists
+    // would show as "Not set" while "Only mine" and the shortcuts still used it.
+    if (this.me() && !players.some((p) => p.name === this.me())) {
+      this.me.set('');
+      removeStored('local', ME_KEY);
+    }
+  }
+
   /**
    * Loads the board again without clearing it, so a teammate's change shows up by itself.
    * It waits while the tab is hidden, and while a field has the focus, so it never
@@ -354,7 +358,7 @@ export class App {
   }
 
   /** Asks the backend for the board and its numbers again, keeping what is on screen meanwhile. */
-  private reload(eventId: number): void {
+  private reload(eventId: number, celebrateGains = true): void {
     this.hub.getChallenges(eventId).subscribe({
       next: (challenges) => {
         if (this.selectedEventId() !== eventId) {
@@ -373,7 +377,7 @@ export class App {
       },
       error: (response: HttpErrorResponse) => this.loadFailed(response),
     });
-    this.loadNumbers(eventId);
+    this.loadNumbers(eventId, celebrateGains);
   }
 
   /** A board or panel did not arrive. */
@@ -416,7 +420,10 @@ export class App {
   }
 
   protected onMePicked(event: Event): void {
-    const name = (event.target as HTMLSelectElement).value;
+    this.setMe((event.target as HTMLSelectElement).value);
+  }
+
+  private setMe(name: string): void {
     this.me.set(name);
     writeStored('local', ME_KEY, name);
   }
@@ -846,6 +853,88 @@ export class App {
       },
       error: (response: HttpErrorResponse) =>
         this.saveFailed(response, player.name, 'could not save the hours'),
+    });
+  }
+
+  protected addPlayer({ value: player, done }: PlayerRequest): void {
+    this.changeTeam(this.hub.addPlayer(player), `Could not add ${player.name}`, (added) => {
+      this.setPlayers([...this.players(), added]);
+      this.announcement.set(`${added.name} added.`);
+      done();
+    });
+  }
+
+  protected renamePlayer({
+    value: { name, newName },
+    done,
+  }: PlayerRequest<{ name: string; newName: string }>): void {
+    this.changeTeam(this.hub.renamePlayer(name, newName), `Could not rename ${name}`, (saved) => {
+      // The step back could still have the old name.
+      this.leaveUndoBar();
+      // Before the players, or the old name would count as a player who is gone.
+      if (this.me() === name) {
+        this.setMe(saved.name);
+      }
+      this.setPlayers(this.players().map((p) => (p.name === name ? saved : p)));
+      this.announcement.set(`${name} is now called ${saved.name}.`);
+      done();
+    });
+  }
+
+  protected removePlayer({ value: { name }, done }: PlayerRequest): void {
+    if (!confirm(this.removalQuestion(name))) {
+      return;
+    }
+    this.changeTeam(this.hub.removePlayer(name), `Could not remove ${name}`, (removal) => {
+      this.leaveUndoBar();
+      this.setPlayers(this.players().filter((p) => p.name !== name));
+      const { unassigned, timersStopped } = removal;
+      const challenges = `${unassigned} ${unassigned === 1 ? 'challenge' : 'challenges'}`;
+      const timers = `${timersStopped} ${timersStopped === 1 ? 'timer' : 'timers'}`;
+      // Shown too: these numbers cover all events, the question only knew this one.
+      this.warn(`${name} removed: ${challenges} unassigned, ${timers} stopped.`);
+      done();
+    });
+  }
+
+  private removalQuestion(name: string): string {
+    const board = this.challenges();
+    if (board === null) {
+      return `Remove ${name}? Their unfinished challenges become unassigned and their timers stop.`;
+    }
+    const mine = board.filter((c) => c.assignee === name && c.status !== 'SOLVED');
+    const running = Object.values(this.timers()).filter((timer) => timer.player === name).length;
+    const challenges =
+      mine.length === 1 ? '1 challenge becomes' : `${mine.length} challenges become`;
+    const timers = running === 1 ? '1 timer stops' : `${running} timers stop`;
+    return (
+      `Remove ${name}? ${challenges} unassigned and ${timers}.` +
+      (mine.some((c) => c.status === 'IN_PROGRESS') ? ' Work in progress goes back to Open.' : '') +
+      (this.events().length > 1 ? ' That is this event; the other events change too.' : '')
+    );
+  }
+
+  private changingTeam = false;
+
+  /** Sends one change to the team at a time, and reloads what shows the names. */
+  private changeTeam<T>(request: Observable<T>, what: string, show: (answer: T) => void): void {
+    // A double click must not send it twice: the second would be refused.
+    if (this.changingTeam) {
+      return;
+    }
+    this.changingTeam = true;
+    this.error.set('');
+    request.pipe(finalize(() => (this.changingTeam = false))).subscribe({
+      next: (answer) => {
+        show(answer);
+        const eventId = this.selectedEventId();
+        if (eventId !== null) {
+          // A place gained because somebody left is nothing to celebrate.
+          this.reload(eventId, false);
+        }
+      },
+      error: (response: HttpErrorResponse) =>
+        this.saveFailed(response, what, 'the server did not save it'),
     });
   }
 

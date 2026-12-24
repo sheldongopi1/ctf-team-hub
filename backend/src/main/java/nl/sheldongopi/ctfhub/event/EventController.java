@@ -255,6 +255,25 @@ public class EventController {
                 .orElseThrow(() -> unknown("Player", name));
     }
 
+    @PostMapping("/players")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Player addPlayer(@Valid @RequestBody NewPlayer player) {
+        return store.addPlayer(player.name(), player.availableHours());
+    }
+
+    @PostMapping("/players/{name}/rename")
+    public Player renamePlayer(@PathVariable String name, @Valid @RequestBody PlayerName newName) {
+        return store.renamePlayer(name, newName.name())
+                .orElseThrow(() -> unknown("Player", name));
+    }
+
+    /** Answers with what changed on the board, so the page can tell the admin. */
+    @DeleteMapping("/players/{name}")
+    public PlayerRemoval removePlayer(@PathVariable String name) {
+        return store.removePlayer(name)
+                .orElseThrow(() -> unknown("Player", name));
+    }
+
     @GetMapping("/state")
     public HubState state() {
         return store.exportState();

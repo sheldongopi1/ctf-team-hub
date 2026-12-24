@@ -26,6 +26,9 @@ import tools.jackson.core.exc.StreamReadException;
 @RestControllerAdvice
 public class ApiErrors extends ResponseEntityExceptionHandler {
 
+    private static final String PLAYER_NAME =
+            "Give the player a name of 1 to 40 characters, without line breaks or slashes and not just dots.";
+
     // Keyed by request body and field, so one text covers a missing, wrong and out of range value.
     private static final Map<String, String> FIELDS = Map.ofEntries(
             Map.entry("eventDetails.name", "Give the event a name of at most 60 characters."),
@@ -41,6 +44,9 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
             Map.entry("challengeUpdate.hoursSpent", "Hours spent must be a number from 0 to 1000."),
             Map.entry("challengeUpdate.firstBlood", "First blood must be true or false."),
             Map.entry("playerHours.availableHours", "Available hours must be a number from 0 to 48."),
+            Map.entry("newPlayer.name", PLAYER_NAME),
+            Map.entry("newPlayer.availableHours", "Available hours must be a number from 0 to 48."),
+            Map.entry("playerName.name", PLAYER_NAME),
             Map.entry("noteText.text", "A note must be text of at most 2000 characters."),
             Map.entry("pinText.text", "A pinned message must be text of at most 280 characters."),
             Map.entry("question.question", "Ask a question of at most 500 characters."),

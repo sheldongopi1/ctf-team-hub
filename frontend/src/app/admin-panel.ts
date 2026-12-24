@@ -35,8 +35,14 @@ export interface BulkRequest {
   done: () => void;
 }
 
+/** A change to the team; `done` closes or empties its form once the server has taken it. */
+export interface PlayerRequest<T = Player> {
+  value: T;
+  done: () => void;
+}
+
 /**
- * The admin's tools: add or edit a challenge, and set how many hours a player has.
+ * The admin's tools: add or edit a challenge, and manage the events and the players.
  * Like the cards, it only reports what the admin wants; the parent saves it.
  */
 @Component({
@@ -52,6 +58,9 @@ export class AdminPanel {
   readonly cancelled = output<void>();
   readonly bulkAdded = output<BulkRequest>();
   readonly hoursChanged = output<Player>();
+  readonly playerAdded = output<PlayerRequest>();
+  readonly playerRenamed = output<PlayerRequest<{ name: string; newName: string }>>();
+  readonly playerRemoved = output<PlayerRequest>();
   readonly eventAdded = output<EventDetails>();
   /** The event on screen, for the form that changes or deletes it. */
   readonly event = input<CtfEvent | null>(null);
@@ -229,6 +238,64 @@ export class AdminPanel {
     }
     // The server checks that the end is after the start, and explains it when it is not.
     return { name, start: start.toISOString(), end: end.toISOString() };
+  }
+
+  /** The player whose new name is being typed; null when nobody is being renamed. */
+  protected readonly renaming = signal<string | null>(null);
+
+  protected startRenaming(player: Player): void {
+    this.renaming.set(player.name);
+    this.focusWhenLost(() => this.host.querySelector('[name=newName]'));
+  }
+
+  protected onRename(event: Event, { name }: Player, index: number): void {
+    event.preventDefault();
+    const data = new FormData(event.target as HTMLFormElement);
+    const newName = String(data.get('newName') ?? '').trim();
+    if (newName) {
+      this.playerRenamed.emit({
+        value: { name, newName },
+        done: () => this.stopRenaming(index),
+      });
+    }
+  }
+
+  protected stopRenaming(index: number): void {
+    this.renaming.set(null);
+    this.focusPlayer(index);
+  }
+
+  protected onRemove(player: Player, index: number): void {
+    this.playerRemoved.emit({ value: player, done: () => this.focusPlayer(index) });
+  }
+
+  protected onAddPlayer(event: Event): void {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const field = (key: string) => form.querySelector<HTMLInputElement>(`[name=${key}]`)!;
+    const name = field('playerName').value.trim();
+    const availableHours = field('playerHours').valueAsNumber;
+    // The browser checks the fields too; the server explains what is wrong with the rest.
+    if (name && Number.isFinite(availableHours)) {
+      this.playerAdded.emit({ value: { name, availableHours }, done: () => form.reset() });
+    }
+  }
+
+  /** The player at this place in the list, or the last one when the list got shorter. */
+  private focusPlayer(index: number): void {
+    this.focusWhenLost(() => {
+      const buttons = this.host.querySelectorAll<HTMLElement>('.rename');
+      return buttons[Math.min(index, buttons.length - 1)];
+    });
+  }
+
+  /** The control that was used is about to go. Not when the user went somewhere else meanwhile. */
+  private focusWhenLost(target: () => HTMLElement | null | undefined): void {
+    setTimeout(() => {
+      if (document.activeElement === null || document.activeElement === document.body) {
+        target()?.focus();
+      }
+    });
   }
 
   protected onHours(player: Player, event: Event): void {

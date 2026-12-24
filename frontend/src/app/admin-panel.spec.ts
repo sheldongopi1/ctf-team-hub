@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { AdminPanel, BulkRequest } from './admin-panel';
+import { AdminPanel, BulkRequest, PlayerRequest } from './admin-panel';
 import { Challenge, ChallengeDetails, Player } from './hub.service';
 
 const players: Player[] = [
@@ -306,6 +306,99 @@ describe('AdminPanel', () => {
     expect(hours).toEqual([{ name: 'Maya', availableHours: 9.5 }]);
     // The field shows the saved value until the parent passes the new one in.
     expect(maya.value).toBe('8');
+  });
+
+  describe('players', () => {
+    let added: PlayerRequest[];
+    let renamed: PlayerRequest<{ name: string; newName: string }>[];
+    let removed: PlayerRequest[];
+    const labelled = (label: string) =>
+      el.querySelector<HTMLInputElement & HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    const press = async (label: string) => {
+      labelled(label).focus();
+      labelled(label).click();
+      await settle();
+    };
+    /** The focus moves a tick later, once the new controls exist. */
+    const settle = async () => {
+      await fixture.whenStable();
+      await new Promise((done) => setTimeout(done));
+    };
+
+    beforeEach(() => {
+      added = [];
+      renamed = [];
+      removed = [];
+      fixture.componentInstance.playerAdded.subscribe((request) => added.push(request));
+      fixture.componentInstance.playerRenamed.subscribe((request) => renamed.push(request));
+      fixture.componentInstance.playerRemoved.subscribe((request) => removed.push(request));
+      document.body.append(el);
+    });
+    afterEach(() => el.remove());
+
+    it('names every control after its player', () => {
+      expect(labelled('Available hours of Maya').value).toBe('8');
+      expect(labelled('Rename Maya')).not.toBeNull();
+      expect(labelled('Remove Maya')).not.toBeNull();
+    });
+
+    it('reports a new player and empties the form only once it is taken', () => {
+      const form = el.querySelector('.player-form')!;
+      const name = labelled('Name of the new player');
+      const available = labelled('Available hours of the new player');
+      form.dispatchEvent(new Event('submit'));
+      name.value = '  Robin ';
+      available.value = '';
+      form.dispatchEvent(new Event('submit'));
+      expect(added).toEqual([]);
+
+      available.value = '4.5';
+      form.dispatchEvent(new Event('submit'));
+      expect(added[0].value).toEqual({ name: 'Robin', availableHours: 4.5 });
+      expect(name.value).toBe('  Robin ');
+
+      added[0].done();
+      expect(name.value).toBe('');
+      expect(available.value).toBe('8');
+    });
+
+    it('renames in place, and keeps the typed name until it is taken', async () => {
+      await press('Rename Maya');
+      const field = labelled('New name for Maya');
+      expect(field.value).toBe('Maya');
+      expect(document.activeElement).toBe(field);
+
+      field.value = ' Mia ';
+      field.form!.dispatchEvent(new Event('submit'));
+      await settle();
+      expect(renamed[0].value).toEqual({ name: 'Maya', newName: 'Mia' });
+      expect(labelled('New name for Maya').value).toBe(' Mia ');
+
+      fixture.componentRef.setInput('players', [players[0], { name: 'Mia', availableHours: 8 }]);
+      renamed[0].done();
+      await settle();
+      expect(el.querySelector('[name=newName]')).toBeNull();
+      expect(document.activeElement).toBe(labelled('Rename Mia'));
+    });
+
+    it('goes back to the Rename button after a cancel', async () => {
+      await press('Rename Maya');
+      await press('Cancel renaming Maya');
+
+      expect(renamed).toEqual([]);
+      expect(document.activeElement).toBe(labelled('Rename Maya'));
+    });
+
+    it('moves the focus to a neighbour once a player is removed', async () => {
+      await press('Remove Maya');
+      expect(removed[0].value).toEqual(players[1]);
+      expect(document.activeElement).toBe(labelled('Remove Maya'));
+
+      fixture.componentRef.setInput('players', [players[0]]);
+      removed[0].done();
+      await settle();
+      expect(document.activeElement).toBe(labelled('Rename Sheldon'));
+    });
   });
 
   describe('pinned message', () => {

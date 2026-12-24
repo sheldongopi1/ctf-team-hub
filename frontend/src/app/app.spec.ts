@@ -817,6 +817,161 @@ describe('App', () => {
       click.mockRestore();
     });
 
+    describe('the team', () => {
+      const labelled = (label: string) =>
+        el.querySelector<HTMLInputElement & HTMLButtonElement>(
+          `app-admin-panel [aria-label="${label}"]`,
+        )!;
+      const picker = () => el.querySelector<HTMLSelectElement>('.me-picker')!;
+      const names = () => [...picker().options].map((option) => option.textContent?.trim());
+      const alert = () => el.querySelector('[role=alert]')?.textContent;
+      const refusal = { status: 400, statusText: 'Bad Request' };
+      const flushAll = async (list: Challenge[]) => {
+        http.expectOne('/api/events/1/challenges').flush(list);
+        http.expectOne('/api/events/1/capacity').flush(capacity);
+        http.expectOne('/api/events/1/progress').flush(progress(100));
+        // Sheldon first: a gain that must not be celebrated here.
+        http.expectOne('/api/events/1/game').flush(gameAfterSolve);
+        http.expectOne('/api/events/1/notes').flush(notes);
+        http.expectOne('/api/events/1/activity').flush(activities);
+        http.expectOne('/api/events/1/attention').flush([]);
+        http.expectOne('/api/events/1/plan').flush(noPlan);
+        await fixture.whenStable();
+        expect(el.textContent).not.toContain('reached level');
+      };
+      const rename = async (to: string) => {
+        labelled('Rename Maya').click();
+        await fixture.whenStable();
+        labelled('New name for Maya').value = to;
+        labelled('New name for Maya').form!.dispatchEvent(new Event('submit'));
+      };
+      afterEach(() => vi.restoreAllMocks());
+
+      it('adds a player, and keeps the typed name when the server refuses', async () => {
+        const form = el.querySelector('app-admin-panel .player-form')!;
+        const name = labelled('Name of the new player');
+        name.value = 'maya';
+        form.dispatchEvent(new Event('submit'));
+        // A double click sends it once.
+        form.dispatchEvent(new Event('submit'));
+        http.expectOne('/api/players').flush({ detail: 'Maya is already a player.' }, refusal);
+        await fixture.whenStable();
+        expect(alert()).toContain('Could not add maya: Maya is already a player.');
+        expect(name.value).toBe('maya');
+
+        name.value = 'Robin';
+        form.dispatchEvent(new Event('submit'));
+        const request = http.expectOne('/api/players');
+        expect(request.request.method).toBe('POST');
+        expect(request.request.body).toEqual({ name: 'Robin', availableHours: 8 });
+        request.flush({ name: 'Robin', availableHours: 8 });
+        await flushAll([]);
+
+        expect(names()).toEqual(['Not set', 'Sheldon', 'Maya', 'Robin']);
+        expect(name.value).toBe('');
+        expect(alert()).toBeUndefined();
+      });
+
+      it('lets "I am" follow a rename, and keeps the typed name after a refusal', async () => {
+        change('.me-picker', 'Maya');
+        await rename('Sheldon');
+        http
+          .expectOne('/api/players/Maya/rename')
+          .flush({ detail: 'Sheldon is already a player.' }, refusal);
+        await fixture.whenStable();
+        expect(alert()).toContain('Could not rename Maya: Sheldon is already a player.');
+        expect(labelled('New name for Maya').value).toBe('Sheldon');
+
+        labelled('New name for Maya').value = 'Mia';
+        labelled('New name for Maya').form!.dispatchEvent(new Event('submit'));
+        const request = http.expectOne('/api/players/Maya/rename');
+        expect(request.request.method).toBe('POST');
+        expect(request.request.body).toEqual({ name: 'Mia' });
+        request.flush({ name: 'Mia', availableHours: 8 });
+        await flushAll([challenge(4, 'Padding Oracle', { status: 'STUCK', assignee: 'Mia' })]);
+
+        expect(names()).toEqual(['Not set', 'Sheldon', 'Mia']);
+        expect(picker().value).toBe('Mia');
+        expect(localStorage.getItem('ctfhub.me')).toBe('Mia');
+        expect(columns()[2]).toContain('Mia');
+      });
+
+      it('leaves "I am" alone when somebody else is renamed', async () => {
+        change('.me-picker', 'Sheldon');
+        await rename('Mia');
+        http.expectOne('/api/players/Maya/rename').flush({ name: 'Mia', availableHours: 8 });
+        await flushAll([]);
+
+        expect(localStorage.getItem('ctfhub.me')).toBe('Sheldon');
+      });
+
+      it('says what a removal changes and only sends it after a confirm', async () => {
+        fixture.componentInstance['timers'].set({
+          2: { player: 'Maya', startedAt: '2027-01-16T10:00:00Z' },
+        });
+        const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        const other = ' That is this event; the other events change too.';
+
+        labelled('Remove Maya').click();
+        expect(ask).toHaveBeenLastCalledWith(
+          `Remove Maya? 1 challenge becomes unassigned and 1 timer stops.${other}`,
+        );
+        // Sheldon's solve is not counted, and their work in progress cannot stay with nobody.
+        labelled('Remove Sheldon').click();
+        expect(ask).toHaveBeenLastCalledWith(
+          'Remove Sheldon? 1 challenge becomes unassigned and 0 timers stop. ' +
+            `Work in progress goes back to Open.${other}`,
+        );
+        http.expectNone('/api/players/Maya');
+
+        fixture.componentInstance['events'].update((events) => events.slice(0, 1));
+        fixture.componentInstance['challenges'].update((list) =>
+          list!.map((c) => (c.id === 3 ? { ...c, status: 'STUCK', assignee: 'Maya' } : c)),
+        );
+        labelled('Remove Maya').click();
+        expect(ask).toHaveBeenLastCalledWith(
+          'Remove Maya? 2 challenges become unassigned and 1 timer stops.',
+        );
+      });
+
+      it('resets "I am" and the filter when that player is removed', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        change('.me-picker', 'Maya');
+        fixture.componentInstance['setFilter']({
+          category: 'ALL',
+          onlyMine: false,
+          search: '',
+          assignee: 'Maya',
+        });
+        await fixture.whenStable();
+        expect(columns().join()).not.toContain('Stack Smash');
+
+        labelled('Remove Maya').click();
+        const request = http.expectOne('/api/players/Maya');
+        expect(request.request.method).toBe('DELETE');
+        request.flush({ unassigned: 2, timersStopped: 1 });
+        await flushAll([challenge(3, 'Stack Smash', {})]);
+
+        expect(names()).toEqual(['Not set', 'Sheldon']);
+        expect(picker().value).toBe('');
+        expect(localStorage.getItem('ctfhub.me')).toBeNull();
+        expect(columns()[0]).toContain('Stack Smash');
+        expect(el.textContent).toContain('Maya removed: 2 challenges unassigned, 1 timer stopped.');
+      });
+
+      it('keeps the player when the server refuses the removal', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        labelled('Remove Maya').click();
+        http
+          .expectOne('/api/players/Maya')
+          .flush({ detail: 'The last player cannot be removed.' }, refusal);
+        await fixture.whenStable();
+
+        expect(alert()).toContain('Could not remove Maya: The last player cannot be removed.');
+        expect(names()).toContain('Maya');
+      });
+    });
+
     it('saves new hours for a player and asks for the capacity again', async () => {
       const maya = el.querySelector<HTMLInputElement>('app-admin-panel [data-player=Maya]')!;
       maya.value = '12';

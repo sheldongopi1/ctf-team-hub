@@ -373,6 +373,24 @@ export class HubService {
     return this.http.delete<void>(`/api/challenges/${id}`);
   }
 
+  addPlayer(player: Player): Observable<Player> {
+    return this.http.post<Player>('/api/players', player);
+  }
+
+  /** The new name goes everywhere the old one was used. */
+  renamePlayer(name: string, newName: string): Observable<Player> {
+    return this.http.post<Player>(`/api/players/${encodeURIComponent(name)}/rename`, {
+      name: newName,
+    });
+  }
+
+  /** Answers with what changed on the board, over all events. */
+  removePlayer(name: string): Observable<{ unassigned: number; timersStopped: number }> {
+    return this.http.delete<{ unassigned: number; timersStopped: number }>(
+      `/api/players/${encodeURIComponent(name)}`,
+    );
+  }
+
   setAvailableHours(player: Player): Observable<Player> {
     return this.http.put<Player>(`/api/players/${encodeURIComponent(player.name)}`, {
       availableHours: player.availableHours,

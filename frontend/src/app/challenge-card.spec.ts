@@ -16,6 +16,27 @@ const challenge: Challenge = {
   firstBlood: false,
 };
 
+describe('ChallengeCard assignee', () => {
+  const picked = async (players: string[]) => {
+    const fixture = TestBed.createComponent(ChallengeCard);
+    fixture.componentRef.setInput('challenge', { ...challenge, status: 'SOLVED' });
+    fixture.componentRef.setInput(
+      'players',
+      players.map((name) => ({ name, availableHours: 8 })),
+    );
+    await fixture.whenStable();
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      '.assignee',
+    )!;
+    return [select.value, select.selectedOptions[0].textContent?.trim(), select.options.length];
+  };
+
+  it('still names a removed player on a solve', async () => {
+    expect(await picked(['Maya'])).toEqual(['Sheldon', 'Sheldon (removed)', 3]);
+    expect(await picked(['Maya', 'Sheldon'])).toEqual(['Sheldon', 'Sheldon', 3]);
+  });
+});
+
 describe('ChallengeCard work timer', () => {
   let fixture: ComponentFixture<ChallengeCard>;
   let changes: Partial<ChallengeUpdate>[];

@@ -22,8 +22,7 @@ h3 {
   font-size: 0.75rem;
 }
 
-form,
-.hours {
+form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 0.5rem;
@@ -104,6 +103,29 @@ button[type='submit'] {
 .actions .danger:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.players {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.players li,
+.rename-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.players label,
+.rename-form {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .state-actions {

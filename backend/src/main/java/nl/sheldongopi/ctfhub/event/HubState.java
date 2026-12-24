@@ -17,10 +17,12 @@ import nl.sheldongopi.ctfhub.challenge.NoteStamp;
  *                    saved before it existed do not have it
  * @param pins        event id to its pinned message; optional for the same reason
  * @param timers      challenge id to its running work timer; optional for the same reason
+ * @param formerPlayers removed players whose name is still on a solve, a note or a pinned message;
+ *                    without them such a file would name an unknown player; optional too
  */
 public record HubState(Integer version, List<CtfEvent> events, List<Player> players, List<Challenge> challenges,
         Map<Long, String> notes, List<Activity> activities, Map<Long, NoteStamp> noteDetails,
-        Map<Long, Pin> pins, Map<Long, Timer> timers) {
+        Map<Long, Pin> pins, Map<Long, Timer> timers, List<String> formerPlayers) {
 
     static final int VERSION = 1;
 
@@ -40,6 +42,6 @@ public record HubState(Integer version, List<CtfEvent> events, List<Player> play
     HubState(Integer version, List<CtfEvent> events, List<Player> players, List<Challenge> challenges,
             Map<Long, String> notes, List<Activity> activities, Map<Long, NoteStamp> noteDetails,
             Map<Long, Pin> pins) {
-        this(version, events, players, challenges, notes, activities, noteDetails, pins, null);
+        this(version, events, players, challenges, notes, activities, noteDetails, pins, null, null);
     }
 }
