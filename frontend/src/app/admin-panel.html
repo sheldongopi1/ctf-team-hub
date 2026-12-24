@@ -44,6 +44,17 @@
         [value]="editing()?.estimateHours ?? 2"
       />
     </label>
+    <label class="name">
+      Link
+      <input
+        name="link"
+        type="url"
+        maxlength="300"
+        placeholder="https://…"
+        [value]="linkDraft()"
+        (input)="linkDraft.set($any($event.target).value)"
+      />
+    </label>
     <div class="actions">
       <button type="submit">{{ editing() ? 'Save changes' : 'Add challenge' }}</button>
       @if (editing()) {
@@ -56,7 +67,7 @@
     <summary>Add several at once</summary>
     <form class="bulk-form" (submit)="onBulkSubmit($event)">
       <label>
-        Challenges, one per line: name, category, points, estimate hours
+        Challenges, one per line: name, category, points, estimate hours, link (optional)
         <textarea
           name="bulk"
           rows="5"

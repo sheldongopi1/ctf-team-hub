@@ -125,6 +125,11 @@ public class EventStore {
         seed(LIVE_EVENT_ID, "Crackme 1", REVERSING, 250, OPEN, null, 4, 0, null, false);
         seed(LIVE_EVENT_ID, "Lattice Lunch", CRYPTO, 450, OPEN, null, 6, 0, null, false);
 
+        // Ids follow the order above: Template Trouble, Baby RSA and Padding Oracle.
+        demoLink(4, "https://ctf.example.org/challenges/template-trouble");
+        demoLink(5, "https://ctf.example.org/challenges/baby-rsa");
+        demoLink(8, "https://ctf.example.org/challenges/padding-oracle");
+
         seed(PAST_EVENT_ID, "Hello Flag", MISC, 50, SOLVED, "Jax", 0.5, 0.5, pastStart.plus(Duration.ofMinutes(15)), false);
         seed(PAST_EVENT_ID, "Caesar Salad", CRYPTO, 100, SOLVED, "Sheldon", 1, 1, pastStart.plus(Duration.ofHours(2)), true);
         seed(PAST_EVENT_ID, "Login Bypass", WEB, 200, SOLVED, "Maya", 2, 3, pastStart.plus(Duration.ofHours(5)), false);
@@ -154,6 +159,11 @@ public class EventStore {
                 log(Kind.FIRST_BLOOD, seeded, solvedAt);
             }
         }
+    }
+
+    private void demoLink(long id, String link) {
+        challenges.computeIfPresent(id, (key, c) -> c.withDetails(
+                new ChallengeDetails(c.name(), c.category(), c.points(), c.estimateHours(), link)));
     }
 
     /** @return a copy of everything; one step, so no change can slip in between the lists */
@@ -280,7 +290,8 @@ public class EventStore {
         for (Challenge c : newChallenges) {
             checkEntry("Challenge", c.id(), c.name(), () -> {
                 checkFields("challengeDetails",
-                        new ChallengeDetails(c.name(), c.category(), c.points(), c.estimateHours()));
+                        new ChallengeDetails(c.name(), c.category(), c.points(), c.estimateHours(),
+                                c.link()));
                 ChallengeUpdate board = new ChallengeUpdate(c.status(), c.assignee(), c.hoursSpent(), c.firstBlood());
                 checkFields("challengeUpdate", board);
                 checkUpdate(board, newPlayers);
@@ -585,7 +596,7 @@ public class EventStore {
     private Challenge create(long eventId, ChallengeDetails details) {
         long id = ++lastId;
         Challenge added = new Challenge(id, eventId, details.name(), details.category(), details.points(),
-                Status.OPEN, null, details.estimateHours(), 0, null, false);
+                Status.OPEN, null, details.estimateHours(), 0, null, false, details.link());
         challenges.put(id, added);
         log(Kind.ADDED, added, clock.instant());
         return added;

@@ -36,6 +36,7 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
                     "Pick a category: WEB, CRYPTO, PWN, REVERSING, FORENSICS or MISC."),
             Map.entry("challengeDetails.points", "Points must be a number from 1 to 1000."),
             Map.entry("challengeDetails.estimateHours", "The estimate must be more than 0 and at most 48 hours."),
+            Map.entry("challengeDetails.link", "Link must start with http:// or https://."),
             Map.entry("challengeUpdate.status", "Pick a status: OPEN, IN_PROGRESS, STUCK or SOLVED."),
             Map.entry("challengeUpdate.hoursSpent", "Hours spent must be a number from 0 to 1000."),
             Map.entry("challengeUpdate.firstBlood", "First blood must be true or false."),

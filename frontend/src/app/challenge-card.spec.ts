@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ChallengeCard } from './challenge-card';
+import { ChallengeCard, webLink } from './challenge-card';
 import { Challenge, ChallengeUpdate } from './hub.service';
 import { readTimers, startTimer } from './work-timer';
 
@@ -220,5 +220,51 @@ describe('ChallengeCard note', () => {
     expect(await line(undefined)).toBeUndefined();
     expect(await line(null)).toBeUndefined();
     expect(await line({ text: 'x', author: null, updatedAt: null })).toBeUndefined();
+  });
+});
+
+describe('webLink', () => {
+  it('lets only http and https addresses through', () => {
+    expect(webLink('http://ctf.example.org')).toBe('http://ctf.example.org');
+    expect(webLink('HtTpS://ctf.example.org')).toBe('HtTpS://ctf.example.org');
+    for (const bad of [
+      'javascript:alert(1)',
+      'JaVaScRiPt:alert(1)',
+      'data:text/html,x',
+      'file:///etc/passwd',
+      '//ctf.example.org',
+      ' https://ctf.example.org',
+      '',
+      null,
+      undefined,
+    ]) {
+      expect(webLink(bad)).toBeNull();
+    }
+  });
+});
+
+describe('ChallengeCard link', () => {
+  const render = async (link: string | null | undefined) => {
+    const fixture = TestBed.createComponent(ChallengeCard);
+    fixture.componentRef.setInput('challenge', { ...challenge, link });
+    fixture.componentRef.setInput('players', []);
+    await fixture.whenStable();
+    return (fixture.nativeElement as HTMLElement).querySelector('a');
+  };
+
+  it('opens the challenge in a new tab and names it', async () => {
+    const anchor = (await render('https://ctf.example.org/challenges/baby-rsa'))!;
+
+    expect(anchor.textContent!.trim()).toBe('Open challenge');
+    expect(anchor.getAttribute('href')).toBe('https://ctf.example.org/challenges/baby-rsa');
+    expect(anchor.target).toBe('_blank');
+    expect(anchor.rel).toBe('noopener noreferrer');
+    expect(anchor.getAttribute('aria-label')).toBe('Open challenge: Baby RSA (opens in a new tab)');
+  });
+
+  it('shows no link without one or with a value that is not a web address', async () => {
+    expect(await render(undefined)).toBeNull();
+    expect(await render(null)).toBeNull();
+    expect(await render('javascript:alert(1)')).toBeNull();
   });
 });

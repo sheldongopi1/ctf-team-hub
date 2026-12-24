@@ -84,6 +84,15 @@ export class AdminPanel {
 
   protected readonly categories = CATEGORIES;
 
+  // Unlike the other fields, the link is often empty on both sides of a switch to another
+  // challenge; a plain value binding would then keep what was typed for the previous one.
+  private readonly editingId = computed(() => this.editing()?.id);
+  private readonly editingLink = computed(() => this.editing()?.link ?? '');
+  protected readonly linkDraft = linkedSignal(() => {
+    this.editingId();
+    return this.editingLink();
+  });
+
   // Two plain values, so a refresh that brings the same message leaves a half-typed one alone.
   private readonly eventId = computed(() => this.event()?.id);
   private readonly pinnedText = computed(() => this.pin()?.text ?? '');
@@ -134,6 +143,10 @@ export class AdminPanel {
       points: Number(data.get('points')),
       estimateHours: Number(data.get('estimateHours')),
     };
+    const link = String(data.get('link') ?? '').trim();
+    if (link) {
+      details.link = link;
+    }
     // The browser checks the fields too; this guards a submit that skipped that check.
     if (!details.name || !(details.points >= 1) || !(details.estimateHours > 0)) {
       return;
@@ -142,6 +155,9 @@ export class AdminPanel {
     if (!this.editing()) {
       // Ready for the next challenge; category, points and estimate often stay the same.
       form.querySelector<HTMLInputElement>('[name=name]')!.value = '';
+      // A link belongs to one challenge, so it must not move on to the next.
+      form.querySelector<HTMLInputElement>('[name=link]')!.value = '';
+      this.linkDraft.set('');
     }
   }
 

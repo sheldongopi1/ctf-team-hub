@@ -26,6 +26,17 @@
     {{ challenge().points }} points · {{ challenge().assignee ?? 'nobody yet' }} ·
     {{ challenge().hoursSpent }} h spent
   </p>
+  @if (href(); as url) {
+    <a
+      class="open-link"
+      [href]="url"
+      target="_blank"
+      rel="noopener noreferrer"
+      [attr.aria-label]="'Open challenge: ' + challenge().name + ' (opens in a new tab)'"
+    >
+      Open challenge
+    </a>
+  }
 
   <div class="controls">
     <label>

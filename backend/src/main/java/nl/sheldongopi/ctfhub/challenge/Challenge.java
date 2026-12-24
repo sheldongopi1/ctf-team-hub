@@ -10,18 +10,31 @@ import java.time.Instant;
  * @param hoursSpent    hours the team has put in so far
  * @param solvedAt      when it was solved; null while it is not solved
  * @param firstBlood    true when our team was the first of all teams to solve it
+ * @param link          where the challenge lives on the organisers' site; null when not known
  */
 public record Challenge(long id, long eventId, String name, Category category, int points, Status status,
-        String assignee, double estimateHours, double hoursSpent, Instant solvedAt, boolean firstBlood) {
+        String assignee, double estimateHours, double hoursSpent, Instant solvedAt, boolean firstBlood, String link) {
 
     public enum Category { WEB, CRYPTO, PWN, REVERSING, FORENSICS, MISC }
 
     public enum Status { OPEN, IN_PROGRESS, STUCK, SOLVED }
 
+    // A blank value in a hand-edited state file means no link.
+    public Challenge {
+        link = link == null || link.isBlank() ? null : link;
+    }
+
+    /** A challenge without a link. */
+    public Challenge(long id, long eventId, String name, Category category, int points, Status status,
+            String assignee, double estimateHours, double hoursSpent, Instant solvedAt, boolean firstBlood) {
+        this(id, eventId, name, category, points, status, assignee, estimateHours, hoursSpent, solvedAt, firstBlood,
+                null);
+    }
+
     /** Returns a copy with new details; status, assignee and logged work stay as they are. */
     public Challenge withDetails(ChallengeDetails details) {
         return new Challenge(id, eventId, details.name(), details.category(), details.points(), status, assignee,
-                details.estimateHours(), hoursSpent, solvedAt, firstBlood);
+                details.estimateHours(), hoursSpent, solvedAt, firstBlood, details.link());
     }
 
     /**
@@ -41,6 +54,6 @@ public record Challenge(long id, long eventId, String name, Category category, i
         // Keep the first solve time when a solved challenge is only edited (for example its hours).
         Instant newSolvedAt = !solved ? null : (solvedAt != null ? solvedAt : now);
         return new Challenge(id, eventId, name, category, points, newStatus, newAssignee, estimateHours,
-                update.hoursSpent(), newSolvedAt, solved && update.firstBlood());
+                update.hoursSpent(), newSolvedAt, solved && update.firstBlood(), link);
     }
 }

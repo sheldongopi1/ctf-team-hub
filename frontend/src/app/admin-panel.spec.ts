@@ -96,6 +96,34 @@ describe('AdminPanel', () => {
     expect(cancelled).toBe(1);
   });
 
+  it('sends the typed link, leaves it out when empty, and never carries it over', async () => {
+    field('name').value = 'Linked';
+    field('link').value = '  https://ctf.example.org/x  ';
+    submit();
+
+    expect(saved[0].link).toBe('https://ctf.example.org/x');
+    expect(field('link').value).toBe('');
+    expect(field('link').getAttribute('type')).toBe('url');
+
+    field('name').value = 'Plain';
+    submit();
+    expect('link' in saved[1]).toBe(false);
+
+    // Typed for a new challenge, then another one is opened that has no link.
+    field('link').value = 'https://ctf.example.org/typed';
+    field('link').dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    fixture.componentRef.setInput('editing', babyRsa);
+    await fixture.whenStable();
+    expect(field('link').value).toBe('');
+
+    fixture.componentRef.setInput('editing', { ...babyRsa, link: 'https://ctf.example.org/y' });
+    await fixture.whenStable();
+    expect(field('link').value).toBe('https://ctf.example.org/y');
+    submit();
+    expect(saved[2].link).toBe('https://ctf.example.org/y');
+  });
+
   it('reports a new event with its dates as ISO strings', () => {
     let added: unknown;
     fixture.componentInstance.eventAdded.subscribe((details) => (added = details));

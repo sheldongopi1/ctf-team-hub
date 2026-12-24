@@ -43,6 +43,14 @@ export function formatNoteTime(iso: string): string {
 }
 
 /**
+ * The link only when it is a web address, else null. The server checks this too; this keeps a
+ * `javascript:` value out of an href even when bad data gets past it.
+ */
+export function webLink(link: string | null | undefined): string | null {
+  return link && /^https?:\/\//i.test(link) ? link : null;
+}
+
+/**
  * One card on the board. It only reports what the user changed; the parent saves it.
  * Each control jumps back to the saved value right after a change, so the card never
  * shows something the server did not accept.
@@ -81,6 +89,7 @@ export class ChallengeCard implements OnInit {
   readonly remove = output<void>();
 
   protected readonly statuses = STATUSES;
+  protected readonly href = computed(() => webLink(this.challenge().link));
   /** The category art lives in public/art, one file per category. */
   protected readonly iconUrl = computed(
     () => `art/cat-${this.challenge().category.toLowerCase()}.png`,

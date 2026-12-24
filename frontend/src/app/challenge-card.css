@@ -22,6 +22,25 @@ p {
   font-size: 0.875rem;
 }
 
+.open-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  margin-top: 0.5rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 0.8125rem;
+}
+
+/* The global 44 px touch rule covers buttons and fields, not links. */
+@media (pointer: coarse) {
+  .open-link {
+    min-height: 44px;
+  }
+}
+
 .tags {
   display: flex;
   flex-wrap: wrap;

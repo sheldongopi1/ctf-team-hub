@@ -31,6 +31,8 @@ export interface Challenge {
   hoursSpent: number;
   solvedAt: string | null;
   firstBlood: boolean;
+  /** Where the challenge lives on the organisers' site; null or absent when not known. */
+  link?: string | null;
 }
 
 /** What an admin fills in for a new event. The dates are ISO strings. */
@@ -46,6 +48,8 @@ export interface ChallengeDetails {
   category: Category;
   points: number;
   estimateHours: number;
+  /** Left out when there is none. */
+  link?: string | null;
 }
 
 /** Hours of one player, or of the whole team. Calculated by the backend. */
