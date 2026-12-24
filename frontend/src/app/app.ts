@@ -1,4 +1,4 @@
-import { EMPTY, Observable, finalize, switchMap } from 'rxjs';
+import { EMPTY, Observable, Subscription, filter, finalize, of, switchMap } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -132,7 +132,13 @@ type PanelKey = keyof typeof PANEL_NOUNS;
   styleUrl: './app.css',
   templateUrl: './app.html',
   // Listening on the document makes the shortcuts work wherever the focus is.
-  host: { '(document:keydown)': 'onKey($event)' },
+  host: {
+    '(document:keydown)': 'onKey($event)',
+    '(document:change)': 'settle($event.target)',
+    '(document:pointerdown)': 'settle(null)',
+    // Back on the tab: what is on screen can be hours old, so do not wait for the next round.
+    '(document:visibilitychange)': 'refresh()',
+  },
 })
 export class App {
   private readonly hub = inject(HubService);
@@ -302,8 +308,12 @@ export class App {
     this.notice.set('');
   }
 
+  private eventsAsked?: Subscription;
+
   /** Asks for the players and the events, and shows one event. */
   protected loadEvents(): void {
+    // A second answer would no longer count as a fresh page, and jump to the first event.
+    this.eventsAsked?.unsubscribe();
     this.hub.getPlayers().subscribe({
       next: (players) => {
         this.setPlayers(players);
@@ -311,7 +321,7 @@ export class App {
       },
       error: () => this.error.set(UNREACHABLE),
     });
-    this.hub.getEvents().subscribe({
+    this.eventsAsked = this.hub.getEvents().subscribe({
       next: (events) => {
         // "Try again" is about to go.
         if (document.activeElement?.classList.contains('retry')) {
@@ -377,8 +387,51 @@ export class App {
     });
   }
 
+  /** A select that was just used: it keeps the focus, but it is closed and its value is sent. */
+  private settledSelect: Element | null = null;
+
+  protected settle(used: EventTarget | null): void {
+    this.settledSelect = used instanceof HTMLSelectElement ? used : null;
+  }
+
+  /** Whether a refresh could disturb what somebody is typing or picking. */
   private fieldFocused(): boolean {
-    return ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName ?? '');
+    const field = document.activeElement;
+    // Nothing is half-typed in these, and they can keep the focus for hours.
+    if (field === this.settledSelect || field?.matches('[type=checkbox]')) {
+      return false;
+    }
+    return ['INPUT', 'SELECT', 'TEXTAREA'].includes(field?.tagName ?? '');
+  }
+
+  /** Numbers the questions and the accepted changes, so the order they were made in is known. */
+  private clock = 0;
+  /** Per kind and event: the number of the question whose answer is on screen. */
+  private readonly shownAt = new Map<string, number>();
+  /** Per kind and event: the number of the last change made here. */
+  private readonly changedAt = new Map<string, number>();
+
+  private markChanged(kind: string, eventId: number | null): void {
+    this.changedAt.set(`${kind} ${eventId}`, ++this.clock);
+  }
+
+  /**
+   * Answers can overtake each other. One that is older than what is on screen is dropped; one
+   * that was asked for before a change made here could undo it on screen, so it is asked again.
+   */
+  private latest<T>(kind: string, eventId: number, request: Observable<T>): Observable<T> {
+    const key = `${kind} ${eventId}`;
+    const asked = ++this.clock;
+    return request.pipe(
+      filter(() => asked > (this.shownAt.get(key) ?? 0)),
+      switchMap((answer) => {
+        if (asked < (this.changedAt.get(key) ?? 0)) {
+          return this.latest(kind, eventId, request);
+        }
+        this.shownAt.set(key, asked);
+        return of(answer);
+      }),
+    );
   }
 
   /**
@@ -404,7 +457,7 @@ export class App {
 
   /** Asks the backend for the board and its numbers again, keeping what is on screen meanwhile. */
   private reload(eventId: number, celebrateGains = true): void {
-    this.hub.getChallenges(eventId).subscribe({
+    this.latest('board', eventId, this.hub.getChallenges(eventId)).subscribe({
       next: (challenges) => {
         if (this.selectedEventId() !== eventId) {
           return;
@@ -420,13 +473,17 @@ export class App {
           this.error.set('');
         }
       },
-      error: (response: HttpErrorResponse) => this.loadFailed(response),
+      error: (response: HttpErrorResponse) => this.loadFailed(response, eventId),
     });
     this.loadNumbers(eventId, celebrateGains);
   }
 
   /** A board or panel did not arrive. */
-  private loadFailed(response: HttpErrorResponse): void {
+  private loadFailed(response: HttpErrorResponse, eventId = this.selectedEventId()): void {
+    // An event that was left, or just deleted, is no longer this page's problem.
+    if (eventId !== this.selectedEventId() && !isConnectionFailure(response)) {
+      return;
+    }
     const wasOffline = this.offline();
     this.goOfflineIfCutOff(response);
     // Say it once; the banner carries it from there, so a dismissed message stays away.
@@ -436,11 +493,12 @@ export class App {
   }
 
   /** Only the notes are missing, so do not blame the whole board. */
-  private notesFailed(response: HttpErrorResponse): void {
+  private notesFailed(response: HttpErrorResponse, eventId: number): void {
     if (isConnectionFailure(response)) {
       this.loadFailed(response);
-    } else if (this.error() !== UNREACHABLE) {
+    } else if (this.selectedEventId() === eventId && !this.error()) {
       // A board that failed too is the bigger news, and "the board still works" would be untrue.
+      // Nor may it replace why a save was refused; the next refresh says it again.
       this.error.set(NOTES_FAILED);
     }
   }
@@ -499,7 +557,10 @@ export class App {
     this.error.set('');
     request.subscribe({
       next: (saved) => {
-        this.editing.set(null);
+        // Not the form of another challenge that was opened meanwhile.
+        if (this.editing()?.id === editing?.id) {
+          this.editing.set(null);
+        }
         this.announcement.set(`${saved.name} ${editing ? 'changed' : 'added'}.`);
         this.reload(eventId);
       },
@@ -540,24 +601,38 @@ export class App {
       });
   }
 
+  private addingEvent = false;
+
   /** Adds an event and switches to it, so the admin can fill it with challenges right away. */
   protected addEvent(details: EventDetails): void {
+    // Two events may have the same name, so the server would accept a double click twice.
+    if (this.addingEvent) {
+      return;
+    }
+    this.addingEvent = true;
     this.error.set('');
-    this.hub.createEvent(details).subscribe({
-      next: (added) => {
-        this.events.update((events) => [...events, added]);
-        this.announcement.set(`${added.name} added.`);
-        this.selectEvent(added.id);
-      },
-      error: (response: HttpErrorResponse) =>
-        this.saveFailed(response, details.name, 'could not add the event'),
-    });
+    this.hub
+      .createEvent(details)
+      .pipe(finalize(() => (this.addingEvent = false)))
+      .subscribe({
+        next: (added) => {
+          this.events.update((events) => [...events, added]);
+          this.announcement.set(`${added.name} added.`);
+          this.selectEvent(added.id);
+        },
+        error: (response: HttpErrorResponse) =>
+          this.saveFailed(response, details.name, 'could not add the event'),
+      });
   }
 
   protected startTimer(challenge: Challenge): void {
     this.error.set('');
     this.hub.startTimer(challenge.id, this.me() || undefined).subscribe({
-      next: (timer) => this.setTimer(challenge.id, timer),
+      next: (timer) => {
+        if (this.selectedEventId() === challenge.eventId) {
+          this.setTimer(challenge.id, timer);
+        }
+      },
       error: (response: HttpErrorResponse) =>
         this.saveFailed(response, challenge.name, 'could not start the timer'),
     });
@@ -569,7 +644,7 @@ export class App {
   }
 
   /** Challenges whose stop waits for the server, so a second try cannot overtake it. */
-  private readonly stopping = new Set<number>();
+  private readonly stopping = new Map<number, { solve: boolean; refocus: boolean }>();
 
   /**
    * The one way to end a timer, for "Stop timer" and for a solve. The timer on screen can be old,
@@ -578,10 +653,16 @@ export class App {
    */
   private stopAndSave(challenge: Challenge, solve: boolean, refocus = false): void {
     const { id, eventId } = challenge;
-    if (this.stopping.has(id)) {
+    const waiting = this.stopping.get(id);
+    if (waiting) {
+      // A solve during a plain stop is not a second stop: it goes along with this one.
+      if (solve) {
+        Object.assign(waiting, { solve, refocus });
+      }
       return;
     }
-    this.stopping.add(id);
+    const goal = { solve, refocus };
+    this.stopping.set(id, goal);
     this.error.set('');
     let stopped: Timer | null = null;
     let stoppedAt = 0;
@@ -592,7 +673,7 @@ export class App {
           stopped = timer;
           stoppedAt = Date.now();
           // Somebody else stopped it first and added the time: only a solve is left to save.
-          if (!timer && !solve) {
+          if (!timer && !goal.solve) {
             this.setTimer(id, null);
             return EMPTY;
           }
@@ -619,14 +700,15 @@ export class App {
               this.restartTimer(challenge, timer, stoppedAt);
             }
           };
-          if (solve) {
-            this.save(current, solved, refocus, false, failed);
+          if (goal.solve) {
+            this.save(current, solved, goal.refocus, false, failed);
           } else if (solved.hoursSpent !== undefined) {
             this.save(current, { hoursSpent: solved.hoursSpent }, false, false, failed);
           }
         },
         error: (response: HttpErrorResponse) => {
-          const what = solve || stopped ? 'could not save the change' : 'could not stop the timer';
+          const what =
+            goal.solve || stopped ? 'could not save the change' : 'could not stop the timer';
           this.saveFailed(response, challenge.name, what);
           if (stopped) {
             this.restartTimer(challenge, stopped, stoppedAt);
@@ -662,6 +744,7 @@ export class App {
   }
 
   private setTimer(challengeId: number, timer: Timer | null): void {
+    this.markChanged('timers', this.selectedEventId());
     this.timers.update((timers) => {
       const rest = { ...timers };
       delete rest[challengeId];
@@ -670,7 +753,7 @@ export class App {
   }
 
   private loadTimers(eventId: number): void {
-    this.hub.getTimers(eventId).subscribe({
+    this.latest('timers', eventId, this.hub.getTimers(eventId)).subscribe({
       next: (timers) => {
         if (this.selectedEventId() === eventId) {
           this.timers.set(timers);
@@ -707,13 +790,13 @@ export class App {
   }
 
   private loadNoteDetails(eventId: number): void {
-    this.hub.getNoteDetails(eventId).subscribe({
+    this.latest('noteDetails', eventId, this.hub.getNoteDetails(eventId)).subscribe({
       next: (details) => {
         if (this.selectedEventId() === eventId) {
           this.noteDetails.set(details);
         }
       },
-      error: (response: HttpErrorResponse) => this.notesFailed(response),
+      error: (response: HttpErrorResponse) => this.notesFailed(response, eventId),
     });
   }
 
@@ -760,6 +843,8 @@ export class App {
   private putNote(challenge: Challenge, text: string): void {
     this.hub.setNote(challenge.id, text, this.me() || undefined).subscribe({
       next: (saved) => {
+        this.markChanged('notes', challenge.eventId);
+        this.markChanged('noteDetails', challenge.eventId);
         this.notes.update((notes) => ({ ...notes, [saved.challengeId]: saved.text }));
         this.drafts.update((drafts) => {
           const rest = { ...drafts };
@@ -812,7 +897,10 @@ export class App {
         if (this.events().length === 1 && document.activeElement?.closest('app-admin-panel')) {
           this.host.querySelector<HTMLElement>('#panel-admin')?.focus({ preventScroll: true });
         }
-        this.selectEvent(this.events()[0].id);
+        // Unless another event was picked while the server was busy.
+        if (this.selectedEventId() === event.id) {
+          this.selectEvent(this.events()[0].id);
+        }
       },
       error: (response: HttpErrorResponse) =>
         this.saveFailed(response, event.name, 'could not delete the event'),
@@ -877,6 +965,10 @@ export class App {
           this.editing.set(null);
         }
         this.leaveCard(challenge.id);
+        // There is no card left to take a change back on.
+        if (this.undoBar()?.before?.id === challenge.id) {
+          this.leaveUndoBar();
+        }
         this.announcement.set(`${challenge.name} deleted.`);
         this.reload(challenge.eventId);
       },
@@ -1045,7 +1137,13 @@ export class App {
     return celebration?.id === challenge.id ? celebration.kind : null;
   }
 
+  /** Cards with a save on its way, and the changes to them that wait for its answer. */
+  private readonly saving = new Map<number, ((card: Challenge) => void)[]>();
+
   /**
+   * One save per card at a time: each sends all values of the card, so a second one from before
+   * the first answer would put the old values back.
+   *
    * @param refocus put the keyboard focus back on the card after it moved to another column
    * @param undoing true when this save takes a change back: nothing to celebrate or undo then
    * @param failed runs after a refused or unanswered save
@@ -1063,8 +1161,35 @@ export class App {
       return;
     }
     this.error.set('');
+    const waiting = this.saving.get(challenge.id);
+    if (waiting) {
+      waiting.push((card) => this.sendSave(card, change, refocus, undoing, failed));
+      return;
+    }
+    this.saving.set(challenge.id, []);
+    this.sendSave(challenge, change, refocus, undoing, failed);
+  }
+
+  /** Goes on with the next change that waited for this card, on top of the card as it is now. */
+  private saveNext(card: Challenge): void {
+    const next = this.saving.get(card.id)?.shift();
+    if (next) {
+      next(card);
+    } else {
+      this.saving.delete(card.id);
+    }
+  }
+
+  private sendSave(
+    challenge: Challenge,
+    change: Partial<ChallengeUpdate>,
+    refocus: boolean,
+    undoing: boolean,
+    failed?: () => void,
+  ): void {
     this.hub.updateChallenge(challenge.id, nextUpdate(challenge, change)).subscribe({
       next: (saved) => {
+        this.markChanged('board', saved.eventId);
         const card = this.card(saved.id);
         const held = card?.contains(document.activeElement)
           ? (document.activeElement as HTMLElement)
@@ -1083,10 +1208,12 @@ export class App {
         } else if (held) {
           setTimeout(() => this.restoreFocus(saved.id, held));
         }
+        this.saveNext(saved);
       },
       error: (response: HttpErrorResponse) => {
         this.saveFailed(response, challenge.name, 'could not save the change');
         failed?.();
+        this.saveNext(this.challenges()?.find((c) => c.id === challenge.id) ?? challenge);
       },
     });
   }
@@ -1101,6 +1228,8 @@ export class App {
     const target = card?.querySelector<HTMLElement>(`.${held.classList[0]}`) ?? card;
     if (target) {
       target.focus();
+      // The rebuilt select is as closed as the one that was just used.
+      this.settle(target);
     } else {
       // The filter hides the card now.
       this.parkFocus();
@@ -1264,12 +1393,14 @@ export class App {
   }
 
   protected onKey(event: KeyboardEvent): void {
+    this.settle(null);
     if (event.key === 'Tab' && this.helpOpen()) {
       this.trapFocus(event);
       return;
     }
     const shortcut = shortcutFor(event);
-    if (!shortcut) {
+    // A key that is held down walks the cards, but must not save or toggle over and over.
+    if (!shortcut || (event.repeat && shortcut.kind !== 'move')) {
       return;
     }
     if (shortcut.kind === 'help') {
@@ -1409,12 +1540,18 @@ export class App {
     this.notes.set({});
     this.noteDetails.set(null);
     this.drafts.set({});
+    // The form would go on changing a challenge of the event that is being left.
+    this.editing.set(null);
+    this.celebration.set(null);
+    // The same players are on every leaderboard, so their gains would show there too.
+    this.gameChanges.set(NO_CHANGES);
+    this.toasts.set([]);
     this.error.set('');
     this.notice.set('');
     this.hideUndoBar();
     // The banner is about the board that is being left.
     this.offline.set(false);
-    this.hub.getChallenges(eventId).subscribe({
+    this.latest('board', eventId, this.hub.getChallenges(eventId)).subscribe({
       next: (challenges) => {
         // Ignore the answer when the user already switched to another event.
         if (this.selectedEventId() === eventId) {
@@ -1422,7 +1559,7 @@ export class App {
           this.lastLoaded.set(new Date());
         }
       },
-      error: (response: HttpErrorResponse) => this.loadFailed(response),
+      error: (response: HttpErrorResponse) => this.loadFailed(response, eventId),
     });
     this.loadNumbers(eventId);
   }
@@ -1431,13 +1568,13 @@ export class App {
   private loadNumbers(eventId: number, celebrateGains = true): void {
     this.loadPanel('capacity', eventId);
     this.loadPanel('progress', eventId);
-    this.hub.getNotes(eventId).subscribe({
+    this.latest('notes', eventId, this.hub.getNotes(eventId)).subscribe({
       next: (notes) => {
         if (this.selectedEventId() === eventId) {
           this.notes.set(notes);
         }
       },
-      error: (response: HttpErrorResponse) => this.notesFailed(response),
+      error: (response: HttpErrorResponse) => this.notesFailed(response, eventId),
     });
     if (this.noteDetailsWanted) {
       this.loadNoteDetails(eventId);
@@ -1460,7 +1597,7 @@ export class App {
   }
 
   private loadPin(eventId: number): void {
-    this.hub.getPin(eventId).subscribe({
+    this.latest('pin', eventId, this.hub.getPin(eventId)).subscribe({
       next: (pin) => {
         if (this.selectedEventId() !== eventId) {
           return;
@@ -1468,7 +1605,7 @@ export class App {
         const before = this.pin();
         this.pin.set(pin);
         if (before !== undefined && before?.text !== pin?.text) {
-          this.warn(PIN_CHANGED);
+          this.warnOfPin();
         } else if (this.announcement() === PIN_CHANGED) {
           // Emptied, so the next change is new text and gets read out again.
           this.announcement.set('');
@@ -1477,6 +1614,16 @@ export class App {
       // Silent: the message stays as it was, and the board reports a backend that is away.
       error: () => {},
     });
+  }
+
+  /** The message itself is on the page, so it never replaces a warning that says more. */
+  private warnOfPin(): void {
+    const open = this.notice();
+    if (!open || open === PIN_CHANGED) {
+      this.warn(PIN_CHANGED);
+    } else if (this.announcement() !== open) {
+      this.announcement.set(PIN_CHANGED);
+    }
   }
 
   /** A blank text removes the pinned message. */
@@ -1489,6 +1636,7 @@ export class App {
     this.hub.setPin(eventId, text, this.me() || undefined).subscribe({
       next: (pin) => {
         if (this.selectedEventId() === eventId) {
+          this.markChanged('pin', eventId);
           this.pin.set(pin);
           this.announcement.set(pin ? 'Message pinned.' : 'Pin removed.');
         }
@@ -1501,7 +1649,7 @@ export class App {
   /** Asks for the numbers of one panel; also what its "Try again" does. */
   protected loadPanel(key: PanelKey, eventId: number, celebrateGains = true): void {
     const load = <T>(request: Observable<T>, show: (data: T) => void) =>
-      request.subscribe({
+      this.latest(key, eventId, request).subscribe({
         next: (data) => {
           if (this.selectedEventId() === eventId) {
             this.panelLoaded(key);

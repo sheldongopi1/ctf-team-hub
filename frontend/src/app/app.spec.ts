@@ -2423,6 +2423,312 @@ describe('App', () => {
       expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
     });
   });
+
+  describe('answers and changes that cross each other', () => {
+    const baby = (extra: Partial<Challenge> = {}) =>
+      challenge(2, 'Baby RSA', {
+        points: 200,
+        status: 'IN_PROGRESS',
+        assignee: 'Sheldon',
+        ...extra,
+      });
+    const board = () => http.expectOne('/api/events/1/challenges');
+    const flushNumbers = (id = 1, after: Game = game) => {
+      http.expectOne(`/api/events/${id}/capacity`).flush(capacity);
+      http.expectOne(`/api/events/${id}/progress`).flush(progress(100));
+      http.expectOne(`/api/events/${id}/game`).flush(after);
+      http.expectOne(`/api/events/${id}/notes`).flush(notes);
+      http.expectOne(`/api/events/${id}/activity`).flush([]);
+      http.expectOne(`/api/events/${id}/attention`).flush([]);
+      http.expectOne(`/api/events/${id}/plan`).flush(noPlan);
+    };
+    const refresh = () => {
+      fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
+    };
+    const alert = () => el.querySelector('[role=alert]')?.textContent;
+    const pickSecondEvent = () => {
+      change('.event-picker', '2');
+      http.expectOne('/api/events/2/challenges').flush([]);
+      flushNumbers(2);
+    };
+    const adminOn = async () => {
+      el.querySelector<HTMLInputElement>('.admin-toggle input')!.click();
+      await fixture.whenStable();
+    };
+    const press = (key: string, repeat = false) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, repeat, bubbles: true }),
+      );
+
+    beforeEach(() => document.body.append(el));
+    afterEach(() => {
+      el.remove();
+      vi.restoreAllMocks();
+    });
+
+    it('asks again when a refresh was asked before a save and answers after it', async () => {
+      refresh();
+      const old = board();
+      flushNumbers();
+      change('article[data-id="2"] .status', 'STUCK');
+      http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
+      flushNumbers();
+
+      old.flush([baby()]);
+      await fixture.whenStable();
+      expect(columns()[2]).toContain('Baby RSA');
+
+      board().flush([baby({ status: 'STUCK' }), challenge(3, 'Stack Smash', {})]);
+      await fixture.whenStable();
+      expect(columns()[2]).toContain('Baby RSA');
+      expect(columns()[0]).toContain('Stack Smash');
+    });
+
+    it('drops the numbers of an older refresh that answers last', async () => {
+      const load = () => {
+        fixture.componentInstance['loadPanel']('attention', 1);
+        return http.expectOne('/api/events/1/attention');
+      };
+      const older = load();
+      load().flush([]);
+      older.flush(attention);
+      await fixture.whenStable();
+
+      expect(el.querySelector('app-attention-panel')?.textContent).not.toContain('Maya');
+    });
+
+    it('keeps a saved note when an older refresh answers after it', async () => {
+      refresh();
+      board().flush([baby()]);
+      const old = http.expectOne('/api/events/1/notes');
+      http.match((request) => request.url.startsWith('/api/events/1/'));
+      fixture.componentInstance['putNote'](baby(), 'New');
+      http.expectOne('/api/challenges/2/notes').flush({ challengeId: 2, text: 'New' });
+
+      old.flush({});
+      expect(fixture.componentInstance['notes']()[2]).toBe('New');
+      http.expectOne('/api/events/1/notes').flush({ 2: 'New' });
+    });
+
+    it('sends a second change to a card after the first, on top of its answer', () => {
+      change('article[data-id="2"] .status', 'STUCK');
+      change('article[data-id="2"] .assignee', 'Maya');
+
+      http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
+      flushNumbers();
+      const second = http.expectOne('/api/challenges/2');
+      expect(second.request.body).toMatchObject({ status: 'STUCK', assignee: 'Maya' });
+      second.flush(baby({ status: 'STUCK', assignee: 'Maya' }));
+      flushNumbers();
+
+      // Nothing is left waiting: the next change goes out at once.
+      change('article[data-id="2"] .status', 'IN_PROGRESS');
+      http.expectOne('/api/challenges/2').flush(baby({ assignee: 'Maya' }));
+      flushNumbers();
+    });
+
+    it('still sends the second change, and keeps the reason, when the first is refused', async () => {
+      change('article[data-id="2"] .status', 'STUCK');
+      change('article[data-id="2"] .assignee', 'Maya');
+
+      http
+        .expectOne('/api/challenges/2')
+        .flush({ detail: 'Not now' }, { status: 400, statusText: 'Bad Request' });
+      const second = http.expectOne('/api/challenges/2');
+      expect(second.request.body).toMatchObject({ status: 'IN_PROGRESS', assignee: 'Maya' });
+      second.flush(baby({ assignee: 'Maya' }));
+      flushNumbers();
+      await fixture.whenStable();
+
+      expect(alert()).toContain('Baby RSA: Not now');
+    });
+
+    it('saves nothing for a key that is held down, but keeps walking the cards', () => {
+      el.querySelector<HTMLElement>('article[data-id="3"]')!.focus();
+      press('x', true);
+      http.expectNone('/api/challenges/3');
+      press('j', true);
+
+      expect(document.activeElement).toBe(el.querySelector('article[data-id="2"]'));
+    });
+
+    it('refreshes while a used select or a checkbox keeps the focus, not once it is opened', () => {
+      const picker = el.querySelector<HTMLSelectElement>('.me-picker')!;
+      picker.focus();
+      fixture.componentInstance.refresh();
+      http.expectNone('/api/players');
+
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+      refresh();
+      board().flush([baby()]);
+      flushNumbers();
+
+      picker.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      fixture.componentInstance.refresh();
+      http.expectNone('/api/players');
+
+      el.querySelector<HTMLInputElement>('.admin-toggle input')!.focus();
+      refresh();
+      board().flush([baby()]);
+      flushNumbers();
+    });
+
+    it('refreshes after a status change moved the card and its focused select', async () => {
+      const select = el.querySelector<HTMLSelectElement>('article[data-id="2"] .status')!;
+      select.focus();
+      select.value = 'STUCK';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
+      flushNumbers();
+      await fixture.whenStable();
+      await new Promise((done) => setTimeout(done));
+      expect(document.activeElement).toBe(el.querySelector('article[data-id="2"] .status'));
+
+      refresh();
+      board().flush([baby({ status: 'STUCK' })]);
+      flushNumbers();
+    });
+
+    it('refreshes at once when the tab is shown again', () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      samePlayers(http, fixture);
+      board().flush([baby()]);
+      flushNumbers();
+    });
+
+    it('takes the undo bar away with the deleted card', async () => {
+      change('article[data-id="2"] .status', 'STUCK');
+      http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
+      flushNumbers();
+      await adminOn();
+      expect(el.querySelector('app-undo-bar')).not.toBeNull();
+
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      el.querySelector<HTMLButtonElement>('article[data-id="2"] .delete')!.click();
+      http.expectOne('/api/challenges/2').flush(null);
+      board().flush([]);
+      flushNumbers();
+      await fixture.whenStable();
+
+      expect(el.querySelector('app-undo-bar')).toBeNull();
+    });
+
+    it('leaves the form of another challenge open when an earlier edit is saved', async () => {
+      await adminOn();
+      el.querySelector<HTMLButtonElement>('article[data-id="3"] .edit')!.click();
+      await fixture.whenStable();
+      el.querySelector('app-admin-panel form')!.dispatchEvent(new Event('submit'));
+      el.querySelector<HTMLButtonElement>('article[data-id="2"] .edit')!.click();
+
+      http.expectOne('/api/challenges/3/details').flush(challenge(3, 'Stack Smash', {}));
+      board().flush([baby(), challenge(3, 'Stack Smash', {})]);
+      flushNumbers();
+      await fixture.whenStable();
+
+      expect(el.querySelector('app-admin-panel h3')?.textContent).toBe('Edit Baby RSA');
+    });
+
+    it('closes the edit form when another event is picked', async () => {
+      await adminOn();
+      el.querySelector<HTMLButtonElement>('article[data-id="3"] .edit')!.click();
+      await fixture.whenStable();
+      pickSecondEvent();
+      await fixture.whenStable();
+
+      expect(el.querySelector('app-admin-panel h3')?.textContent).toBe('Add a challenge');
+    });
+
+    it('takes the gains of one event away when another is picked', async () => {
+      refresh();
+      board().flush([baby()]);
+      flushNumbers(1, gameAfterSolve);
+      await fixture.whenStable();
+      expect(el.querySelectorAll('.toast').length).toBeGreaterThan(0);
+
+      pickSecondEvent();
+      await fixture.whenStable();
+
+      expect(el.querySelectorAll('.toast')).toHaveLength(0);
+      expect(el.querySelector('app-leaderboard-panel .moved-up')).toBeNull();
+    });
+
+    it('says nothing about the board of an event that was left', async () => {
+      refresh();
+      const gone = { status: 404, statusText: 'Not Found' };
+      const old = board();
+      const oldNotes = http.expectOne('/api/events/1/notes');
+      http.match((request) => request.url.startsWith('/api/events/1/'));
+      pickSecondEvent();
+      old.flush({}, gone);
+      oldNotes.flush({}, gone);
+      await fixture.whenStable();
+
+      expect(alert()).toBeUndefined();
+    });
+
+    it('keeps the reason of a refused save when the notes do not load', async () => {
+      fixture.componentInstance['error'].set('Baby RSA: Not now');
+      refresh();
+      board().flush([baby()]);
+      http
+        .expectOne('/api/events/1/notes')
+        .flush('boom', { status: 500, statusText: 'Server Error' });
+      http.match((request) => request.url.startsWith('/api/events/1/'));
+      await fixture.whenStable();
+
+      expect(alert()).toContain('Baby RSA: Not now');
+    });
+
+    it('adds an event once when its form is submitted twice in a row', () => {
+      const details = { name: 'Twice', start: '2027-03-01T08:00:00Z', end: '2027-03-02T08:00:00Z' };
+      const bad = { status: 400, statusText: 'Bad Request' };
+      fixture.componentInstance['addEvent'](details);
+      fixture.componentInstance['addEvent'](details);
+      http.expectOne('/api/events').flush({}, bad);
+
+      // A refusal does not block the next try.
+      fixture.componentInstance['addEvent'](details);
+      http.expectOne('/api/events').flush({}, bad);
+    });
+
+    it('stays on the event that was picked while another was being deleted', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      pickSecondEvent();
+      fixture.componentInstance['removeEvent']();
+      change('.event-picker', '1');
+      board().flush([baby()]);
+      flushNumbers();
+      fixture.componentInstance['editing'].set(baby());
+
+      http.expectOne('/api/events/2').flush(null);
+      await fixture.whenStable();
+
+      // Not even loaded again: that would have closed what is open.
+      expect(fixture.componentInstance['editing']()).not.toBeNull();
+    });
+
+    it('opens the live event once when "Try again" is used twice', () => {
+      const event = (id: number, end: string) => ({
+        id,
+        name: `CTF ${id}`,
+        start: '2000-01-01T00:00:00Z',
+        end,
+      });
+      const page = TestBed.createComponent(App);
+      http.expectOne('/api/events').error(new ProgressEvent('error'));
+      page.componentInstance['loadEvents']();
+      page.componentInstance['loadEvents']();
+      const asked = http.match('/api/events');
+      expect(asked[0].cancelled).toBe(true);
+      asked[1].flush([event(1, '2000-01-02T00:00:00Z'), event(2, '2999-01-01T00:00:00Z')]);
+
+      expect(page.componentInstance['selectedEventId']()).toBe(2);
+      http.match(() => true);
+      page.destroy();
+    });
+  });
 });
 
 describe('the pinned message on the page', () => {
@@ -2530,6 +2836,34 @@ describe('the pinned message on the page', () => {
     notice()!.querySelector('button')!.click();
     await fixture.whenStable();
     expect(notice()).toBeNull();
+  });
+
+  it('does not replace a warning that says more', async () => {
+    await open('Old');
+    fixture.componentInstance['warn']('Add 12 min by hand.');
+
+    await refresh(answerWith('New'));
+
+    expect(shown()).toBe('New');
+    expect(el.querySelector('app-page-notice')?.textContent).toContain('Add 12 min by hand.');
+    expect(announced()).toBe('Add 12 min by hand.');
+  });
+
+  it('keeps a message pinned here when an older refresh answers after it', async () => {
+    await open('Old');
+    fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
+    flushRest();
+    const old = http.expectOne('/api/events/1/pin');
+    fixture.componentInstance['savePin']('New');
+    http.expectOne((request) => request.method === 'PUT').flush(pin('New'));
+
+    old.flush(pin('Old'));
+    answerWith('New')('/api/events/1/pin');
+    await fixture.whenStable();
+
+    expect(shown()).toBe('New');
+    expect(el.querySelector('app-page-notice')).toBeNull();
   });
 
   it('keeps the message and says nothing when it cannot be loaded', async () => {
@@ -3049,6 +3383,40 @@ describe('work timers on the server', () => {
     http.expectOne(URL).flush(ago(30 * 60_000));
     http.expectOne('/api/events/1/challenges').flush([baby()]);
     flushSave(1.5);
+  });
+
+  it('solves the card when "s" follows "t" before the timer has stopped', async () => {
+    await open({ 2: ago(30 * 60_000) });
+    press('t');
+    press('s');
+
+    http.expectOne(URL).flush(ago(30 * 60_000));
+    http.expectOne('/api/events/1/challenges').flush([baby()]);
+    flushSave(1.5, 'SOLVED');
+  });
+
+  it('keeps a started timer when an older refresh answers after it', async () => {
+    await open();
+    fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
+    const old = http.expectOne('/api/events/1/timers');
+    http.match((request) => request.url.startsWith('/api/events/1/'));
+    press('t');
+    http.expectOne(URL).flush(ago(0));
+
+    old.flush({});
+    await fixture.whenStable();
+    expect(running()).toBe('Maya · running 0 min');
+    http.expectOne('/api/events/1/timers').flush({ 2: ago(0) });
+  });
+
+  it('ignores a timer that was started on an event that was left', async () => {
+    await open();
+    press('t');
+    fixture.componentInstance['selectedEventId'].set(7);
+    http.expectOne(URL).flush(ago(0));
+
+    expect(fixture.componentInstance['timers']()).toEqual({});
   });
 
   it('ignores "t" while typing in a field', async () => {
