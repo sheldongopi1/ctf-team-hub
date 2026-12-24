@@ -41,6 +41,7 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
             Map.entry("challengeUpdate.firstBlood", "First blood must be true or false."),
             Map.entry("playerHours.availableHours", "Available hours must be a number from 0 to 48."),
             Map.entry("noteText.text", "A note must be text of at most 2000 characters."),
+            Map.entry("pinText.text", "A pinned message must be text of at most 280 characters."),
             Map.entry("question.question", "Ask a question of at most 500 characters."));
 
     /** Also for a value that does not arrive as a request of its own, such as one from a loaded file. */

@@ -78,6 +78,8 @@ public class EventStore {
     private final Map<Long, String> notes = new HashMap<>();
     // Only for notes whose writer or time is known.
     private final Map<Long, NoteStamp> noteStamps = new HashMap<>();
+    // Event id to its pinned message; an event without one is not in it.
+    private final Map<Long, Pin> pins = new HashMap<>();
     // Newest first; the id decides between entries of the same moment.
     private static final Comparator<Activity> NEWEST_FIRST =
             Comparator.comparing(Activity::time).thenComparingLong(Activity::id).reversed();
@@ -134,6 +136,9 @@ public class EventStore {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MINUTES);
         noteStamps.put(8L, new NoteStamp("Noor", now.minus(Duration.ofMinutes(50))));
         noteStamps.put(9L, new NoteStamp("Jax", now.minus(Duration.ofMinutes(20))));
+        pins.put(LIVE_EVENT_ID, new Pin(
+                "Flag format: NEB{...}. Mark a challenge solved here after the organisers accept the flag.",
+                null, now.minus(Duration.ofHours(1))));
     }
 
     private void seed(long eventId, String name, Category category, int points, Status status, String assignee,
@@ -155,12 +160,12 @@ public class EventStore {
     public synchronized HubState exportState() {
         List<Activity> allActivities = events.stream().flatMap(e -> activity(e.id()).stream()).toList();
         return new HubState(HubState.VERSION, events(), players(), List.copyOf(challenges.values()),
-                Map.copyOf(notes), allActivities, Map.copyOf(noteStamps));
+                Map.copyOf(notes), allActivities, Map.copyOf(noteStamps), Map.copyOf(pins));
     }
 
     /**
-     * Replaces everything with the state from a file. Notes of unknown challenges and log
-     * entries of unknown events are dropped.
+     * Replaces everything with the state from a file. Notes of unknown challenges, and log
+     * entries and pinned messages of unknown events, are dropped.
      *
      * @throws IllegalArgumentException when the file cannot be used; nothing has changed then
      */
@@ -193,6 +198,16 @@ public class EventStore {
             });
         }
 
+        Map<Long, Pin> newPins = new HashMap<>();
+        if (state.pins() != null) {
+            state.pins().forEach((id, pin) -> {
+                // A blank message is how one is removed, so it says nothing either.
+                if (pin != null && (pin.text() == null || !pin.text().isBlank())) {
+                    newPins.put(id, pin);
+                }
+            });
+        }
+
         Set<Long> eventIds = newEvents.stream().map(CtfEvent::id).collect(Collectors.toSet());
         Set<Long> challengeIds = newChallenges.stream().map(Challenge::id).collect(Collectors.toSet());
         if (eventIds.size() < newEvents.size() || challengeIds.size() < newChallenges.size()) {
@@ -216,6 +231,8 @@ public class EventStore {
             throw new IllegalArgumentException("The file is damaged: an entry misses a field.");
         }
         checkValues(newEvents, newPlayers, newChallenges, newNotes, newStamps);
+        newPins.keySet().retainAll(eventIds);
+        checkPins(newEvents, newPlayers, newPins);
 
         events.clear();
         events.addAll(newEvents);
@@ -229,6 +246,8 @@ public class EventStore {
         noteStamps.clear();
         noteStamps.putAll(newStamps);
         noteStamps.keySet().retainAll(notes.keySet());
+        pins.clear();
+        newPins.forEach((id, pin) -> pins.put(id, new Pin(pin.text().strip(), pin.author(), pin.updatedAt())));
         activities.clear();
         // A deleted challenge lives on in the log, so its id counts as used too.
         lastId = challengeIds.stream().mapToLong(Long::longValue).max().orElse(0);
@@ -276,6 +295,18 @@ public class EventStore {
                     checkPlayer(author, newPlayers);
                 }
             });
+        }
+    }
+
+    private static void checkPins(List<CtfEvent> newEvents, List<Player> newPlayers, Map<Long, Pin> newPins) {
+        for (CtfEvent e : newEvents) {
+            Pin pin = newPins.get(e.id());
+            if (pin != null) {
+                checkEntry("Event", e.id(), e.name(), () -> {
+                    checkFields("pinText", new PinText(pin.text(), pin.author()));
+                    checkPlayer(pin.author(), newPlayers);
+                });
+            }
         }
     }
 
@@ -396,6 +427,33 @@ public class EventStore {
         return Optional.of(new Note(challengeId, stripped));
     }
 
+    public synchronized Optional<Pin> pin(long eventId) {
+        return Optional.ofNullable(pins.get(eventId));
+    }
+
+    /**
+     * Pins a message on an event, replacing the one there was; a blank text removes it. Not in
+     * the activity log, because every entry there is about a challenge.
+     *
+     * @param author a player name, or null when nobody is picked
+     * @return the pinned message, or empty when there is none now or the event does not exist
+     * @throws IllegalArgumentException when the author is not a player
+     */
+    public synchronized Optional<Pin> setPin(long eventId, String text, String author) {
+        if (event(eventId).isEmpty()) {
+            return Optional.empty();
+        }
+        checkPlayer(author, players);
+        String stripped = text.strip();
+        if (stripped.isEmpty()) {
+            pins.remove(eventId);
+        } else {
+            pins.put(eventId, new Pin(stripped, author, clock.instant()));
+        }
+        changed();
+        return pin(eventId);
+    }
+
     /** @return the entries of one event, newest first */
     public synchronized List<Activity> activity(long eventId) {
         return List.copyOf(activities.getOrDefault(eventId, new TreeSet<>(NEWEST_FIRST)));
@@ -434,7 +492,7 @@ public class EventStore {
     }
 
     /**
-     * Removes an event with its challenges, their notes and its log.
+     * Removes an event with its challenges, their notes, its pinned message and its log.
      *
      * @return false when the event does not exist
      * @throws IllegalArgumentException when it is the only event left
@@ -454,6 +512,7 @@ public class EventStore {
             noteStamps.remove(c.id());
         }
         activities.remove(eventId);
+        pins.remove(eventId);
         events.remove(found.get());
         changed();
         return true;

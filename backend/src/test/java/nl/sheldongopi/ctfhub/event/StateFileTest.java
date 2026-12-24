@@ -94,6 +94,32 @@ class StateFileTest {
     }
 
     @Test
+    void aPinnedMessageSurvivesARestartAndGoesWithItsEvent() {
+        EventStore store = storeOn(file());
+        store.setPin(EventStore.PAST_EVENT_ID, "Meet at 14:00", "Jax");
+
+        assertThat(storeOn(file()).pin(EventStore.PAST_EVENT_ID)).contains(new Pin("Meet at 14:00", "Jax", NOW));
+
+        store.deleteEvent(EventStore.PAST_EVENT_ID);
+
+        assertThat(storeOn(file()).exportState().pins()).containsOnlyKeys(EventStore.LIVE_EVENT_ID);
+    }
+
+    @Test
+    void aStateFileFromBeforePinnedMessagesStillLoads() throws IOException {
+        Files.writeString(file(), """
+                {"version": 1,
+                 "events": [{"id": 1, "name": "Old", "start": "2027-01-16T09:00:00Z", "end": "2027-01-17T09:00:00Z"}],
+                 "players": [{"name": "Robin", "availableHours": 5}]}""");
+
+        EventStore store = storeOn(file());
+
+        assertThat(store.events()).extracting(CtfEvent::name).containsExactly("Old");
+        // The demo message must not stay behind on a loaded event with the same id.
+        assertThat(store.pin(1)).isEmpty();
+    }
+
+    @Test
     void aStateFileWithAnOlderLogStillLoadsAndGrows() throws IOException {
         Files.writeString(file(), """
                 {"version": 1,

@@ -4,8 +4,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -109,6 +111,23 @@ public class EventController {
     public Map<Long, NoteDetails> noteDetails(@PathVariable long eventId) {
         requireEvent(eventId);
         return store.noteDetails(eventId);
+    }
+
+    /** 204 when nothing is pinned. */
+    @GetMapping("/events/{eventId}/pin")
+    public ResponseEntity<Pin> pin(@PathVariable long eventId) {
+        requireEvent(eventId);
+        return pinned(store.pin(eventId));
+    }
+
+    @PutMapping("/events/{eventId}/pin")
+    public ResponseEntity<Pin> setPin(@PathVariable long eventId, @Valid @RequestBody PinText pin) {
+        requireEvent(eventId);
+        return pinned(store.setPin(eventId, pin.text(), pin.author()));
+    }
+
+    private static ResponseEntity<Pin> pinned(Optional<Pin> pin) {
+        return pin.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     private void requireEvent(long eventId) {

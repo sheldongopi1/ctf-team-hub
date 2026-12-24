@@ -4,6 +4,7 @@ import {
   computed,
   effect,
   input,
+  linkedSignal,
   output,
   signal,
   viewChild,
@@ -15,6 +16,7 @@ import {
   ChallengeDetails,
   CtfEvent,
   EventDetails,
+  Pin,
   Player,
 } from './hub.service';
 
@@ -56,6 +58,10 @@ export class AdminPanel {
   readonly canDeleteEvent = input(true);
   readonly eventChanged = output<EventDetails>();
   readonly eventDeleted = output<void>();
+  /** What is pinned on the event on screen; null when nothing is. */
+  readonly pin = input<Pin | null>(null);
+  /** The new message; an empty text removes it. */
+  readonly pinSaved = output<string>();
   readonly stateSaveAsked = output<void>();
   /** The text of the file the admin picked; the page checks and loads it. */
   readonly stateFilePicked = output<string>();
@@ -77,6 +83,22 @@ export class AdminPanel {
   }
 
   protected readonly categories = CATEGORIES;
+
+  // Two plain values, so a refresh that brings the same message leaves a half-typed one alone.
+  private readonly eventId = computed(() => this.event()?.id);
+  private readonly pinnedText = computed(() => this.pin()?.text ?? '');
+  protected readonly pinDraft = linkedSignal(() => {
+    this.eventId();
+    return this.pinnedText();
+  });
+
+  protected onPinSubmit(event: Event): void {
+    event.preventDefault();
+    const text = this.pinDraft().trim();
+    if (text) {
+      this.pinSaved.emit(text);
+    }
+  }
 
   protected readonly bulkText = signal('');
   protected readonly bulkErrors = signal<string[]>([]);

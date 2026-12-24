@@ -48,8 +48,13 @@ summary {
   cursor: pointer;
 }
 
-.bulk-form {
+.bulk-form,
+.pin-form {
   grid-template-columns: 1fr;
+}
+
+.pin-form {
+  margin-top: 0.75rem;
 }
 
 #bulk-errors {

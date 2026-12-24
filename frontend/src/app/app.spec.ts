@@ -1,6 +1,12 @@
-import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpInterceptorFn,
+  HttpResponse,
+  provideHttpClient,
+  withInterceptors,
+} from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
 import { App } from './app';
 import {
   Capacity,
@@ -106,6 +112,15 @@ const noPlan: Plan = { suggestions: [], leftOver: [] };
 /** Padding Oracle (id 4) has a note; the other cards have none. */
 const notes: Record<number, string> = { 4: 'Server rate limits after 50 requests.' };
 
+/**
+ * Every load also asks for the pinned message. The tests below are not about it, so it is
+ * answered with "nothing pinned" here; "the pinned message on the page" tests the request.
+ */
+const nothingPinned: HttpInterceptorFn = (request, next) =>
+  request.method === 'GET' && request.url.endsWith('/pin')
+    ? of(new HttpResponse({ status: 204 }))
+    : next(request);
+
 // The board filter is remembered in sessionStorage; no test may inherit another's choice.
 beforeEach(() => sessionStorage.clear());
 
@@ -127,7 +142,7 @@ describe('App', () => {
     localStorage.clear();
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(withInterceptors([nothingPinned])), provideHttpClientTesting()],
     });
     fixture = TestBed.createComponent(App);
     http = TestBed.inject(HttpTestingController);
@@ -1928,5 +1943,134 @@ describe('App', () => {
       expect(el.querySelector('app-panel-failure')).toBeNull();
       expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
     });
+  });
+});
+
+describe('the pinned message on the page', () => {
+  let fixture: ComponentFixture<App>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  const pin = (text: string) => ({ text, author: 'Maya', updatedAt: null });
+  const shown = () => el.querySelector('app-pinned-message .text')?.textContent;
+  const announced = () => el.querySelector('[aria-live=polite]')?.textContent;
+  const nothing = () => [null, { status: 204, statusText: 'No Content' }] as const;
+
+  /** Answers the board and its numbers, all but the pinned message. */
+  const flushRest = () => {
+    http.expectOne('/api/events/1/challenges').flush([]);
+    http.expectOne('/api/events/1/capacity').flush(capacity);
+    http.expectOne('/api/events/1/progress').flush(progress(0));
+    http.expectOne('/api/events/1/game').flush(game);
+    http.expectOne('/api/events/1/notes').flush({});
+    http.expectOne('/api/events/1/activity').flush([]);
+    http.expectOne('/api/events/1/attention').flush([]);
+    http.expectOne('/api/events/1/plan').flush(noPlan);
+  };
+  const open = async (answer: string | null) => {
+    http.expectOne('/api/players').flush([{ name: 'Maya', availableHours: 8 }]);
+    http
+      .expectOne('/api/events')
+      .flush([{ id: 1, name: 'CTF', start: '2027-01-16T09:00:00Z', end: '2027-01-17T09:00:00Z' }]);
+    flushRest();
+    const request = http.expectOne('/api/events/1/pin');
+    if (answer === null) {
+      request.flush(...nothing());
+    } else {
+      request.flush(pin(answer));
+    }
+    await fixture.whenStable();
+  };
+  const refresh = async (answer: (url: string) => void) => {
+    fixture.componentInstance.refresh();
+    flushRest();
+    answer('/api/events/1/pin');
+    await fixture.whenStable();
+  };
+  const answerWith = (text: string) => (url: string) => http.expectOne(url).flush(pin(text));
+
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    fixture = TestBed.createComponent(App);
+    http = TestBed.inject(HttpTestingController);
+    el = fixture.nativeElement as HTMLElement;
+  });
+  afterEach(() => {
+    localStorage.clear();
+    http.verify();
+  });
+
+  it('shows the message between the event line and the board, without announcing it', async () => {
+    await open('Flag format: NEB{...}');
+
+    expect(shown()).toBe('Flag format: NEB{...}');
+    expect(announced()).toBe('');
+    const order = [...el.querySelectorAll('.event, app-pinned-message, app-board-filter')];
+    expect(order.map((node) => node.tagName)).toEqual([
+      'DIV',
+      'APP-PINNED-MESSAGE',
+      'APP-BOARD-FILTER',
+    ]);
+  });
+
+  it('announces a changed message once', async () => {
+    await open(null);
+
+    await refresh(answerWith('New'));
+    expect(shown()).toBe('New');
+    expect(announced()).toBe('Pinned message changed.');
+
+    await refresh(answerWith('New'));
+    expect(announced()).toBe('');
+
+    await refresh((url) => http.expectOne(url).flush(...nothing()));
+    expect(shown()).toBeUndefined();
+    expect(announced()).toBe('Pinned message changed.');
+  });
+
+  it('keeps the message and says nothing when it cannot be loaded', async () => {
+    await open('Keep me');
+
+    for (const status of [500, 502]) {
+      await refresh((url) => http.expectOne(url).flush('broken', { status, statusText: 'Error' }));
+    }
+
+    expect(shown()).toBe('Keep me');
+    expect(el.querySelector('[role=alert]')).toBeNull();
+    expect(el.querySelector('.offline')).toBeNull();
+    expect(announced()).toBe('');
+  });
+
+  it('pins as the "I am" player and removes it again, from the admin panel', async () => {
+    await open(null);
+    const me = el.querySelector<HTMLSelectElement>('.me-picker')!;
+    me.value = 'Maya';
+    me.dispatchEvent(new Event('change'));
+    el.querySelector<HTMLInputElement>('.admin-toggle input')!.click();
+    await fixture.whenStable();
+
+    const area = el.querySelector<HTMLTextAreaElement>('app-admin-panel [name=pin]')!;
+    area.value = 'Meet at 14:00';
+    area.dispatchEvent(new Event('input'));
+    el.querySelector('app-admin-panel .pin-form')!.dispatchEvent(new Event('submit'));
+    const save = http.expectOne('/api/events/1/pin');
+    expect(save.request.method).toBe('PUT');
+    expect(save.request.body).toEqual({ text: 'Meet at 14:00', author: 'Maya' });
+    save.flush(pin('Meet at 14:00'));
+    await fixture.whenStable();
+    expect(shown()).toBe('Meet at 14:00');
+    expect(announced()).toBe('Message pinned.');
+
+    el.querySelector<HTMLButtonElement>('app-admin-panel .unpin')!.click();
+    const remove = http.expectOne('/api/events/1/pin');
+    expect(remove.request.body).toEqual({ text: '', author: 'Maya' });
+    remove.flush(...nothing());
+    await fixture.whenStable();
+    expect(shown()).toBeUndefined();
+    expect(announced()).toBe('Pin removed.');
   });
 });

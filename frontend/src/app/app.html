@@ -91,6 +91,8 @@
     }
   </div>
 
+  <app-pinned-message [pin]="pin() ?? null" />
+
   @if (unreachable()) {
     <div class="empty unreachable">
       <img src="art/empty-column.png" alt="" width="160" height="120" />
@@ -274,6 +276,8 @@
           [canDeleteEvent]="events().length > 1"
           (eventChanged)="saveEvent($event)"
           (eventDeleted)="removeEvent()"
+          [pin]="pin() ?? null"
+          (pinSaved)="savePin($event)"
           (stateSaveAsked)="saveState()"
           (stateFilePicked)="loadState($event)"
         />

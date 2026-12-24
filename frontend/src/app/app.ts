@@ -46,6 +46,7 @@ import {
   Game,
   HubService,
   NoteDetails,
+  Pin,
   Plan,
   Player,
   Progress,
@@ -57,6 +58,7 @@ import { MyWorkPanel } from './my-work-panel';
 import { PanelFailure } from './panel-failure';
 import { PanelNav } from './panel-nav';
 import { PanelSection } from './panel-section';
+import { PinnedMessage } from './pinned-message';
 import { PlanPanel } from './plan-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
 import { UndoBar, changeSentence } from './undo-bar';
@@ -75,6 +77,7 @@ const ME_KEY = 'ctfhub.me';
 const SHORTCUTS_KEY = 'ctfhub.shortcuts';
 const ADMIN_KEY = 'ctfhub.admin';
 const THEME_KEY = 'ctfhub.theme';
+const PIN_CHANGED = 'Pinned message changed.';
 
 /** The browser reports status 0 when no answer came back at all. */
 /**
@@ -114,6 +117,7 @@ type PanelKey = keyof typeof PANEL_NOUNS;
     PanelFailure,
     PanelNav,
     PanelSection,
+    PinnedMessage,
     PlanPanel,
     UndoBar,
   ],
@@ -179,6 +183,8 @@ export class App {
     ),
   );
   protected readonly game = signal<Game | null>(null);
+  /** The pinned message; null when there is none, undefined until loaded. */
+  protected readonly pin = signal<Pin | null | undefined>(undefined);
   /** Notes per challenge id. Missing means no note. */
   protected readonly notes = signal<Record<number, string>>({});
   /** Who wrote each note and when; null until loaded. */
@@ -976,6 +982,7 @@ export class App {
     this.activities.set(null);
     this.attention.set(null);
     this.plan.set(null);
+    this.pin.set(undefined);
     this.failed.set(new Set());
     this.notes.set({});
     this.noteDetails.set(null);
@@ -1016,6 +1023,46 @@ export class App {
     this.loadPanel('attention', eventId);
     this.loadPanel('plan', eventId);
     this.loadPanel('leaderboard', eventId, celebrateGains);
+    this.loadPin(eventId);
+  }
+
+  private loadPin(eventId: number): void {
+    this.hub.getPin(eventId).subscribe({
+      next: (pin) => {
+        if (this.selectedEventId() !== eventId) {
+          return;
+        }
+        const before = this.pin();
+        this.pin.set(pin);
+        if (before !== undefined && before?.text !== pin?.text) {
+          this.announcement.set(PIN_CHANGED);
+        } else if (this.announcement() === PIN_CHANGED) {
+          // Emptied, so the next change is new text and gets read out again.
+          this.announcement.set('');
+        }
+      },
+      // Silent: the message stays as it was, and the board reports a backend that is away.
+      error: () => {},
+    });
+  }
+
+  /** A blank text removes the pinned message. */
+  protected savePin(text: string): void {
+    const eventId = this.selectedEventId();
+    if (eventId === null) {
+      return;
+    }
+    this.error.set('');
+    this.hub.setPin(eventId, text, this.me() || undefined).subscribe({
+      next: (pin) => {
+        if (this.selectedEventId() === eventId) {
+          this.pin.set(pin);
+          this.announcement.set(pin ? 'Message pinned.' : 'Pin removed.');
+        }
+      },
+      error: (response: HttpErrorResponse) =>
+        this.saveFailed(response, 'Could not save the pinned message', 'the server refused it'),
+    });
   }
 
   /** Asks for the numbers of one panel; also what its "Try again" does. */

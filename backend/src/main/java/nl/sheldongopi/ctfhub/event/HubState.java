@@ -15,9 +15,11 @@ import nl.sheldongopi.ctfhub.challenge.NoteStamp;
  * @param notes       challenge id to note
  * @param noteDetails challenge id to who wrote the note and when; optional, because files
  *                    saved before it existed do not have it
+ * @param pins        event id to its pinned message; optional for the same reason
  */
 public record HubState(Integer version, List<CtfEvent> events, List<Player> players, List<Challenge> challenges,
-        Map<Long, String> notes, List<Activity> activities, Map<Long, NoteStamp> noteDetails) {
+        Map<Long, String> notes, List<Activity> activities, Map<Long, NoteStamp> noteDetails,
+        Map<Long, Pin> pins) {
 
     static final int VERSION = 1;
 
@@ -25,5 +27,11 @@ public record HubState(Integer version, List<CtfEvent> events, List<Player> play
     HubState(Integer version, List<CtfEvent> events, List<Player> players, List<Challenge> challenges,
             Map<Long, String> notes, List<Activity> activities) {
         this(version, events, players, challenges, notes, activities, null);
+    }
+
+    /** A state without pinned messages, like an older file. */
+    HubState(Integer version, List<CtfEvent> events, List<Player> players, List<Challenge> challenges,
+            Map<Long, String> notes, List<Activity> activities, Map<Long, NoteStamp> noteDetails) {
+        this(version, events, players, challenges, notes, activities, noteDetails, null);
     }
 }

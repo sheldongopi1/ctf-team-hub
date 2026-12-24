@@ -143,6 +143,13 @@ export interface NoteDetails {
   updatedAt: string | null;
 }
 
+/** The message pinned on an event; the author and time are null when unknown. */
+export interface Pin {
+  text: string;
+  author: string | null;
+  updatedAt: string | null;
+}
+
 /** One thing the team should look at now. The backend decides what is on the list. */
 export interface AttentionItem {
   kind: 'STUCK_LONG' | 'OVERLOADED' | 'UNASSIGNED_VALUE' | 'ENDING_SOON';
@@ -255,6 +262,16 @@ export class HubService {
       `/api/challenges/${challengeId}/notes`,
       { text, author },
     );
+  }
+
+  /** null when nothing is pinned (the server answers 204). */
+  getPin(eventId: number): Observable<Pin | null> {
+    return this.http.get<Pin | null>(`/api/events/${eventId}/pin`);
+  }
+
+  /** A blank text removes the message. */
+  setPin(eventId: number, text: string, author?: string): Observable<Pin | null> {
+    return this.http.put<Pin | null>(`/api/events/${eventId}/pin`, { text, author });
   }
 
   getActivity(eventId: number): Observable<Activity[]> {

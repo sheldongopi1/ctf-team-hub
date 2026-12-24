@@ -132,6 +132,27 @@
         <p class="hint">The last event cannot be deleted.</p>
       }
     </form>
+
+    <form class="pin-form" (submit)="onPinSubmit($event)">
+      <label>
+        Pinned message
+        <textarea
+          name="pin"
+          rows="3"
+          maxlength="280"
+          aria-describedby="pin-count"
+          [value]="pinDraft()"
+          (input)="pinDraft.set($any($event.target).value)"
+        ></textarea>
+      </label>
+      <p id="pin-count" class="hint">{{ pinDraft().length }} of 280</p>
+      <div class="actions">
+        <button type="submit" [disabled]="!pinDraft().trim()">Pin</button>
+        @if (pin()) {
+          <button type="button" class="unpin" (click)="pinSaved.emit('')">Remove pin</button>
+        }
+      </div>
+    </form>
   }
 
   <h3>Save and load</h3>

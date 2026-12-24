@@ -67,6 +67,8 @@ docker run --rm -p 8090:8080 -v ctfhub-data:/data -e HUB_STATE_FILE=/data/hub-st
 | GET | `/api/events/{id}/notes` | the notes of the challenges of one event, per challenge id |
 | GET | `/api/events/{id}/notes/details` | the same notes with who wrote each one last and when |
 | PUT | `/api/challenges/{id}/notes` | set or clear the note of a challenge (at most 2000 characters, optional `author`) |
+| GET | `/api/events/{id}/pin` | the message pinned for the team, with who and when; 204 when there is none |
+| PUT | `/api/events/{id}/pin` | pin a message (at most 280 characters, optional `author`); a blank text removes it. A button in admin mode |
 | GET | `/api/state` | admin: the whole state as one JSON object, to save as a file |
 | PUT | `/api/state` | admin: replace the whole state with a saved one (all or nothing) |
 | POST | `/api/events` | admin: add an event (name, start, end; at most 7 days) |

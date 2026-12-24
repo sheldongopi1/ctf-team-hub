@@ -246,4 +246,71 @@ describe('AdminPanel', () => {
     // The field shows the saved value until the parent passes the new one in.
     expect(maya.value).toBe('8');
   });
+
+  describe('pinned message', () => {
+    let pinned: string[];
+    const area = () => el.querySelector<HTMLTextAreaElement>('[name=pin]')!;
+    const count = () => el.querySelector('#pin-count')?.textContent;
+    const button = (name: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('.pin-form button')].find(
+        (b) => b.textContent?.trim() === name,
+      );
+    const type = async (value: string) => {
+      area().value = value;
+      area().dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    };
+    const show = async (text: string | null) => {
+      fixture.componentRef.setInput(
+        'pin',
+        text === null ? null : { text, author: null, updatedAt: null },
+      );
+      await fixture.whenStable();
+    };
+
+    beforeEach(async () => {
+      pinned = [];
+      fixture.componentInstance.pinSaved.subscribe((text) => pinned.push(text));
+      fixture.componentRef.setInput('event', {
+        id: 1,
+        name: 'Nebula Nights CTF',
+        start: '2027-01-16T09:00:00Z',
+        end: '2027-01-17T09:00:00Z',
+      });
+      await fixture.whenStable();
+    });
+
+    it('counts the characters and pins the trimmed text', async () => {
+      expect(area().closest('label')?.textContent).toContain('Pinned message');
+      expect(count()).toBe('0 of 280');
+      expect(button('Pin')!.disabled).toBe(true);
+      expect(button('Remove pin')).toBeUndefined();
+
+      await type('  Meet at 14:00  ');
+      expect(count()).toBe('17 of 280');
+      button('Pin')!.click();
+
+      expect(pinned).toEqual(['Meet at 14:00']);
+    });
+
+    it('shows the pinned text and offers to remove it', async () => {
+      await show('Flag format: NEB{...}');
+
+      expect(area().value).toBe('Flag format: NEB{...}');
+      button('Remove pin')!.click();
+
+      expect(pinned).toEqual(['']);
+    });
+
+    it('keeps a half-typed message over a refresh, until the message itself changes', async () => {
+      await show('Old');
+      await type('Old and more');
+
+      await show('Old');
+      expect(area().value).toBe('Old and more');
+
+      await show('From a teammate');
+      expect(area().value).toBe('From a teammate');
+    });
+  });
 });

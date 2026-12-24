@@ -1,0 +1,9 @@
+@if (pin(); as pin) {
+  <div class="pin">
+    <p class="label">Pinned</p>
+    <p class="text">{{ pin.text }}</p>
+    @if (byline()) {
+      <p class="byline">{{ byline() }}</p>
+    }
+  </div>
+}

@@ -1,0 +1,28 @@
+.pin {
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+p {
+  margin: 0;
+}
+
+.label,
+.byline {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.label {
+  font-weight: 600;
+}
+
+/* Keeps the admin's line breaks; a long link or flag must not widen the page. */
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
