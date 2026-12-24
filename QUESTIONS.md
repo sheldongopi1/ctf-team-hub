@@ -295,6 +295,19 @@ Round seven is built, browser-checked and pushed. What to know:
   badge. My pick: accept for now; counting badges apart from the log is the real fix.
 - The eval set has 42 questions now; all pass with the rule-based assistant.
 
+### Q18. Round eight (24 Dec 2026)
+
+- **A "My work" panel** (R31, building) for the player picked at "I am": what is on their
+  plate, their free hours, what the plan suggests for them. Pick: build; the page is
+  team-wide and a player wants their own slice first. Case against: it repeats other panels.
+- **Add several challenges at once** (R32, building): an admin pastes one challenge per line.
+  All or nothing, with the line number in a refusal. Pick: build; typing twenty challenges
+  one by one at the start of a CTF is the slowest part of using the hub.
+  Case against: a second way to do the same thing, with its own parser to maintain.
+- **Undo the last change to a card** (R33, building): a bar with Undo for 15 seconds, and the
+  key `z`. Pick: build; every change is saved at once, so a slip needs a way back.
+  Case against: it undoes only the last change, and only card changes.
+
 ## Answered
 
 (none yet)
