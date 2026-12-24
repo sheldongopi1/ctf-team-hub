@@ -52,6 +52,37 @@
     </div>
   </form>
 
+  <details>
+    <summary>Add several at once</summary>
+    <form class="bulk-form" (submit)="onBulkSubmit($event)">
+      <label>
+        Challenges, one per line: name, category, points, estimate hours
+        <textarea
+          name="bulk"
+          rows="5"
+          placeholder="Baby RSA, crypto, 200, 2"
+          aria-describedby="bulk-errors"
+          [attr.aria-invalid]="bulkErrors().length > 0"
+          [value]="bulkText()"
+          (input)="bulkText.set($any($event.target).value)"
+        ></textarea>
+      </label>
+      <div id="bulk-errors" aria-live="polite">
+        @for (error of bulkErrors(); track error) {
+          <p>{{ error }}</p>
+        }
+      </div>
+      <p class="hint bulk-count" aria-live="polite">
+        @if (bulkText().trim()) {
+          {{ bulkReady() }} {{ bulkReady() === 1 ? 'challenge' : 'challenges' }} ready to add
+        }
+      </p>
+      <div class="actions">
+        <button type="submit">Add all</button>
+      </div>
+    </form>
+  </details>
+
   <form #addEventForm class="event-form" (submit)="onEventSubmit($event)">
     <h3>Add an event</h3>
     <label class="name">

@@ -200,6 +200,7 @@
           [players]="players()"
           [editing]="editing()"
           (saved)="saveDetails($event)"
+          (bulkAdded)="addChallenges($event)"
           (cancelled)="editing.set(null)"
           (hoursChanged)="saveHours($event)"
           (eventAdded)="addEvent($event)"

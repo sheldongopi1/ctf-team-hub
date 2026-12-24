@@ -17,7 +17,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
 import jakarta.validation.Valid;
+import nl.sheldongopi.ctfhub.ApiErrors;
 import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.capacity.Capacity;
 import nl.sheldongopi.ctfhub.capacity.CapacityService;
@@ -37,17 +42,21 @@ import nl.sheldongopi.ctfhub.progress.ProgressService;
 @RequestMapping("/api")
 public class EventController {
 
+    static final int MAX_BULK = 50;
+
     private final EventStore store;
     private final CapacityService capacityService;
     private final ProgressService progressService;
     private final GameService gameService;
+    private final JsonMapper mapper;
 
     public EventController(EventStore store, CapacityService capacityService, ProgressService progressService,
-            GameService gameService) {
+            GameService gameService, JsonMapper mapper) {
         this.store = store;
         this.capacityService = capacityService;
         this.progressService = progressService;
         this.gameService = gameService;
+        this.mapper = mapper;
     }
 
     @GetMapping("/events")
@@ -152,6 +161,34 @@ public class EventController {
     public Challenge add(@PathVariable long eventId, @Valid @RequestBody ChallengeDetails details) {
         return store.add(eventId, details)
                 .orElseThrow(() -> unknown("Event", eventId));
+    }
+
+    /** All or nothing, for the start of a CTF. The entries arrive raw, so a wrong one can be named by its line. */
+    @PostMapping("/events/{eventId}/challenges/bulk")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<Challenge> addAll(@PathVariable long eventId, @RequestBody List<JsonNode> entries) {
+        if (entries.isEmpty() || entries.size() > MAX_BULK) {
+            throw new IllegalArgumentException("Send 1 to %d challenges at a time.".formatted(MAX_BULK));
+        }
+        List<EventStore.BulkLine> lines = entries.stream()
+                .map(entry -> new EventStore.BulkLine(entry.path("name").asString("").strip(), () -> read(entry)))
+                .toList();
+        return store.addAll(eventId, lines)
+                .orElseThrow(() -> unknown("Event", eventId));
+    }
+
+    /** Gives a value of the wrong type the same text as the single endpoint gives it. */
+    private ChallengeDetails read(JsonNode entry) {
+        if (!entry.isObject()) {
+            throw new IllegalArgumentException("This is not a challenge.");
+        }
+        try {
+            return mapper.treeToValue(entry, ChallengeDetails.class);
+        } catch (JacksonException e) {
+            String field = e.getPath().isEmpty() ? null : e.getPath().getFirst().getPropertyName();
+            String text = field == null ? "This is not a challenge." : ApiErrors.fieldText("challengeDetails", field);
+            throw new IllegalArgumentException(text);
+        }
     }
 
     @PutMapping("/challenges/{challengeId}/details")

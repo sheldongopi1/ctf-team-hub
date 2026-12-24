@@ -11,13 +11,16 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -470,13 +473,63 @@ public class EventStore {
         if (event(eventId).isEmpty()) {
             return Optional.empty();
         }
+        Challenge added = create(eventId, details);
+        changed();
+        return Optional.of(added);
+    }
+
+    /** One line of a bulk add. Reading it can fail, and the name is what the refusal calls it. */
+    record BulkLine(String name, Supplier<ChallengeDetails> details) {
+    }
+
+    /**
+     * Adds all lines or none of them, with one write of the state file.
+     *
+     * @return the new challenges, or empty when the event does not exist
+     * @throws IllegalArgumentException naming the first line that cannot be added
+     */
+    synchronized Optional<List<Challenge>> addAll(long eventId, List<BulkLine> lines) {
+        if (event(eventId).isEmpty()) {
+            return Optional.empty();
+        }
+        // Only here: the single add allows two challenges with one name, a pasted list more likely holds a mistake.
+        Set<String> names = challenges(eventId).stream()
+                .map(c -> nameKey(c.name()))
+                .collect(Collectors.toCollection(HashSet::new));
+        List<ChallengeDetails> checked = new ArrayList<>();
+        for (BulkLine line : lines) {
+            String where = "Line " + (checked.size() + 1);
+            ChallengeDetails details;
+            try {
+                details = line.details().get();
+                checkFields("challengeDetails", details);
+            } catch (IllegalArgumentException e) {
+                String named = line.name().isEmpty() ? where : "%s (%s)".formatted(where, line.name());
+                throw new IllegalArgumentException(named + ": " + e.getMessage());
+            }
+            if (!names.add(nameKey(details.name()))) {
+                throw new IllegalArgumentException(
+                        "%s: %s already exists in this event.".formatted(where, details.name().strip()));
+            }
+            checked.add(details);
+        }
+        List<Challenge> added = checked.stream().map(details -> create(eventId, details)).toList();
+        changed();
+        return Optional.of(added);
+    }
+
+    private static String nameKey(String name) {
+        return name.strip().toLowerCase(Locale.ROOT);
+    }
+
+    /** Puts a new open challenge on the board and logs it; saving is up to the caller. */
+    private Challenge create(long eventId, ChallengeDetails details) {
         long id = ++lastId;
         Challenge added = new Challenge(id, eventId, details.name(), details.category(), details.points(),
                 Status.OPEN, null, details.estimateHours(), 0, null, false);
         challenges.put(id, added);
         log(Kind.ADDED, added, clock.instant());
-        changed();
-        return Optional.of(added);
+        return added;
     }
 
     /** @return the edited challenge, or empty when the id does not exist */

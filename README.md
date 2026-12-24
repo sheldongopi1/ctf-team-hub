@@ -73,6 +73,7 @@ docker run --rm -p 8090:8080 -v ctfhub-data:/data -e HUB_STATE_FILE=/data/hub-st
 | PUT | `/api/events/{id}` | admin: change the name and period of an event |
 | DELETE | `/api/events/{id}` | admin: delete an event with its challenges, notes and log (not the last one) |
 | POST | `/api/events/{id}/challenges` | admin: add a challenge (name, category, points, estimate) |
+| POST | `/api/events/{id}/challenges/bulk` | admin: add 1 to 50 challenges at once; all or nothing, the refusal names the line |
 | PUT | `/api/challenges/{id}/details` | admin: change name, category, points and estimate |
 | DELETE | `/api/challenges/{id}` | admin: delete a challenge |
 | PUT | `/api/players/{name}` | admin: set a player's available hours |

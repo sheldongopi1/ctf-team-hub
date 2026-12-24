@@ -303,6 +303,11 @@ export class HubService {
     return this.http.post<Challenge>(`/api/events/${eventId}/challenges`, details);
   }
 
+  /** All of them or none; a refusal names the line in its detail. */
+  createChallenges(eventId: number, details: ChallengeDetails[]): Observable<Challenge[]> {
+    return this.http.post<Challenge[]>(`/api/events/${eventId}/challenges/bulk`, details);
+  }
+
   updateDetails(id: number, details: ChallengeDetails): Observable<Challenge> {
     return this.http.put<Challenge>(`/api/challenges/${id}/details`, details);
   }

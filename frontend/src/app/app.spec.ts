@@ -473,6 +473,40 @@ describe('App', () => {
       expect(el.querySelector('app-admin-panel form h3')?.textContent).toContain('Add a challenge');
     });
 
+    it('adds several challenges at once and keeps the text when the server refuses', async () => {
+      const area = () => el.querySelector<HTMLTextAreaElement>('app-admin-panel [name=bulk]')!;
+      const send = () => {
+        el.querySelector('app-admin-panel .bulk-form')!.dispatchEvent(new Event('submit'));
+        return http.expectOne('/api/events/1/challenges/bulk');
+      };
+      area().value = 'A, web, 100, 1\nB, pwn, 200, 2';
+      area().dispatchEvent(new Event('input'));
+
+      send().flush(
+        { detail: 'Line 2: B already exists in this event.' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await fixture.whenStable();
+      expect(el.textContent).toContain('Line 2: B already exists in this event.');
+      expect(area().value).toContain('B, pwn');
+
+      const request = send();
+      expect(request.request.body).toHaveLength(2);
+      request.flush([challenge(5, 'A', {}), challenge(6, 'B', {})]);
+      http.expectOne('/api/events/1/challenges').flush([challenge(5, 'A', {})]);
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush(notes);
+      http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush(attention);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
+      await fixture.whenStable();
+
+      expect(area().value).toBe('');
+      expect(el.textContent).toContain('2 challenges added.');
+    });
+
     it('deletes a challenge only after the admin confirms', async () => {
       const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
       el.querySelector<HTMLButtonElement>('article[data-id="3"] .delete')!.click();

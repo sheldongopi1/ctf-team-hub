@@ -1,4 +1,14 @@
-import { Component, ElementRef, effect, input, output, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  computed,
+  effect,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { parseBulk } from './bulk-challenges';
 import {
   Category,
   Challenge,
@@ -16,6 +26,12 @@ export function toLocalInput(iso: string): string {
 
 export const CATEGORIES: Category[] = ['WEB', 'CRYPTO', 'PWN', 'REVERSING', 'FORENSICS', 'MISC'];
 
+/** Several new challenges; `done` empties the field once the server has taken them. */
+export interface BulkRequest {
+  challenges: ChallengeDetails[];
+  done: () => void;
+}
+
 /**
  * The admin's tools: add or edit a challenge, and set how many hours a player has.
  * Like the cards, it only reports what the admin wants; the parent saves it.
@@ -31,6 +47,7 @@ export class AdminPanel {
   readonly editing = input<Challenge | null>(null);
   readonly saved = output<ChallengeDetails>();
   readonly cancelled = output<void>();
+  readonly bulkAdded = output<BulkRequest>();
   readonly hoursChanged = output<Player>();
   readonly eventAdded = output<EventDetails>();
   /** The event on screen, for the form that changes or deletes it. */
@@ -60,6 +77,30 @@ export class AdminPanel {
   }
 
   protected readonly categories = CATEGORIES;
+
+  protected readonly bulkText = signal('');
+  protected readonly bulkErrors = signal<string[]>([]);
+  protected readonly bulkReady = computed(() => parseBulk(this.bulkText()).challenges.length);
+
+  protected onBulkSubmit(event: Event): void {
+    event.preventDefault();
+    const { challenges, errors } = parseBulk(this.bulkText());
+    if (errors.length === 0 && challenges.length === 0) {
+      errors.push('Type at least one challenge.');
+    }
+    this.bulkErrors.set(errors);
+    if (errors.length > 0) {
+      return;
+    }
+    // The server counts challenges, not lines, so drop empty lines to make its numbers match.
+    this.bulkText.update((text) =>
+      text
+        .split('\n')
+        .filter((line) => line.trim())
+        .join('\n'),
+    );
+    this.bulkAdded.emit({ challenges, done: () => this.bulkText.set('') });
+  }
 
   protected onSubmit(event: Event): void {
     event.preventDefault();

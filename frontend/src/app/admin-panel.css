@@ -42,8 +42,32 @@ label {
   font-size: 0.75rem;
 }
 
+summary {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.bulk-form {
+  grid-template-columns: 1fr;
+}
+
+#bulk-errors {
+  color: var(--danger);
+  font-size: 0.75rem;
+}
+
+#bulk-errors p {
+  margin: 0;
+}
+
+textarea {
+  resize: vertical;
+}
+
 input,
-select {
+select,
+textarea {
   min-width: 0;
   padding: 0.375rem 0.5rem;
 }

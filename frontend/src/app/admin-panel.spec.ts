@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { AdminPanel } from './admin-panel';
+import { AdminPanel, BulkRequest } from './admin-panel';
 import { Challenge, ChallengeDetails, Player } from './hub.service';
 
 const players: Player[] = [
@@ -192,6 +192,47 @@ describe('AdminPanel', () => {
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
     input.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(picked).toBe('{"version":1}'));
+  });
+
+  describe('adding several at once', () => {
+    const area = () => el.querySelector<HTMLTextAreaElement>('[name=bulk]')!;
+    let requests: BulkRequest[];
+
+    const send = async (text: string) => {
+      area().value = text;
+      area().dispatchEvent(new Event('input'));
+      el.querySelector('.bulk-form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+    };
+
+    beforeEach(() => {
+      requests = [];
+      fixture.componentInstance.bulkAdded.subscribe((request) => requests.push(request));
+    });
+
+    it('shows every bad line under the field and reports nothing', async () => {
+      await send('Good, web, 100, 1\nbad\nworse');
+
+      const errors = el.querySelector('#bulk-errors')!;
+      expect(errors.textContent).toContain('Line 2: expected name, category, points');
+      expect(errors.textContent).toContain('Line 3:');
+      expect(area().getAttribute('aria-describedby')).toBe('bulk-errors');
+      expect(el.querySelector('.bulk-count')?.textContent).toContain('1 challenge ready to add');
+      expect(requests).toEqual([]);
+    });
+
+    it('reports the good lines and empties the field only when they are taken', async () => {
+      await send('A, web, 100, 1\n\nB, pwn, 200, 2');
+
+      expect(el.querySelector('.bulk-count')?.textContent).toContain('2 challenges ready to add');
+      expect(requests[0].challenges.map((c) => c.name)).toEqual(['A', 'B']);
+      // Without the empty line, so the server's line numbers point at the right line.
+      expect(area().value).toBe('A, web, 100, 1\nB, pwn, 200, 2');
+
+      requests[0].done();
+      await fixture.whenStable();
+      expect(area().value).toBe('');
+    });
   });
 
   it('reports new hours for a player and ignores a value outside 0 to 48', () => {

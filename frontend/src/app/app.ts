@@ -12,7 +12,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { ActivityPanel } from './activity-panel';
-import { AdminPanel } from './admin-panel';
+import { AdminPanel, BulkRequest } from './admin-panel';
 import { AssistantPanel } from './assistant-panel';
 import { AttentionPanel } from './attention-panel';
 import {
@@ -361,6 +361,24 @@ export class App {
       },
       error: (response: HttpErrorResponse) =>
         this.saveFailed(response, details.name, 'could not save it'),
+    });
+  }
+
+  protected addChallenges({ challenges, done }: BulkRequest): void {
+    const eventId = this.selectedEventId();
+    if (eventId === null) {
+      return;
+    }
+    this.error.set('');
+    this.hub.createChallenges(eventId, challenges).subscribe({
+      next: (added) => {
+        done();
+        const noun = added.length === 1 ? 'challenge' : 'challenges';
+        this.announcement.set(`${added.length} ${noun} added.`);
+        this.reload(eventId);
+      },
+      error: (response: HttpErrorResponse) =>
+        this.saveFailed(response, 'Could not add the challenges', 'could not save them'),
     });
   }
 
