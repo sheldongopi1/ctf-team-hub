@@ -2,7 +2,7 @@
   <h2 id="admin-title">Admin</h2>
   <p class="hint">
     Admin mode is a view, not security: anyone can switch it on. Changes are lost when the backend
-    restarts.
+    restarts, unless it keeps a state file.
   </p>
 
   <form (submit)="onSubmit($event)">
@@ -168,8 +168,8 @@
 
   <h3>Save and load</h3>
   <p class="hint">
-    Everything is lost when the backend restarts. Save it to a file first, and load that file
-    afterwards.
+    Unless the backend keeps a state file, everything is lost when it restarts. Save it to a file
+    first, and load that file afterwards.
   </p>
   <div class="actions state-actions">
     <button type="button" class="save-state" (click)="stateSaveAsked.emit()">Save to file</button>
