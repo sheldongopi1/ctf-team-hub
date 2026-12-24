@@ -1,5 +1,6 @@
 import { formatDate } from '@angular/common';
 import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { CardHistory, ChallengeHistory } from './card-history';
 import { Challenge, ChallengeUpdate, NoteDetails, Player, Status, Timer } from './hub.service';
 import { confirmLongTimer, formatRunning, ranTooLong, solvedChange } from './work-timer';
 
@@ -39,6 +40,7 @@ export function webLink(link: string | null | undefined): string | null {
  */
 @Component({
   selector: 'app-challenge-card',
+  imports: [CardHistory],
   styleUrl: './challenge-card.css',
   templateUrl: './challenge-card.html',
 })
@@ -65,6 +67,8 @@ export class ChallengeCard {
     const by = details.author ? ` by ${details.author}` : '';
     return `Last changed${by} at ${formatNoteTime(details.updatedAt)}`;
   });
+  /** What the activity feed says about this challenge. */
+  readonly history = input<ChallengeHistory>();
   /** Admin mode adds an edit and a delete button to the card. */
   readonly admin = input(false);
   readonly edit = output<void>();

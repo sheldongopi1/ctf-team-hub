@@ -1,0 +1,29 @@
+@if (count() > 0) {
+  <details class="history">
+    <summary
+      [attr.aria-label]="
+        'History of ' + name() + ', ' + count() + (count() === 1 ? ' entry' : ' entries')
+      "
+    >
+      History · {{ count() }}
+    </summary>
+    <ol>
+      @for (entry of visible(); track entry.id) {
+        <li>
+          <time [attr.datetime]="entry.time">{{ entry.label }}</time>
+          {{ entry.text }}
+        </li>
+      }
+    </ol>
+    <!-- It stays after use, so the keyboard focus is not lost. -->
+    @if (long()) {
+      <button type="button" [attr.aria-expanded]="showAll()" (click)="showAll.set(!showAll())">
+        {{ showAll() ? 'Show fewer' : 'Show all ' + count() }}
+        <span class="visually-hidden">entries of {{ name() }}</span>
+      </button>
+    }
+    @if (history()?.older) {
+      <p>Older entries may not be shown here.</p>
+    }
+  </details>
+}

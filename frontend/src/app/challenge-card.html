@@ -150,6 +150,8 @@
     </p>
   </details>
 
+  <app-card-history [history]="history()" [name]="challenge().name" />
+
   @if (admin()) {
     <div class="admin-actions">
       <button type="button" class="edit" (click)="edit.emit()">

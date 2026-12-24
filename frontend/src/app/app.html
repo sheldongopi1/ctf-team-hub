@@ -151,6 +151,7 @@
               [admin]="admin()"
               [note]="notes()[challenge.id] ?? ''"
               [details]="detailsFor(challenge.id)"
+              [history]="histories().get(challenge.id)"
               [draft]="drafts()[challenge.id] ?? null"
               [timer]="timers()[challenge.id] ?? null"
               [me]="me()"

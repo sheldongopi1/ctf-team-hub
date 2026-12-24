@@ -2285,6 +2285,17 @@ describe('App', () => {
     });
   });
 
+  describe('the history on the cards', () => {
+    const history = (id: number) =>
+      el.querySelector(`app-challenge-card article[data-id="${id}"] .history`);
+
+    it('puts an entry on the card of its challenge and on no other', () => {
+      expect(history(1)!.textContent).toContain('Sheldon solved Cookie Monster');
+      expect(history(2)).toBeNull();
+      expect(el.querySelectorAll('app-challenge-card .history')).toHaveLength(1);
+    });
+  });
+
   describe('a panel that does not load', () => {
     const failure = (key: string) =>
       el.querySelector(`#panel-${key} app-panel-failure span`)?.textContent?.trim();

@@ -92,6 +92,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - A work timer per card, kept on the server, so the team sees who is working on what and for how long. Anyone can stop it; stopping adds the time to the hours spent. `t` starts or stops it on the focused card.
 - A note per card, with who changed it last. The page asks before you overwrite a teammate's newer note.
 - The last change to a card can be undone for 15 seconds.
+- A history per card: what happened to that challenge, as far as it is among the event's 50 newest log entries.
 - A getting started card, a light theme, a skip link to the board and keyboard shortcuts, listed under `?`.
 
 **Under the board** (each panel folds away)

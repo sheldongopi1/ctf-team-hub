@@ -261,3 +261,33 @@ describe('ChallengeCard link', () => {
     expect(await render('javascript:alert(1)')).toBeNull();
   });
 });
+
+describe('ChallengeCard history', () => {
+  it('passes its entries on, under the name of the challenge', async () => {
+    const fixture = TestBed.createComponent(ChallengeCard);
+    fixture.componentRef.setInput('challenge', challenge);
+    fixture.componentRef.setInput('players', []);
+    fixture.componentRef.setInput('history', {
+      entries: [
+        {
+          id: 1,
+          eventId: 1,
+          time: '2027-01-16T10:00:00Z',
+          kind: 'STUCK',
+          challengeId: 7,
+          challengeName: 'Baby RSA',
+          player: 'Sheldon',
+          text: 'Sheldon is stuck on Baby RSA',
+        },
+      ],
+      older: false,
+    });
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('.history summary')!.getAttribute('aria-label')).toBe(
+      'History of Baby RSA, 1 entry',
+    );
+    expect(el.querySelector('.history li')!.textContent).toContain('Sheldon is stuck on Baby RSA');
+  });
+});

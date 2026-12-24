@@ -29,6 +29,7 @@ import {
 import { readView, writeView } from './board-filter-store';
 import { readStored, removeStored, writeStored } from './browser-storage';
 import { BurnupChart } from './burnup-chart';
+import { historyByChallenge } from './card-history';
 import { CapacityPanel } from './capacity-panel';
 import { Celebration, ChallengeCard, NoteChange, STATUSES, formatNoteTime } from './challenge-card';
 import { EventCountdown } from './event-countdown';
@@ -213,6 +214,8 @@ export class App {
   private noteDetailsWanted = false;
   /** The newest changes on the board; null until loaded. */
   protected readonly activities = signal<Activity[] | null>(null);
+  /** The same entries per challenge id, for the history on each card. */
+  protected readonly histories = computed(() => historyByChallenge(this.activities() ?? []));
   /** What the team should look at now; null until loaded. */
   protected readonly attention = signal<AttentionItem[] | null>(null);
   /** Who could take which open challenge; null until loaded. */
