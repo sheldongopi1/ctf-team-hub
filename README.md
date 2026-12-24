@@ -109,7 +109,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - Save the whole state to a file and load it back.
 
 **Assistant**
-- Answers questions about the current event, such as "who still has capacity?" or "which crypto challenges are stuck?" or "what is everybody doing right now?" (from the running work timers), and shows which data each answer is based on. It only reads.
+- Answers questions about the current event, such as "who still has capacity?" or "which crypto challenges are stuck?" or "what is everybody doing right now?" (from the running work timers), and what happened: "what happened on Padding Oracle?", "who worked on Baby RSA?", "what did Maya do today?", "what happened in the last 2 hours?" or "what did I miss?" (from the activity log; times are in UTC). It shows which data each answer is based on. It only reads.
 - Rule-based by default: free, the same answer for the same data, and it knows a fixed set of question types.
 - Optional: a local model through [Ollama](https://ollama.com). Run `ollama pull llama3.2` and set `ASSISTANT_ADAPTER=ollama`. When Ollama does not answer, the rule-based assistant does and the panel says so. No paid API is used.
 

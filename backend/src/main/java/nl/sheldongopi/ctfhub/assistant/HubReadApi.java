@@ -27,7 +27,7 @@ import nl.sheldongopi.ctfhub.progress.Progress;
 import nl.sheldongopi.ctfhub.progress.ProgressService;
 
 /**
- * The only door from an assistant to the hub data: nine read-only functions. There is no
+ * The only door from an assistant to the hub data: eleven read-only functions. There is no
  * write method and no query language here, so an adapter cannot change or dig up anything else.
  */
 @Component
@@ -98,6 +98,18 @@ public class HubReadApi {
         public List<Activity> getActivity() {
             used.add("getActivity");
             return store.activity(eventId).stream().limit(EventStore.FEED_SIZE).toList();
+        }
+
+        /** Everything the log still has about the event, newest first: for questions about a player or a period. */
+        public List<Activity> getActivityLog() {
+            used.add("getActivityLog");
+            return store.activity(eventId);
+        }
+
+        /** Everything the log still has about one challenge, newest first. */
+        public List<Activity> getChallengeActivity(long challengeId) {
+            used.add("getChallengeActivity");
+            return store.challengeActivity(challengeId).orElse(List.of());
         }
 
         /** Challenge id to note, only for challenges that have one. */

@@ -155,6 +155,99 @@ class RuleBasedAssistantTest {
     }
 
     @Test
+    void theHistoryOfAChallengeReadsOldestFirst() {
+        hub.store.update(9, new ChallengeUpdate(Status.IN_PROGRESS, "Jax", 3, false));
+        hub.store.update(9, new ChallengeUpdate(Status.STUCK, "Maya", 3, false));
+
+        Answer answer = ask("What happened on Heap of Trouble?");
+
+        assertThat(answer.text()).isEqualTo("""
+                Heap of Trouble, oldest first (UTC):
+                Sat 12:30 Jax got Heap of Trouble moving again
+                Sat 12:30 Maya is stuck on Heap of Trouble""");
+        assertThat(answer.sources()).containsExactly("getChallenges", "getChallengeActivity");
+        assertThat(ask("History of Heap of Trouble")).isEqualTo(answer);
+        assertThat(ask("Who worked on Heap of Trouble?").text())
+                .isEqualTo("Players involved: Jax, Maya.\n" + answer.text());
+        assertThat(ask("Who was stuck on Heap of Trouble before?").text())
+                .isEqualTo("Stuck on it: Maya.\n" + answer.text());
+    }
+
+    @Test
+    void aLongHistoryLeavesOutTheEarliestEntries() {
+        for (int i = 0; i < 7; i++) {
+            hub.store.update(9, new ChallengeUpdate(Status.IN_PROGRESS, "Jax", 3, false));
+            hub.store.update(9, new ChallengeUpdate(Status.STUCK, "Jax", 3, false));
+        }
+
+        // Seven rounds of "moving again" and "stuck": 14 entries, of which 12 are shown.
+        assertThat(ask("What happened with Heap of Trouble?").text().lines()).hasSize(14)
+                .startsWith("Heap of Trouble, oldest first (UTC):", "2 earlier entries left out.")
+                .endsWith("Sat 12:30 Jax is stuck on Heap of Trouble");
+        assertThat(ask("What has Jax been doing?").text().lines()).hasSize(14)
+                .startsWith("Jax, newest first (UTC):", "Sat 12:30 Jax is stuck on Heap of Trouble")
+                .endsWith("3 older entries left out.");
+    }
+
+    @Test
+    void anEmptyHistoryAndAnUnknownNameAreSaidPlainly() {
+        assertThat(ask("What happened on Padding Oracle?").text()).isEqualTo("The log has nothing about Padding Oracle.");
+        assertThat(ask("Who worked on Quantum Cat?").text()).startsWith("I do not know which challenge you mean.");
+        assertThat(ask("Who worked on Quantum Cat?").sources()).isEmpty();
+        assertThat(ask("What did Bob do today?").text()).startsWith("I do not know which player you mean.");
+        assertThat(ask("What has been done?").text()).startsWith("4 challenges are solved:");
+    }
+
+    @Test
+    void whatAPlayerDidNewestFirst() {
+        Answer answer = ask("What did Maya do today?");
+
+        assertThat(answer.text()).isEqualTo("""
+                Maya today, newest first (UTC):
+                Sat 02:20 First blood on Sanity Check by Maya
+                Sat 02:20 Maya solved Sanity Check (+50 points)""");
+        assertThat(answer.sources()).containsExactly("getActivityLog");
+        assertThat(askAs("Maya", "What did I do today?")).isEqualTo(answer);
+        assertThat(ask("What did I do today?").text()).isEqualTo(RuleBasedAssistant.SAY_WHO_YOU_ARE);
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "What did Maya do today?").text())
+                .isEqualTo("Nothing is logged for Maya today.");
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "What has Maya been doing?").text()).contains("Login Bypass");
+    }
+
+    @Test
+    void whatHappenedInAPeriod() {
+        Answer answer = ask("What happened in the last 5 hours?");
+
+        assertThat(answer.text()).isEqualTo("""
+                In the last 5 hours, newest first (UTC):
+                Sat 08:00 Jax solved Template Trouble (+250 points)""");
+        assertThat(answer.sources()).containsExactly("getActivityLog");
+        // The start of the window counts: Packet Soup was solved exactly 390 minutes ago.
+        assertThat(ask("What happened in the past 390 minutes?").text()).contains("Packet Soup");
+        assertThat(ask("What happened in the last hour?").text()).isEqualTo("Nothing is logged in the last hour.");
+        assertThat(ask("What happened today?").text().lines()).hasSize(6);
+        // Not one of the simple forms, so it stays the general feed.
+        assertThat(ask("What happened in the last week?").text()).startsWith("- ");
+    }
+
+    @Test
+    void whatTheAskerMissedSinceTheirOwnLatestEntry() {
+        Answer answer = askAs("Noor", "What did I miss?");
+
+        assertThat(answer.text()).isEqualTo("""
+                Since your last entry on Sat 06:00, newest first (UTC):
+                Sat 08:00 Jax solved Template Trouble (+250 points)""");
+        assertThat(answer.sources()).containsExactly("getActivityLog");
+        assertThat(askAs("Noor", "What changed while I was away?")).isEqualTo(answer);
+        assertThat(askAs("Jax", "What did I miss?").text())
+                .isEqualTo("Nothing is logged by others since your last entry on Sat 08:00 (UTC).");
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "What did I miss?", "Noor").text()).isEqualTo(
+                "The hub cannot tell when you were last active, so this is about the last hour.\n"
+                        + "Nothing is logged in the last hour.");
+        assertThat(ask("What did I miss?").text()).isEqualTo(RuleBasedAssistant.SAY_WHO_YOU_ARE);
+    }
+
+    @Test
     void aNoteQuestionGivesTheNoteOfThatChallenge() {
         Answer answer = ask("What did we try on Padding Oracle?");
 

@@ -5,6 +5,10 @@ import static nl.sheldongopi.ctfhub.challenge.Challenge.Status.*;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -71,6 +75,10 @@ public class RuleBasedAssistant implements Assistant {
             - Which milestones have we reached?
             - How much time is left?
             - What happened recently?
+            - What happened on Padding Oracle?
+            - What did Maya do today?
+            - What happened in the last 2 hours?
+            - What did I miss?
             - What did we try on Padding Oracle?
             - Which challenges have notes?
             - How did the event go?""";
@@ -100,6 +108,19 @@ public class RuleBasedAssistant implements Assistant {
     private static final Pattern MY_CURRENT = whole("what am i (?:working on|doing|busy with)");
     private static final Pattern ON_CHALLENGE = whole(
             "(?:who (?:is|s)|is (?:anyone|anybody|someone|somebody)) (?:working )?on (.+?)");
+    // Questions about the past, answered from the activity log. Whole questions only, so they
+    // take nothing away from the keyword rules.
+    private static final Pattern HISTORY = whole("(?:what (?:has )?happened (?:on|with)"
+            + "|(?:what (?:is|s) |show (?:me )?)?(?:the )?history of"
+            + "|who (?:has )?worked on|who (?:was|got|has been) stuck on) (.+?)(?: before)?");
+    private static final Pattern DID = whole("what (?:did (.+?) do|(?:has|have) (.+?) (?:done|been doing))");
+    private static final Pattern IN_PERIOD = Pattern.compile("what (?:has )?(?:happened|changed)"
+            + "(?: (?:(?:in |during )?(?:the )?(?:last|past) (?:(\\d{1,4}) )?(hour|minute)s?)| today)(?: so far)?");
+    private static final Pattern AWAY = whole(
+            "(?:what (?:changed|has changed|happened) while i was (?:away|gone)|what (?:did i miss|have i missed))");
+    /** An answer from the log stays readable in the chat panel. */
+    private static final int LOG_LINES = 12;
+    private static final DateTimeFormatter LOG_TIME = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH);
     static final String SAY_WHO_YOU_ARE = "Set \"I am\" at the top of the page, then ask again.";
 
     /** Words that stand where a name can stand but mean no particular player. */
@@ -124,7 +145,8 @@ public class RuleBasedAssistant implements Assistant {
         // Lower case with only letters, digits and single spaces, padded so " next " matches whole words.
         String q = " " + question.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim() + " ";
         // Timers first: they say what happens now, where the rules below only know who is assigned.
-        return fromTimers(eventId, q, asker, data)
+        return fromLog(eventId, q, asker, data)
+                .or(() -> fromTimers(eventId, q, asker, data))
                 .or(() -> asker == null ? Optional.empty() : aboutAsker(q, asker, data))
                 .or(() -> answer(eventId, q, data))
                 .map(text -> new Answer(text, data.used(), NAME))
@@ -135,6 +157,147 @@ public class RuleBasedAssistant implements Assistant {
 
     private static boolean isPersonal(String q) {
         return Stream.concat(Stream.of(MY_NEXT), LIKE.keySet().stream()).anyMatch(p -> p.matcher(q.trim()).matches());
+    }
+
+    /** An answer about the past from the activity log, or nothing when the question is not about that. */
+    private Optional<String> fromLog(long eventId, String q, String asker, Session data) {
+        String asked = q.trim();
+        if (AWAY.matcher(asked).matches()) {
+            return Optional.of(asker == null ? SAY_WHO_YOU_ARE : missed(asker, data.getActivityLog()));
+        }
+        Matcher period = IN_PERIOD.matcher(asked);
+        if (period.matches()) {
+            if (period.group(2) == null) {
+                return Optional.of(newest(today(data.getActivityLog()), "Today", "Nothing is logged today."));
+            }
+            long amount = period.group(1) == null ? 1 : Long.parseLong(period.group(1));
+            String unit = period.group(2);
+            Duration length = unit.equals("hour") ? Duration.ofHours(amount) : Duration.ofMinutes(amount);
+            String words = "the last " + (amount == 1 ? unit : amount + " " + unit + "s");
+            return Optional.of(newest(within(length, data.getActivityLog()), "In " + words,
+                    "Nothing is logged in " + words + "."));
+        }
+        Matcher history = HISTORY.matcher(asked);
+        if (history.matches()) {
+            return history(eventId, q, history.group(1), data);
+        }
+        Matcher did = DID.matcher(asked);
+        if (did.matches()) {
+            return didWhat(eventId, q, did.group(1) != null ? did.group(1) : did.group(2), asker, data);
+        }
+        return Optional.empty();
+    }
+
+    /** The story of one challenge, oldest first. */
+    private Optional<String> history(long eventId, String q, String asked, Session data) {
+        // Looked up outside the answer's session, so an unknown name lists no sources.
+        Optional<Challenge> found = api.forEvent(eventId).getChallenges().stream()
+                .filter(c -> normalise(c.name()).equals(asked)).findFirst();
+        if (found.isEmpty()) {
+            // Words such as "the web challenges" or a player's name are left to the other rules.
+            return NO_CHALLENGE.matcher(asked).find() || NO_PLAYER.contains(asked) || categoryIn(q).isPresent()
+                    || playerNamed(eventId, asked).isPresent() ? Optional.empty()
+                            : Optional.of("I do not know which challenge you mean. Use its full name, "
+                                    + "or ask what happened recently.");
+        }
+        data.getChallenges();
+        String name = found.get().name();
+        List<Activity> log = data.getChallengeActivity(found.get().id()).reversed();
+        boolean today = q.endsWith(" today ");
+        if (today) {
+            log = today(log);
+        }
+        if (log.isEmpty()) {
+            return Optional.of("The log has nothing about " + name + (today ? " today." : "."));
+        }
+        int left = Math.max(0, log.size() - LOG_LINES);
+        String text = "%s, oldest first (%s):\n".formatted(name, zoneName())
+                + (left == 0 ? "" : "%d earlier %s left out.\n".formatted(left, left == 1 ? "entry" : "entries"))
+                + logLines(log.subList(left, log.size()));
+        if (!q.startsWith(" who ")) {
+            return Optional.of(text);
+        }
+        boolean stuck = q.contains(" stuck on ");
+        String players = log.stream().filter(a -> !stuck || a.kind() == Activity.Kind.STUCK)
+                .map(Activity::player).filter(Objects::nonNull).distinct().collect(Collectors.joining(", "));
+        String summary = stuck
+                ? players.isEmpty() ? "The log shows nobody stuck on " + name + "." : "Stuck on it: " + players + "."
+                : players.isEmpty() ? "The log names no player." : "Players involved: " + players + ".";
+        return Optional.of(summary + "\n" + text);
+    }
+
+    /** What one player's log entries say, newest first. */
+    private Optional<String> didWhat(long eventId, String q, String asked, String asker, Session data) {
+        boolean me = asked.equals("i");
+        if (me && asker == null) {
+            return Optional.of(SAY_WHO_YOU_ARE);
+        }
+        Optional<String> player = me ? Optional.of(asker) : playerNamed(eventId, asked);
+        if (player.isEmpty()) {
+            // "What has been done?" or "What did we do?" is not about a player.
+            return asked.contains(" ") || asked.equals("been") || NO_PLAYER.contains(asked)
+                    || NO_CHALLENGE.matcher(asked).find() ? Optional.empty()
+                            : Optional.of("I do not know which player you mean. Use their name as it is on the board.");
+        }
+        String name = player.get();
+        boolean today = q.endsWith(" today ");
+        List<Activity> log = data.getActivityLog().stream().filter(a -> name.equals(a.player())).toList();
+        return Optional.of(newest(today ? today(log) : log, name + (today ? " today" : ""),
+                "Nothing is logged for " + name + (today ? " today." : ".")));
+    }
+
+    /**
+     * What others did since the asker's own latest entry. The log has no "last seen", so that
+     * entry is the best sign of when they were active.
+     */
+    private String missed(String asker, List<Activity> log) {
+        int own = 0;
+        while (own < log.size() && !asker.equals(log.get(own).player())) {
+            own++;
+        }
+        if (own == log.size()) {
+            return "The hub cannot tell when you were last active, so this is about the last hour.\n"
+                    + newest(within(Duration.ofHours(1), log), "In the last hour", "Nothing is logged in the last hour.");
+        }
+        String since = time(log.get(own));
+        return newest(log.subList(0, own), "Since your last entry on " + since,
+                "Nothing is logged by others since your last entry on " + since + " (" + zoneName() + ").");
+    }
+
+    /** @param log newest first */
+    private String newest(List<Activity> log, String heading, String nothing) {
+        if (log.isEmpty()) {
+            return nothing;
+        }
+        int left = log.size() - LOG_LINES;
+        String text = "%s, newest first (%s):\n".formatted(heading, zoneName())
+                + logLines(log.stream().limit(LOG_LINES).toList());
+        return left <= 0 ? text : text + "\n%d older %s left out.".formatted(left, left == 1 ? "entry" : "entries");
+    }
+
+    private List<Activity> within(Duration length, List<Activity> log) {
+        Instant from = clock.instant().minus(length);
+        return log.stream().filter(a -> !a.time().isBefore(from)).toList();
+    }
+
+    private List<Activity> today(List<Activity> log) {
+        ZoneId zone = clock.getZone();
+        LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
+        return log.stream().filter(a -> LocalDate.ofInstant(a.time(), zone).equals(today)).toList();
+    }
+
+    private String logLines(List<Activity> log) {
+        return log.stream().map(a -> time(a) + " " + a.text()).collect(Collectors.joining("\n"));
+    }
+
+    private String time(Activity entry) {
+        return LOG_TIME.withZone(clock.getZone()).format(entry.time());
+    }
+
+    /** Named in the answer, because the page shows its own times in the reader's zone. */
+    private String zoneName() {
+        ZoneId zone = clock.getZone();
+        return zone.normalized().equals(ZoneOffset.UTC) ? "UTC" : zone.getId();
     }
 
     /** The answer to a personal question, or nothing when the question is not one. */
