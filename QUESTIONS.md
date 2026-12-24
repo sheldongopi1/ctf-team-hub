@@ -195,6 +195,19 @@ to solved counts a running timer instead of throwing the time away.
 Known limits: if saving the hours fails after Stop, the timed hours are lost; a note question
 triggers on the word "note", so a challenge with that word in its name would confuse it.
 
+### Q14. Round four (24 Dec 2026)
+
+- **A "Needs attention" panel** (R18, building): long-stuck challenges, overloaded players,
+  the best open challenges nobody took, and work still in progress near the end. Pick: build,
+  because it turns the numbers into what to do next, which is the point of a planning board.
+  Case against: one more panel on a page that is already long.
+- **Clear answers to wrong requests** (R19, building): an audit of every endpoint for unknown
+  ids, missing fields and out-of-range numbers. Pick: build, it is the "error states" pass.
+  Case against: new limits could refuse something that was accepted before.
+- **Download the summary as Markdown, and a question when a timer ran over 8 hours** (R20,
+  building). Pick: build both, small. Case against the guard: a real 9-hour session gets a
+  question it does not need.
+
 ## Answered
 
 (none yet)
