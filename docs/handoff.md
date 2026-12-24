@@ -25,15 +25,15 @@ running and next.
 
 ## Where it stands (23 Dec 2026, late evening)
 
-- Round two steps R1 to R14 are done, tested and committed on `flamboyant`. Nothing is pushed.
+- Round two steps R1 to R14 are done, tested and committed on `flamboyant`. 
 - No builder is running and no worktree is left. Preview servers are stopped.
 - The plan is empty. What is left needs Sheldon's call and is listed in `QUESTIONS.md`:
   Q4 (database), Q5 (badge art), Q11 (Docker, CI, Ollama), and whether he agrees with the picks already built (Q1, Q8).
 - DISK: check free space on C: before any Docker work or download; it was full once.
   Docker Desktop is stopped.
-- Ollama was checked with a real small model on 24 Dec (works, but that model answers
-  wrong; see `QUESTIONS.md` Q11). Not verified, and why, in Q11:
-  the CI workflow on GitHub (needs a push; its steps pass in Linux containers). The Docker image was built and run on 23 Dec.
+- Docker image, Ollama with a real small model, and CI on GitHub are all checked (see
+  `QUESTIONS.md` Q11). `flamboyant` is pushed (Sheldon's word, 24 Dec); CI is green.
+  A later push needs his word again. Nothing is merged to `main`.
 - Builders: the Agent tool's worktree starts from `main`; every brief must tell the builder
   to `git merge --ff-only flamboyant` in its own worktree first. Take a builder's commit
   with `git cherry-pick`, run the tests yourself, then remove its worktree and branch.

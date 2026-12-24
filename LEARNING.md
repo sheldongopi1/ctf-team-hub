@@ -206,3 +206,9 @@
 - Twaalf vragen duurden langer dan de limiet van twee minuten, vijftien antwoorden waren fout. De vragenlijst telt een antwoord van de terugvaloptie terecht niet mee voor het model.
 - De schakelaar om de vragenlijst tegen Ollama te draaien had ik al in een eerdere stap gebouwd. Ik hoefde nu niets te bouwen, alleen te meten.
 - Het is één meting met het kleinste model zonder grafische kaart. Volgende keer draai ik hem een paar keer en ook met een groter model, voordat ik er een conclusie aan hang.
+
+## CI op GitHub (24 december 2026)
+
+- Na de push draaide de CI op GitHub voor het eerst, en beide onderdelen slaagden: backend en frontend.
+- Dat het in één keer goed ging komt doordat ik dezelfde stappen eerst in Linux-containers had gedraaid. Daar had een fout zich al laten zien.
+- Volgende keer draai ik de stappen van de CI lokaal voordat ik om een push vraag, zoals nu.

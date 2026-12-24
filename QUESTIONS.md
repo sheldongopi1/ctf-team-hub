@@ -124,7 +124,7 @@ backend restarts. I left edit and delete out until you want them.
   asked for dark, and every new color now has to be picked twice. It is one block in
   `styles.css` and one switch, so it is cheap to remove.
 
-### Q11. One check that needs you: CI on GitHub (Docker and Ollama are done)
+### Q11. The three checks: Docker, Ollama and CI (all done)
 
 I checked what this PC allows on 23 Dec 2026. What I could verify: the jar built the way
 the `Dockerfile` builds it (frontend copied into `resources/static`) starts and serves the
@@ -146,11 +146,8 @@ passes when run by hand; `npm ci` accepts the lock file; `mvnw` is stored with L
   (An earlier attempt on 23 Dec filled drive C:, which was almost full then; I stopped it.)
   Cleanup: Docker still holds `ollama/ollama`, the Maven and Node images and
   `ctf-team-hub:local`; `docker system prune -a` removes all unused images.
-- **CI on GitHub:** it only runs after a push, which is yours to do. On 23 Dec 2026 I ran
-  the workflow's exact steps in Linux containers (the Maven and Node images) on a clean copy
-  of the last commit: backend 149 tests and 29 eval questions pass, frontend `npm ci`, lint,
-  93 tests and build pass. So I expect it green; what this cannot show is the GitHub side
-  (the `setup-java` and `setup-node` actions and their caches).
+- **CI on GitHub:** green on 24 Dec 2026. Sheldon said "push"; I pushed `flamboyant` and the
+  first run passed, both the backend and the frontend job. Nothing is merged to `main`.
 
 ### Q12. Next features (24 Dec 2026)
 
