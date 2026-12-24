@@ -1,0 +1,6 @@
+<p>
+  <span>{{
+    stale() ? 'Could not refresh; showing older numbers.' : 'Could not load ' + what() + '.'
+  }}</span>
+  <button type="button" (click)="retry.emit()">Try again</button>
+</p>

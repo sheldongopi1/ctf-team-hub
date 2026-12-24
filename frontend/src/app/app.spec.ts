@@ -1668,4 +1668,131 @@ describe('App', () => {
       expect(document.activeElement?.id).toBe('assistant-question');
     });
   });
+
+  describe('a panel that does not load', () => {
+    const failure = (key: string) =>
+      el.querySelector(`#panel-${key} app-panel-failure span`)?.textContent?.trim();
+    const retryButton = (key: string) =>
+      el.querySelector<HTMLButtonElement>(`#panel-${key} app-panel-failure button`)!;
+    const announced = () => el.querySelector('[aria-live=polite]')?.textContent;
+
+    /** Answers every number of an event; the one named in `failing` with that status. */
+    const answerNumbers = (eventId: number, failing = '', status = 500) => {
+      const answers: Record<string, object> = {
+        capacity,
+        progress: progress(100),
+        game,
+        notes,
+        activity: activities,
+        attention,
+        plan: noPlan,
+      };
+      for (const [path, body] of Object.entries(answers)) {
+        const request = http.expectOne(`/api/events/${eventId}/${path}`);
+        if (path === failing) {
+          request.flush('broken', { status, statusText: 'Error' });
+        } else {
+          request.flush(body);
+        }
+      }
+    };
+    /** The first load of the second event, with one number failing. */
+    const openWithFailure = async (failing: string) => {
+      change('.event-picker', '2');
+      http.expectOne('/api/events/2/challenges').flush([]);
+      answerNumbers(2, failing);
+      await fixture.whenStable();
+    };
+    const refreshWithFailure = async (failing: string, status = 500) => {
+      fixture.componentInstance.refresh();
+      http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
+      answerNumbers(1, failing, status);
+      await fixture.whenStable();
+    };
+
+    it.each([
+      ['capacity', 'capacity', 'app-capacity-panel', 'the capacity'],
+      ['progress', 'progress', 'app-burnup-chart', 'the progress'],
+      ['leaderboard', 'game', 'app-leaderboard-panel', 'the leaderboard'],
+      ['activity', 'activity', 'app-activity-panel', 'the activity'],
+      ['attention', 'attention', 'app-attention-panel', 'the attention list'],
+      ['plan', 'plan', 'app-plan-panel', 'the plan'],
+    ])(
+      'says so in the %s panel only and loads just that one again',
+      async (key, path, tag, noun) => {
+        await openWithFailure(path);
+
+        expect(failure(key)).toBe(`Could not load ${noun}.`);
+        expect(retryButton(key).textContent).toBe('Try again');
+        expect(el.querySelector(tag)).toBeNull();
+        expect(el.querySelectorAll('app-panel-failure')).toHaveLength(1);
+        const others = ['capacity', 'progress', 'leaderboard', 'activity', 'attention', 'plan'];
+        for (const other of others.filter((name) => name !== key)) {
+          expect(el.querySelector(`#panel-${other}`)).not.toBeNull();
+        }
+        expect(el.querySelector('[role=alert]')).toBeNull();
+        expect(el.querySelector('.loading')).toBeNull();
+        expect(announced()).toBe(`Could not load ${noun}.`);
+
+        retryButton(key).focus();
+        retryButton(key).click();
+        const answers: Record<string, object> = {
+          capacity,
+          progress: progress(100),
+          game,
+          activity: activities,
+          attention,
+          plan: noPlan,
+        };
+        // afterEach verifies that nothing else was asked.
+        http.expectOne(`/api/events/2/${path}`).flush(answers[path]);
+        await fixture.whenStable();
+
+        expect(el.querySelector('app-panel-failure')).toBeNull();
+        expect(el.querySelector(tag)).not.toBeNull();
+      },
+    );
+
+    it('keeps older numbers when a refresh fails, until a refresh works again', async () => {
+      await refreshWithFailure('capacity');
+
+      expect(failure('capacity')).toBe('Could not refresh; showing older numbers.');
+      expect(el.querySelector('#panel-capacity app-capacity-panel')?.textContent).toContain('Maya');
+      expect(el.querySelector('[role=alert]')).toBeNull();
+
+      await refreshWithFailure('');
+
+      expect(failure('capacity')).toBeUndefined();
+      expect(el.querySelector('app-capacity-panel')).not.toBeNull();
+    });
+
+    it('announces a failure once, not on every refresh', async () => {
+      await refreshWithFailure('activity');
+      expect(announced()).toBe('Could not load the activity.');
+
+      fixture.componentInstance['announcement'].set('');
+      await refreshWithFailure('activity');
+
+      expect(announced()).toBe('');
+    });
+
+    it('forgets the failure when another event is picked', async () => {
+      await refreshWithFailure('plan');
+
+      change('.event-picker', '2');
+      await fixture.whenStable();
+      expect(el.querySelector('app-panel-failure')).toBeNull();
+
+      http.expectOne('/api/events/2/challenges').flush([]);
+      answerNumbers(2);
+    });
+
+    it('leaves a backend that is away to the offline banner', async () => {
+      await refreshWithFailure('game', 502);
+
+      expect(el.querySelector('.offline')).not.toBeNull();
+      expect(el.querySelector('app-panel-failure')).toBeNull();
+      expect(el.querySelector('[role=alert]')?.textContent).toContain('Is the backend running?');
+    });
+  });
 });

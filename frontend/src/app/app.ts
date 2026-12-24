@@ -1,4 +1,4 @@
-import { finalize } from 'rxjs';
+import { Observable, finalize } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -53,6 +53,7 @@ import {
 } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
 import { MyWorkPanel } from './my-work-panel';
+import { PanelFailure } from './panel-failure';
 import { PanelNav } from './panel-nav';
 import { PanelSection } from './panel-section';
 import { PlanPanel } from './plan-panel';
@@ -79,6 +80,17 @@ const THEME_KEY = 'ctfhub.theme';
 const isConnectionFailure = (response: HttpErrorResponse): boolean =>
   [0, 502, 503, 504].includes(response.status);
 
+/** The panels with a request of their own, and how a failure message names each. */
+const PANEL_NOUNS = {
+  capacity: 'the capacity',
+  progress: 'the progress',
+  leaderboard: 'the leaderboard',
+  activity: 'the activity',
+  attention: 'the attention list',
+  plan: 'the plan',
+};
+type PanelKey = keyof typeof PANEL_NOUNS;
+
 @Component({
   selector: 'app-root',
   imports: [
@@ -95,6 +107,7 @@ const isConnectionFailure = (response: HttpErrorResponse): boolean =>
     EventSummary,
     LeaderboardPanel,
     MyWorkPanel,
+    PanelFailure,
     PanelNav,
     PanelSection,
     PlanPanel,
@@ -178,15 +191,19 @@ export class App {
   protected readonly myLine = computed(() =>
     this.capacity()?.players.find((line) => line.name === this.me()),
   );
-  /** True while a panel of the selected event has not arrived yet. */
-  protected readonly numbersLoading = computed(
-    () =>
-      this.capacity() === null ||
-      this.progress() === null ||
-      this.game() === null ||
-      this.activities() === null ||
-      this.attention() === null ||
-      this.plan() === null,
+  protected readonly panelNouns = PANEL_NOUNS;
+  /** Panels whose last request was refused; each says so itself, so the others stay usable. */
+  protected readonly failed = signal<ReadonlySet<PanelKey>>(new Set());
+  /** True while a panel of the selected event has not arrived yet; a failed one is not on its way. */
+  protected readonly numbersLoading = computed(() =>
+    Object.entries({
+      capacity: this.capacity(),
+      progress: this.progress(),
+      leaderboard: this.game(),
+      activity: this.activities(),
+      attention: this.attention(),
+      plan: this.plan(),
+    }).some(([key, data]) => data === null && !this.failed().has(key as PanelKey)),
   );
   /** What was just gained, for a few seconds, so the leaderboard can animate it. */
   protected readonly gameChanges = signal<GameChanges>(NO_CHANGES);
@@ -926,6 +943,7 @@ export class App {
     this.activities.set(null);
     this.attention.set(null);
     this.plan.set(null);
+    this.failed.set(new Set());
     this.notes.set({});
     this.noteDetails.set(null);
     this.drafts.set({});
@@ -948,22 +966,8 @@ export class App {
 
   /** Capacity, progress, the game, the activity and the attention list follow from the board, so they load together. */
   private loadNumbers(eventId: number, celebrateGains = true): void {
-    this.hub.getCapacity(eventId).subscribe({
-      next: (capacity) => {
-        if (this.selectedEventId() === eventId) {
-          this.capacity.set(capacity);
-        }
-      },
-      error: (response: HttpErrorResponse) => this.loadFailed(response),
-    });
-    this.hub.getProgress(eventId).subscribe({
-      next: (progress) => {
-        if (this.selectedEventId() === eventId) {
-          this.progress.set(progress);
-        }
-      },
-      error: (response: HttpErrorResponse) => this.loadFailed(response),
-    });
+    this.loadPanel('capacity', eventId);
+    this.loadPanel('progress', eventId);
     this.hub.getNotes(eventId).subscribe({
       next: (notes) => {
         if (this.selectedEventId() === eventId) {
@@ -975,44 +979,76 @@ export class App {
     if (this.noteDetailsWanted) {
       this.loadNoteDetails(eventId);
     }
-    this.hub.getActivity(eventId).subscribe({
-      next: (activities) => {
-        if (this.selectedEventId() === eventId) {
-          this.activities.set(activities);
-        }
-      },
-      error: (response: HttpErrorResponse) => this.loadFailed(response),
-    });
-    this.hub.getAttention(eventId).subscribe({
-      next: (attention) => {
-        if (this.selectedEventId() === eventId) {
-          this.attention.set(attention);
-        }
-      },
-      error: (response: HttpErrorResponse) => this.loadFailed(response),
-    });
-    this.hub.getPlan(eventId).subscribe({
-      next: (plan) => {
-        if (this.selectedEventId() === eventId) {
-          this.plan.set(plan);
-        }
-      },
-      error: (response: HttpErrorResponse) => this.loadFailed(response),
-    });
-    this.hub.getGame(eventId).subscribe({
-      next: (game) => {
-        if (this.selectedEventId() !== eventId) {
-          return;
-        }
-        const before = this.game();
-        this.game.set(game);
-        // Only a change on the board is a gain; the first load of an event is not, and
-        // neither is getting back what an undo restores.
-        if (before && celebrateGains) {
-          this.showGains(before, game);
-        }
-      },
-      error: (response: HttpErrorResponse) => this.loadFailed(response),
-    });
+    this.loadPanel('activity', eventId);
+    this.loadPanel('attention', eventId);
+    this.loadPanel('plan', eventId);
+    this.loadPanel('leaderboard', eventId, celebrateGains);
+  }
+
+  /** Asks for the numbers of one panel; also what its "Try again" does. */
+  protected loadPanel(key: PanelKey, eventId: number, celebrateGains = true): void {
+    const load = <T>(request: Observable<T>, show: (data: T) => void) =>
+      request.subscribe({
+        next: (data) => {
+          if (this.selectedEventId() === eventId) {
+            this.panelLoaded(key);
+            show(data);
+          }
+        },
+        error: (response: HttpErrorResponse) => this.panelFailed(key, eventId, response),
+      });
+    switch (key) {
+      case 'capacity':
+        load(this.hub.getCapacity(eventId), (capacity) => this.capacity.set(capacity));
+        break;
+      case 'progress':
+        load(this.hub.getProgress(eventId), (progress) => this.progress.set(progress));
+        break;
+      case 'activity':
+        load(this.hub.getActivity(eventId), (activities) => this.activities.set(activities));
+        break;
+      case 'attention':
+        load(this.hub.getAttention(eventId), (attention) => this.attention.set(attention));
+        break;
+      case 'plan':
+        load(this.hub.getPlan(eventId), (plan) => this.plan.set(plan));
+        break;
+      case 'leaderboard':
+        load(this.hub.getGame(eventId), (game) => {
+          const before = this.game();
+          this.game.set(game);
+          // Only a change on the board is a gain; the first load of an event is not, and
+          // neither is getting back what an undo restores.
+          if (before && celebrateGains) {
+            this.showGains(before, game);
+          }
+        });
+        break;
+    }
+  }
+
+  private panelLoaded(key: PanelKey): void {
+    if (!this.failed().has(key)) {
+      return;
+    }
+    // The "Try again" button is about to go; the keyboard focus must not go with it.
+    const section = this.host.querySelector<HTMLElement>(`#panel-${key}`);
+    if (section?.querySelector('app-panel-failure')?.contains(document.activeElement)) {
+      section.focus();
+    }
+    this.failed.update((failed) => new Set([...failed].filter((other) => other !== key)));
+  }
+
+  private panelFailed(key: PanelKey, eventId: number, response: HttpErrorResponse): void {
+    // A backend that is away is the whole page's problem, not this panel's.
+    if (isConnectionFailure(response)) {
+      this.loadFailed(response);
+      return;
+    }
+    if (this.selectedEventId() !== eventId || this.failed().has(key)) {
+      return;
+    }
+    this.failed.update((failed) => new Set(failed).add(key));
+    this.announcement.set(`Could not load ${PANEL_NOUNS[key]}.`);
   }
 }

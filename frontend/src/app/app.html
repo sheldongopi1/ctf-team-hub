@@ -156,24 +156,60 @@
         }
       }
     }
-    @if (attention(); as attention) {
+    @if (attention() || failed().has('attention')) {
       <app-panel-section key="attention" title="Needs attention">
-        <app-attention-panel [items]="attention" />
+        @if (failed().has('attention')) {
+          <app-panel-failure
+            [what]="panelNouns.attention"
+            [stale]="attention() !== null"
+            (retry)="loadPanel('attention', selectedEventId()!)"
+          />
+        }
+        @if (attention(); as attention) {
+          <app-attention-panel [items]="attention" />
+        }
       </app-panel-section>
     }
-    @if (plan(); as plan) {
+    @if (plan() || failed().has('plan')) {
       <app-panel-section key="plan" title="Suggested plan">
-        <app-plan-panel [plan]="plan" (assign)="assignSuggested($event)" />
+        @if (failed().has('plan')) {
+          <app-panel-failure
+            [what]="panelNouns.plan"
+            [stale]="plan() !== null"
+            (retry)="loadPanel('plan', selectedEventId()!)"
+          />
+        }
+        @if (plan(); as plan) {
+          <app-plan-panel [plan]="plan" (assign)="assignSuggested($event)" />
+        }
       </app-panel-section>
     }
-    @if (capacity(); as capacity) {
+    @if (capacity() || failed().has('capacity')) {
       <app-panel-section key="capacity" title="Capacity">
-        <app-capacity-panel [capacity]="capacity" [levels]="levels()" />
+        @if (failed().has('capacity')) {
+          <app-panel-failure
+            [what]="panelNouns.capacity"
+            [stale]="capacity() !== null"
+            (retry)="loadPanel('capacity', selectedEventId()!)"
+          />
+        }
+        @if (capacity(); as capacity) {
+          <app-capacity-panel [capacity]="capacity" [levels]="levels()" />
+        }
       </app-panel-section>
     }
-    @if (progress(); as progress) {
+    @if (progress() || failed().has('progress')) {
       <app-panel-section key="progress" title="Progress">
-        <app-burnup-chart [progress]="progress" [milestones]="game()?.milestones ?? []" />
+        @if (failed().has('progress')) {
+          <app-panel-failure
+            [what]="panelNouns.progress"
+            [stale]="progress() !== null"
+            (retry)="loadPanel('progress', selectedEventId()!)"
+          />
+        }
+        @if (progress(); as progress) {
+          <app-burnup-chart [progress]="progress" [milestones]="game()?.milestones ?? []" />
+        }
       </app-panel-section>
     }
     @if (endedEvent(); as ended) {
@@ -181,14 +217,32 @@
         <app-event-summary [event]="ended" [challenges]="challenges() ?? []" />
       </app-panel-section>
     }
-    @if (game(); as game) {
+    @if (game() || failed().has('leaderboard')) {
       <app-panel-section key="leaderboard" title="Leaderboard">
-        <app-leaderboard-panel [game]="game" [changes]="gameChanges()" />
+        @if (failed().has('leaderboard')) {
+          <app-panel-failure
+            [what]="panelNouns.leaderboard"
+            [stale]="game() !== null"
+            (retry)="loadPanel('leaderboard', selectedEventId()!)"
+          />
+        }
+        @if (game(); as game) {
+          <app-leaderboard-panel [game]="game" [changes]="gameChanges()" />
+        }
       </app-panel-section>
     }
-    @if (activities(); as activities) {
+    @if (activities() || failed().has('activity')) {
       <app-panel-section key="activity" title="Activity">
-        <app-activity-panel [activities]="activities" />
+        @if (failed().has('activity')) {
+          <app-panel-failure
+            [what]="panelNouns.activity"
+            [stale]="activities() !== null"
+            (retry)="loadPanel('activity', selectedEventId()!)"
+          />
+        }
+        @if (activities(); as activities) {
+          <app-activity-panel [activities]="activities" />
+        }
       </app-panel-section>
     }
     @if (selectedEventId(); as eventId) {
