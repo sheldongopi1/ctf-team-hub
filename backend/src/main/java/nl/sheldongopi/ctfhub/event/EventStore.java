@@ -95,19 +95,17 @@ public class EventStore {
     // One log per event id.
     private final Map<Long, TreeSet<Activity>> activities = new HashMap<>();
     private long lastActivityId;
-    // Null while persistence is off.
+    // Null when no state file is set.
     private StateFile stateFile;
 
     @Autowired
     public EventStore(Clock clock, @Value("${hub.state-file:}") String stateFilePath) {
         this(clock);
         if (!stateFilePath.isBlank()) {
-            StateFile file = new StateFile(Path.of(stateFilePath.strip()));
-            // Set only after loading, so that starting up never writes to the file. A file that
-            // cannot be read stays as it is: saving is off for this run, so it is not overwritten.
-            if (file.load(this::importState)) {
-                stateFile = file;
-            }
+            StateFile file = new StateFile(Path.of(stateFilePath.strip()), clock);
+            // Set only after loading, so that starting up never writes to the file.
+            file.load(this::importState);
+            stateFile = file;
         }
     }
 
@@ -413,6 +411,11 @@ public class EventStore {
         if (stateFile != null) {
             stateFile.save(exportState());
         }
+    }
+
+    /** Synchronized like the writes, so it never shows a save halfway. */
+    public synchronized StateStatus stateStatus() {
+        return stateFile == null ? new StateStatus(false, null, null) : stateFile.status();
     }
 
     public synchronized List<CtfEvent> events() {

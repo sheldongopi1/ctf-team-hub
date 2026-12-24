@@ -1,10 +1,17 @@
 package nl.sheldongopi.ctfhub.event;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.function.Consumer;
 
 import org.slf4j.Logger;
@@ -14,64 +21,138 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The optional JSON file that lets the hub keep its data over a restart. Problems with the file
- * are logged and never thrown: the hub keeps working from memory.
+ * are logged and never thrown: the hub keeps working from memory. Not thread safe; the store
+ * calls it under its own lock.
  */
 class StateFile {
 
     private static final Logger LOG = LoggerFactory.getLogger(StateFile.class);
+    // Without colons, which Windows does not allow in a file name.
+    private static final DateTimeFormatter STAMP =
+            DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC);
 
     private final Path file;
+    private final Path backup;
+    private final Clock clock;
     private final JsonMapper mapper = JsonMapper.builder().build();
+    // Set when writing could destroy data; stays for the whole run.
+    private boolean off;
+    private Instant lastSaved;
+    private String lastError;
 
-    StateFile(Path file) {
+    StateFile(Path file, Clock clock) {
         // Absolute, so there is always a folder for the temporary file and the log says where to look.
         this.file = file.toAbsolutePath();
+        this.backup = this.file.resolveSibling(this.file.getFileName() + ".bak");
+        this.clock = clock;
     }
 
     /**
-     * Hands the saved state to the loader; does nothing when there is no file yet. False when the
-     * file is there but cannot be used: the caller must then not save, or it would destroy it.
+     * Hands the saved state to the loader; does nothing when there is no file yet. A file that is
+     * there but cannot be used is left as it is, and nothing is saved in this run.
      */
-    boolean load(Consumer<HubState> loader) {
+    void load(Consumer<HubState> loader) {
         if (Files.notExists(file)) {
             LOG.info("No state file yet at {}; starting with the demo data.", file);
-            return true;
+            keepOrphanedBackup();
+            return;
         }
         try {
             loader.accept(mapper.readValue(Files.readAllBytes(file), HubState.class));
             LOG.info("Loaded the state from {}.", file);
-            return true;
         } catch (IOException | RuntimeException e) {
+            switchOff("The state file could not be read at start, so nothing is saved. See the server log.");
             LOG.warn("Cannot use the state file {}, starting with the demo data. "
-                    + "Nothing is saved until this file is repaired or removed and the hub is restarted. Reason: {}",
-                    file, e.toString());
-            return false;
+                    + "Nothing is saved until this file is repaired or removed and the hub is restarted. "
+                    + "The version before the last save, if any, is in {}. Reason: {}",
+                    file, backup, e.toString());
         }
     }
 
-    void save(HubState state) {
+    /**
+     * A backup without its file means the file was removed or lost. The demo data would replace the
+     * backup at the second save, so it gets another name first.
+     */
+    private void keepOrphanedBackup() {
+        if (!Files.exists(backup)) {
+            return;
+        }
+        Path kept = backup.resolveSibling(backup.getFileName() + "-" + STAMP.format(clock.instant()));
         try {
-            Path folder = file.getParent();
-            Files.createDirectories(folder);
-            // Written next to the real file and then moved, so a crash never leaves half a file.
-            Path temporary = Files.createTempFile(folder, file.getFileName().toString(), ".tmp");
-            try {
-                Files.write(temporary, mapper.writeValueAsBytes(state));
-                replace(temporary);
-            } finally {
-                Files.deleteIfExists(temporary);
+            Files.move(backup, kept);
+            LOG.warn("There is no state file, but there was a backup of one. It is kept as {}.", kept);
+        } catch (IOException e) {
+            switchOff("An old backup could not be set aside, so nothing is saved. See the server log.");
+            LOG.warn("Cannot set aside the backup {}, so nothing is saved. Reason: {}", backup, e.toString());
+        }
+    }
+
+    private void switchOff(String why) {
+        off = true;
+        lastError = why;
+    }
+
+    StateStatus status() {
+        return new StateStatus(true, lastSaved, lastError);
+    }
+
+    /**
+     * Order: the new state is turned into bytes, the current file is copied to the backup, then the
+     * new bytes replace the file. Each of the two is written to a temporary file and moved into
+     * place, so a failure at any step leaves the file or the backup (or both) whole.
+     */
+    void save(HubState state) {
+        if (off) {
+            return;
+        }
+        try {
+            byte[] bytes = mapper.writeValueAsBytes(state);
+            Files.createDirectories(file.getParent());
+            if (Files.exists(file)) {
+                write(backup, Files.readAllBytes(file));
             }
+            write(file, bytes);
+            if (lastError != null) {
+                LOG.info("Saving the state to {} works again.", file);
+            }
+            lastSaved = clock.instant();
+            lastError = null;
         } catch (IOException | RuntimeException e) {
             // The change is already made in memory, so the request must not fail on this.
-            LOG.warn("Could not save the state to {}. Reason: {}", file, e.toString());
+            // Logged only when it starts, or every change would repeat it.
+            if (lastError == null) {
+                LOG.warn("Could not save the state to {}; the changes are only in memory. Reason: {}",
+                        file, e.toString());
+            }
+            // Only the kind of error: its message can hold the path.
+            lastError = "Saving failed (%s). See the server log.".formatted(e.getClass().getSimpleName());
         }
     }
 
-    private void replace(Path temporary) throws IOException {
+    private void write(Path target, byte[] bytes) throws IOException {
+        // In the same folder, so the move does not cross file systems.
+        Path temporary = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".tmp");
         try {
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
+            try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
+                ByteBuffer buffer = ByteBuffer.wrap(bytes);
+                while (buffer.hasRemaining()) {
+                    channel.write(buffer);
+                }
+                // On the disk before the move, or a power cut could leave the new name with no content.
+                channel.force(true);
+            }
+            replace(temporary, target);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private void replace(Path temporary, Path target) throws IOException {
+        try {
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+            // Some file systems refuse atomic moves; a plain replace is the best they offer.
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 }

@@ -260,6 +260,11 @@ public class EventController {
         return store.exportState();
     }
 
+    @GetMapping("/state/status")
+    public StateStatus stateStatus() {
+        return store.stateStatus();
+    }
+
     @PutMapping("/state")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void loadState(@RequestBody HubState state) {

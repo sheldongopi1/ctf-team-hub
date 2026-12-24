@@ -5,7 +5,7 @@
 #
 # Safe on a hub that is in use: it makes its own event ("smoke test <time>"), writes only inside
 # that event and deletes it at the end, also after a failed check or Ctrl+C. It never touches
-# another event, never calls /api/state and never changes the hours of a player.
+# another event, never reads or replaces /api/state (only its status) and never changes the hours of a player.
 #
 # This is a smoke test and not a contract test: without jq, JSON is read by looking for pieces of
 # text ('"id":123' with sed, the rest with grep), which leans on how the hub writes its JSON.
@@ -155,6 +155,9 @@ get /api/players
 expect "GET /api/players lists the team" 200 '"name":'
 # Only used as assignee inside the smoke event; the player itself is not changed.
 PLAYER=$(tr '{' '\n' <body | sed -n 's/.*"name":"\([^"\\]*\)".*/\1/p' | sed -n 1p)
+
+get /api/state/status
+expect "GET /api/state/status says whether saving works" 200 '"file":' '"lastSaved":' '"lastError":'
 
 # ---- an event of our own ----
 

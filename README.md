@@ -112,6 +112,8 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 
 **State file**
 - Without `HUB_STATE_FILE` every start gives fresh demo data. With it (for example `hub-state.json`, forward slashes also on Windows), the hub loads the file at start and writes it after every change. A file that cannot be read is left alone, and saving stays off until it is repaired or removed and the hub is restarted.
+- The file is replaced in one step, so a crash or a full disk does not leave half a file. The version before the last save is kept as `<name>.bak`; to go back to it, stop the hub and copy it over the file. When the hub starts with a `.bak` but without the file, it renames the backup to `<name>.bak-<time>` so it is not overwritten.
+- `GET /api/state/status` shows whether saving works: `file` (a state file is set), `lastSaved` (last write since the start) and `lastError`. A failed write keeps the change in memory and the next change tries again, so look at this before you restart.
 
 ## API
 
@@ -148,6 +150,7 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | PUT | `/api/players/{name}` | admin: set available hours |
 | GET | `/api/state` | admin: the whole state as one JSON object |
 | PUT | `/api/state` | admin: replace the whole state, all or nothing; 204 |
+| GET | `/api/state/status` | whether the state file is set and saving works: `file`, `lastSaved`, `lastError` |
 
 ## Keyboard shortcuts
 
