@@ -30,7 +30,9 @@ running and next.
   `flamboyant` (allowed now); never merge to `main`, deploy, or spend money. No long test
   runs; GitHub CI is out of minutes, local checks decide.
 - Round three R15 to R17 (Q13) is done, browser-checked and pushed. Round four R18 to R20
-  (Q14) too. Round five R21 to R23 (Q15) too. Round six R24 to R26 (Q16) too. Round seven R27 to R30 (Q17) too. Round eight R31 to R33 (Q18) is with three builders; all
+  (Q14) too. Round five R21 to R23 (Q15) too. Round six R24 to R26 (Q16) too. Round seven R27 to R30 (Q17) too. Round eight: R31 (My work) and R33 (undo) are merged and browser-checked. R32 (bulk add)
+  is merged and tests pass, but it is NOT yet tried in the browser as an admin: do that first
+  (backend preview is stopped; start it, then go to http://localhost:4200). Old note: all
   three touch `app.ts`, so expect small conflicts when picking the second and third.
   Docker from Git Bash: prefix `MSYS_NO_PATHCONV=1`, or a `/data` path becomes a Windows path.
   In the browser pane a scripted `focus()` does not fire the focus event; dispatch it yourself. Note: `preview_start backend` moves

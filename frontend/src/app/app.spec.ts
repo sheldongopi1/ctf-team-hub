@@ -473,6 +473,19 @@ describe('App', () => {
       expect(el.querySelector('app-admin-panel form h3')?.textContent).toContain('Add a challenge');
     });
 
+    it('sends a list of challenges once when the form is submitted twice in a row', () => {
+      const area = el.querySelector<HTMLTextAreaElement>('app-admin-panel [name=bulk]')!;
+      area.value = 'A, web, 100, 1';
+      area.dispatchEvent(new Event('input'));
+      const form = el.querySelector('app-admin-panel .bulk-form')!;
+
+      form.dispatchEvent(new Event('submit'));
+      form.dispatchEvent(new Event('submit'));
+
+      const request = http.expectOne('/api/events/1/challenges/bulk');
+      request.flush({ detail: 'refused' }, { status: 400, statusText: 'Bad Request' });
+    });
+
     it('adds several challenges at once and keeps the text when the server refuses', async () => {
       const area = () => el.querySelector<HTMLTextAreaElement>('app-admin-panel [name=bulk]')!;
       const send = () => {

@@ -1,3 +1,4 @@
+import { finalize } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -364,22 +365,29 @@ export class App {
     });
   }
 
+  private addingChallenges = false;
+
   protected addChallenges({ challenges, done }: BulkRequest): void {
     const eventId = this.selectedEventId();
-    if (eventId === null) {
+    // A double click must not send the same list twice: the second would be refused as duplicates.
+    if (eventId === null || this.addingChallenges) {
       return;
     }
+    this.addingChallenges = true;
     this.error.set('');
-    this.hub.createChallenges(eventId, challenges).subscribe({
-      next: (added) => {
-        done();
-        const noun = added.length === 1 ? 'challenge' : 'challenges';
-        this.announcement.set(`${added.length} ${noun} added.`);
-        this.reload(eventId);
-      },
-      error: (response: HttpErrorResponse) =>
-        this.saveFailed(response, 'Could not add the challenges', 'could not save them'),
-    });
+    this.hub
+      .createChallenges(eventId, challenges)
+      .pipe(finalize(() => (this.addingChallenges = false)))
+      .subscribe({
+        next: (added) => {
+          done();
+          const noun = added.length === 1 ? 'challenge' : 'challenges';
+          this.announcement.set(`${added.length} ${noun} added.`);
+          this.reload(eventId);
+        },
+        error: (response: HttpErrorResponse) =>
+          this.saveFailed(response, 'Could not add the challenges', 'could not save them'),
+      });
   }
 
   /** Adds an event and switches to it, so the admin can fill it with challenges right away. */
