@@ -21,7 +21,7 @@ npm install
 npm start
 ```
 
-`backend/mvnw` is not marked executable, so on Linux or macOS use `sh ./mvnw`. In Windows cmd or PowerShell use `.\mvnw.cmd`.
+In Windows cmd or PowerShell use `.\mvnw.cmd`.
 
 ### Tests, lint and build
 
