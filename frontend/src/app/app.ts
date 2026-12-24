@@ -278,6 +278,22 @@ export class App {
     this.notice.set(text);
   }
 
+  /** Where the focus goes when its control disappears and nothing closer is left. */
+  private parkFocus(): void {
+    // The notices are sticky, so they are in view and nothing has to scroll.
+    this.host.querySelector<HTMLElement>('.notices')?.focus({ preventScroll: true });
+  }
+
+  protected dismissError(): void {
+    this.parkFocus();
+    this.error.set('');
+  }
+
+  protected dismissNotice(): void {
+    this.parkFocus();
+    this.notice.set('');
+  }
+
   /** Asks for the players and the events, and shows the first event. */
   protected loadEvents(): void {
     this.hub.getPlayers().subscribe({
@@ -294,6 +310,10 @@ export class App {
     });
     this.hub.getEvents().subscribe({
       next: (events) => {
+        // "Try again" is about to go.
+        if (document.activeElement?.classList.contains('retry')) {
+          this.parkFocus();
+        }
         this.unreachable.set(false);
         this.events.set(events);
         if (events.length > 0) {
@@ -523,6 +543,8 @@ export class App {
           this.putNote(challenge, text);
         } else {
           this.drafts.update((drafts) => ({ ...drafts, [challenge.id]: text }));
+          // The hint under the field changes too, but silently.
+          this.announcement.set(`Note for ${challenge.name} not saved.`);
         }
       },
       // Saving reports what is wrong.
@@ -595,6 +617,10 @@ export class App {
       next: () => {
         this.events.update((events) => events.filter((e) => e.id !== event.id));
         this.announcement.set(`${event.name} deleted.`);
+        // With one event left the Delete button is disabled, which would drop the focus.
+        if (this.events().length === 1 && document.activeElement?.closest('app-admin-panel')) {
+          this.host.querySelector<HTMLElement>('#panel-admin')?.focus({ preventScroll: true });
+        }
         this.selectEvent(this.events()[0].id);
       },
       error: (response: HttpErrorResponse) =>
@@ -661,6 +687,7 @@ export class App {
         }
         // Its card is gone, so nothing else would ever clear a running timer.
         dropTimer(challenge.id);
+        this.leaveCard(challenge.id);
         this.announcement.set(`${challenge.name} deleted.`);
         this.reload(challenge.eventId);
       },
@@ -760,6 +787,10 @@ export class App {
     this.error.set('');
     this.hub.updateChallenge(challenge.id, nextUpdate(challenge, change)).subscribe({
       next: (saved) => {
+        const card = this.card(saved.id);
+        const held = card?.contains(document.activeElement)
+          ? (document.activeElement as HTMLElement)
+          : null;
         this.challenges.update((list) => list?.map((c) => (c.id === saved.id ? saved : c)) ?? null);
         if (undoing) {
           this.confirmUndone(saved.id);
@@ -771,11 +802,45 @@ export class App {
         if (refocus) {
           // Wait one tick, so the card exists in its new column before it gets the focus.
           setTimeout(() => this.card(saved.id)?.focus());
+        } else if (held) {
+          setTimeout(() => this.restoreFocus(saved.id, held));
         }
       },
       error: (response: HttpErrorResponse) =>
         this.saveFailed(response, challenge.name, 'could not save the change'),
     });
+  }
+
+  /** A new status rebuilds the card in another column: go back to the same control there. */
+  private restoreFocus(id: number, held: HTMLElement): void {
+    // Still there, or the user went somewhere else meanwhile.
+    if (document.activeElement !== null && document.activeElement !== document.body) {
+      return;
+    }
+    const card = this.card(id);
+    const target = card?.querySelector<HTMLElement>(`.${held.classList[0]}`) ?? card;
+    if (target) {
+      target.focus();
+    } else {
+      // The filter hides the card now.
+      this.parkFocus();
+    }
+  }
+
+  /** Before a deleted card goes: move the focus to its neighbour. */
+  private leaveCard(id: number): void {
+    const card = this.card(id);
+    if (!card?.contains(document.activeElement)) {
+      return;
+    }
+    const cards = [...this.host.querySelectorAll<HTMLElement>('app-challenge-card article')];
+    const at = cards.indexOf(card);
+    const next = cards[at + 1] ?? cards[at - 1];
+    if (next) {
+      next.focus();
+    } else {
+      this.parkFocus();
+    }
   }
 
   private offerUndo(before: Challenge, after: Challenge, announced: boolean): void {
@@ -807,10 +872,24 @@ export class App {
   private showUndoBar(bar: { text: string; before: Challenge | null }, ms: number): void {
     this.hideUndoBar();
     this.undoBar.set(bar);
-    this.undoTimer = setTimeout(() => this.undoBar.set(null), ms);
+    this.undoTimer = setTimeout(() => this.leaveUndoBar(), ms);
   }
 
-  protected hideUndoBar(): void {
+  /** Hides the bar, and keeps the focus if it was on one of its buttons. */
+  protected leaveUndoBar(): void {
+    const before = this.undoBar()?.before;
+    if (document.activeElement?.closest('app-undo-bar')) {
+      const card = before ? this.card(before.id) : null;
+      if (card) {
+        card.focus({ preventScroll: true });
+      } else {
+        this.parkFocus();
+      }
+    }
+    this.hideUndoBar();
+  }
+
+  private hideUndoBar(): void {
     clearTimeout(this.undoTimer);
     this.undoBar.set(null);
   }
@@ -826,7 +905,7 @@ export class App {
       focused !== null &&
       (focused === this.card(before.id) || focused.closest('app-undo-bar') !== null);
     // Gone before the answer, so it cannot be sent twice and a refusal leaves no bar behind.
-    this.hideUndoBar();
+    this.leaveUndoBar();
     const { status, assignee, hoursSpent, firstBlood } = before;
     this.save(before, { status, assignee, hoursSpent, firstBlood }, refocus, true);
   }
@@ -834,6 +913,10 @@ export class App {
   protected assignSuggested({ challengeId, player }: { challengeId: number; player: string }) {
     const challenge = this.challenges()?.find((c) => c.id === challengeId);
     if (challenge) {
+      // The suggestion leaves the list with the next plan; the panel stays.
+      document.activeElement
+        ?.closest<HTMLElement>('app-panel-section')
+        ?.focus({ preventScroll: true });
       this.save(challenge, { assignee: player });
     }
   }
@@ -883,7 +966,22 @@ export class App {
     this.toggleHelp(false);
   }
 
+  /** The dialog is modal, so Tab goes round inside it instead of on to the page behind. */
+  private trapFocus(event: KeyboardEvent): void {
+    const controls = [...this.host.querySelectorAll<HTMLElement>('.help input, .help button')];
+    const at = controls.indexOf(document.activeElement as HTMLElement);
+    const leaving = event.shiftKey ? at <= 0 : at === -1 || at === controls.length - 1;
+    if (leaving) {
+      event.preventDefault();
+      controls[event.shiftKey ? controls.length - 1 : 0]?.focus();
+    }
+  }
+
   protected onKey(event: KeyboardEvent): void {
+    if (event.key === 'Tab' && this.helpOpen()) {
+      this.trapFocus(event);
+      return;
+    }
     const shortcut = shortcutFor(event);
     if (!shortcut) {
       return;

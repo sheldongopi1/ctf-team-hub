@@ -111,6 +111,19 @@ export class AdminPanel {
     }
   }
 
+  protected cancel(event: Event): void {
+    // Cancel is about to go; the submit button next to it stays.
+    const form = (event.target as HTMLElement).closest('form')!;
+    form.querySelector<HTMLElement>('[type=submit]')!.focus();
+    this.cancelled.emit();
+  }
+
+  protected removePin(event: Event): void {
+    // The button goes once the server agrees; the form stays.
+    (event.target as HTMLElement).closest('form')!.focus();
+    this.pinSaved.emit('');
+  }
+
   protected readonly bulkText = signal('');
   protected readonly bulkErrors = signal<string[]>([]);
   protected readonly bulkReady = computed(() => parseBulk(this.bulkText()).challenges.length);

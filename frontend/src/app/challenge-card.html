@@ -41,7 +41,11 @@
   <div class="controls">
     <label>
       Status
-      <select class="status" (change)="onStatus($event)">
+      <select
+        class="status"
+        [attr.aria-label]="'Status of ' + challenge().name"
+        (change)="onStatus($event)"
+      >
         @for (option of statuses; track option.status) {
           <option [value]="option.status" [selected]="option.status === challenge().status">
             {{ option.title }}
@@ -51,7 +55,11 @@
     </label>
     <label>
       Assignee
-      <select class="assignee" (change)="onAssignee($event)">
+      <select
+        class="assignee"
+        [attr.aria-label]="'Assignee of ' + challenge().name"
+        (change)="onAssignee($event)"
+      >
         <option value="" [selected]="challenge().assignee === null">Nobody</option>
         @for (player of players(); track player.name) {
           <option [value]="player.name" [selected]="player.name === challenge().assignee">
@@ -64,6 +72,7 @@
       Hours spent
       <input
         class="hours"
+        [attr.aria-label]="'Hours spent on ' + challenge().name"
         type="number"
         min="0"
         step="0.25"
@@ -75,6 +84,7 @@
       <label class="check">
         <input
           class="first-blood-toggle"
+          [attr.aria-label]="'First blood on ' + challenge().name"
           type="checkbox"
           [checked]="challenge().firstBlood"
           (change)="onFirstBlood($event)"
@@ -106,7 +116,7 @@
   }
 
   <details class="notes" (toggle)="onNotesToggled($event)">
-    <summary>
+    <summary [attr.aria-label]="'Notes for ' + challenge().name + (note() ? ', 1 note' : '')">
       Notes
       @if (note()) {
         <!-- A mark in words, so it does not depend on color: this card has a note. -->
@@ -119,6 +129,8 @@
         rows="3"
         maxlength="2000"
         placeholder="What was tried, where the files are…"
+        [attr.aria-describedby]="'notes-hint-' + challenge().id"
+        [attr.aria-invalid]="draft() !== null"
         [value]="draft() ?? note()"
         (focus)="onNoteFocus()"
         (change)="onNote($event)"
@@ -127,7 +139,7 @@
     @if (lastChanged()) {
       <p class="notes-changed">{{ lastChanged() }}</p>
     }
-    <p class="notes-hint">
+    <p class="notes-hint" [id]="'notes-hint-' + challenge().id">
       {{
         draft() === null
           ? 'Saved when you leave the field.'

@@ -1,6 +1,6 @@
 <div class="bar">
-  <!-- Only while collapsed: then the panel's own heading is hidden, so there is never a double one. -->
-  @if (collapsed()) {
+  <!-- Only when the panel's own heading is hidden or missing, so there is never a double one. -->
+  @if (collapsed() || untitled()) {
     <h2>{{ title() }}</h2>
   }
   <button

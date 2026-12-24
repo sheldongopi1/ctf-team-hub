@@ -30,8 +30,9 @@ label {
   list-style: none;
 }
 
+/* Not display: none, or screen readers miss the first answer. */
 .log:empty {
-  display: none;
+  margin: 0;
 }
 
 .question {
@@ -105,7 +106,7 @@ button {
   cursor: pointer;
 }
 
-button:disabled {
+button[aria-disabled='true'] {
   color: var(--muted);
   cursor: default;
 }
@@ -129,7 +130,7 @@ button[type='submit'] {
   color: var(--on-accent);
 }
 
-button[type='submit']:disabled {
+button[type='submit'][aria-disabled='true'] {
   border-color: var(--border);
   background: var(--hairline);
   color: var(--muted);

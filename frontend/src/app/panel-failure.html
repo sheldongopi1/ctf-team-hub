@@ -2,5 +2,7 @@
   <span>{{
     stale() ? 'Could not refresh; showing older numbers.' : 'Could not load ' + what() + '.'
   }}</span>
-  <button type="button" (click)="retry.emit()">Try again</button>
+  <!-- The button text stays exactly "Try again": no line breaks inside. -->
+  <!-- prettier-ignore -->
+  <button type="button" [attr.aria-label]="'Try again to load ' + what()" (click)="retry.emit()">Try again</button>
 </p>

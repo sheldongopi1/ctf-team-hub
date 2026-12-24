@@ -46,6 +46,8 @@ export function writeCollapsed(key: string, collapsed: boolean): void {
 export class PanelSection {
   readonly key = input.required<string>();
   readonly title = input.required<string>();
+  /** True while the content has no heading of its own, as when the panel only reports a failure. */
+  readonly untitled = input(false);
 
   private readonly element: HTMLElement = inject(ElementRef).nativeElement;
   private readonly changeDetector = inject(ChangeDetectorRef);

@@ -89,3 +89,18 @@ describe('PanelSection', () => {
     expect(render().content.hidden).toBe(true);
   });
 });
+
+describe('PanelSection around content without a heading', () => {
+  it('shows its own heading while expanded', () => {
+    localStorage.clear();
+    const fixture = TestBed.createComponent(PanelSection);
+    fixture.componentRef.setInput('key', 'plan');
+    fixture.componentRef.setInput('title', 'Suggested plan');
+    fixture.componentRef.setInput('untitled', true);
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('h2')?.textContent).toBe(
+      'Suggested plan',
+    );
+  });
+});

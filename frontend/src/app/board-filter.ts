@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, ElementRef, inject, input, output } from '@angular/core';
 import { CATEGORIES } from './admin-panel';
 import { Category, Challenge, Player } from './hub.service';
 
@@ -88,6 +88,7 @@ export class BoardFilterBar {
   readonly sort = input<BoardSort>('BOARD');
   readonly sortChanged = output<BoardSort>();
 
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   protected readonly categories = CATEGORIES;
   protected readonly isFiltering = isFiltering;
 
@@ -122,6 +123,8 @@ export class BoardFilterBar {
   }
 
   protected clear(): void {
+    // The button is about to go. Not the search field: a focused field pauses the refresh.
+    this.host.querySelector<HTMLElement>('.filter')?.focus();
     this.changed.emit(NO_FILTER);
   }
 }

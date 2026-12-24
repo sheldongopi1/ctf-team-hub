@@ -14,7 +14,10 @@
           </strong>
           <!-- The warning is text and a symbol, so it does not depend on color alone. -->
           @if (line.overloaded) {
-            <span class="warning">⚠ Overloaded by {{ shortBy(line) | number: '1.0-2' }} h</span>
+            <span class="warning"
+              ><span aria-hidden="true">⚠</span> Overloaded by
+              {{ shortBy(line) | number: '1.0-2' }} h</span
+            >
           }
         </p>
         <!-- The numbers below say the same as the bar, so the bar is hidden from screen readers. -->

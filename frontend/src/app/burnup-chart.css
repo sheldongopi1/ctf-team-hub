@@ -158,6 +158,11 @@ td {
   text-align: left;
 }
 
+/* A row header for screen readers, looking like the other cells. */
+tbody th {
+  font-weight: 400;
+}
+
 td:last-child {
   text-align: right;
   font-variant-numeric: tabular-nums;

@@ -126,6 +126,10 @@ export class AssistantPanel {
 
   protected submit(event: Event): void {
     event.preventDefault();
+    // Keeps what was typed until the previous answer is in.
+    if (this.waiting()) {
+      return;
+    }
     const box = this.box().nativeElement;
     if (!box.value.trim()) {
       this.focus();

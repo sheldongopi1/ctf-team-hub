@@ -5,7 +5,9 @@
   <ol>
     @for (score of game().leaderboard; track score.name) {
       <li [class.moved-up]="movedUp(score.name)" [class.level-up]="leveledUp(score.name)">
-        <span class="rank" [attr.aria-label]="'Rank ' + score.rank">{{ score.rank }}</span>
+        <span class="rank" role="img" [attr.aria-label]="'Rank ' + score.rank">{{
+          score.rank
+        }}</span>
         <div class="details">
           <p class="who">
             <strong>{{ score.name }}</strong>

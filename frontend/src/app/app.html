@@ -45,7 +45,9 @@
       <input type="checkbox" [checked]="light()" (change)="onThemeToggled($event)" />
       Light theme
     </label>
-    <button type="button" class="help-button" (click)="toggleHelp()">Shortcuts <kbd>?</kbd></button>
+    <button type="button" class="help-button" aria-haspopup="dialog" (click)="toggleHelp()">
+      Shortcuts <kbd>?</kbd>
+    </button>
   </div>
 
   @if (welcome() && !unreachable()) {
@@ -58,7 +60,8 @@
     />
   }
 
-  <div class="notices">
+  <!-- tabindex: the focus is parked here when the control that had it disappears. -->
+  <div class="notices" tabindex="-1">
     <!-- Always in the page, so screen readers notice when the text appears. -->
     <div role="status">
       @if (offline()) {
@@ -72,11 +75,13 @@
     @if (error() && !unreachable()) {
       <p class="error" role="alert">
         <span>{{ error() }}</span>
-        <button type="button" class="dismiss" (click)="error.set('')">Dismiss</button>
+        <button type="button" class="dismiss" aria-label="Dismiss error" (click)="dismissError()">
+          Dismiss
+        </button>
       </p>
     }
     @if (notice(); as text) {
-      <app-page-notice [text]="text" (dismiss)="notice.set('')" />
+      <app-page-notice [text]="text" (dismiss)="dismissNotice()" />
     }
   </div>
   <!-- A solve is announced in words too, for people who do not see the animation. -->
@@ -96,6 +101,13 @@
 
   <app-pinned-message [pin]="pin() ?? null" />
 
+  <!-- Always in the page: a status region created together with its text is often not read. -->
+  <div role="status">
+    @if (challenges() === null && !unreachable() && !error()) {
+      <p class="loading">Loading challenges…</p>
+    }
+  </div>
+
   @if (unreachable()) {
     <div class="empty unreachable">
       <img src="art/empty-column.png" alt="" width="160" height="120" />
@@ -103,11 +115,7 @@
       <p>The hub tries again every 10 seconds.</p>
       <button type="button" class="primary retry" (click)="loadEvents()">Try again</button>
     </div>
-  } @else if (challenges() === null && error()) {
-    <!-- the alert above already says what went wrong -->
-  } @else if (challenges() === null) {
-    <p class="loading" role="status">Loading challenges…</p>
-  } @else {
+  } @else if (challenges() !== null) {
     <app-board-filter
       [filter]="filter()"
       [sort]="sort()"
@@ -150,9 +158,11 @@
   }
 
   <!-- The board comes first: it is what a player uses most. The numbers follow it. -->
-  @if (numbersLoading() && !error() && !unreachable()) {
-    <p class="loading" role="status">Loading the numbers…</p>
-  }
+  <div role="status">
+    @if (numbersLoading() && !error() && !unreachable()) {
+      <p class="loading">Loading the numbers…</p>
+    }
+  </div>
   <app-panel-nav [panels]="panels()" />
   <div class="insights">
     @if (myLine(); as line) {
@@ -172,7 +182,7 @@
       }
     }
     @if (attention() || failed().has('attention')) {
-      <app-panel-section key="attention" title="Needs attention">
+      <app-panel-section key="attention" title="Needs attention" [untitled]="attention() === null">
         @if (failed().has('attention')) {
           <app-panel-failure
             [what]="panelNouns.attention"
@@ -186,7 +196,7 @@
       </app-panel-section>
     }
     @if (plan() || failed().has('plan')) {
-      <app-panel-section key="plan" title="Suggested plan">
+      <app-panel-section key="plan" title="Suggested plan" [untitled]="plan() === null">
         @if (failed().has('plan')) {
           <app-panel-failure
             [what]="panelNouns.plan"
@@ -200,7 +210,7 @@
       </app-panel-section>
     }
     @if (capacity() || failed().has('capacity')) {
-      <app-panel-section key="capacity" title="Capacity">
+      <app-panel-section key="capacity" title="Capacity" [untitled]="capacity() === null">
         @if (failed().has('capacity')) {
           <app-panel-failure
             [what]="panelNouns.capacity"
@@ -214,7 +224,7 @@
       </app-panel-section>
     }
     @if (progress() || failed().has('progress')) {
-      <app-panel-section key="progress" title="Progress">
+      <app-panel-section key="progress" title="Progress" [untitled]="progress() === null">
         @if (failed().has('progress')) {
           <app-panel-failure
             [what]="panelNouns.progress"
@@ -233,7 +243,7 @@
       </app-panel-section>
     }
     @if (game() || failed().has('leaderboard')) {
-      <app-panel-section key="leaderboard" title="Leaderboard">
+      <app-panel-section key="leaderboard" title="Leaderboard" [untitled]="game() === null">
         @if (failed().has('leaderboard')) {
           <app-panel-failure
             [what]="panelNouns.leaderboard"
@@ -247,7 +257,7 @@
       </app-panel-section>
     }
     @if (activities() || failed().has('activity')) {
-      <app-panel-section key="activity" title="Activity">
+      <app-panel-section key="activity" title="Activity" [untitled]="activities() === null">
         @if (failed().has('activity')) {
           <app-panel-failure
             [what]="panelNouns.activity"
@@ -329,7 +339,7 @@
       [text]="bar.text"
       [undoable]="bar.before !== null"
       (undo)="undo()"
-      (dismiss)="hideUndoBar()"
+      (dismiss)="leaveUndoBar()"
     />
   }
 </main>

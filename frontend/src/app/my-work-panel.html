@@ -6,7 +6,9 @@
     free
   </p>
   @if (work().overBy > 0) {
-    <p class="warning">⚠ over capacity by {{ work().overBy | number: '1.0-2' }} h</p>
+    <p class="warning">
+      <span aria-hidden="true">⚠</span> over capacity by {{ work().overBy | number: '1.0-2' }} h
+    </p>
   }
 
   <h3>On your plate</h3>

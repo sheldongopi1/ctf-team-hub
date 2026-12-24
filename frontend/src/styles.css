@@ -145,6 +145,14 @@ kbd {
   }
 }
 
+/* Small buttons stay big enough to hit with a mouse too (WCAG 2.2, 24 by 24). */
+button,
+select,
+summary,
+input:not([type='checkbox']) {
+  min-height: 24px;
+}
+
 /* On a touch screen every control is at least 44 px high, so a thumb can hit it. */
 @media (pointer: coarse) {
   button,

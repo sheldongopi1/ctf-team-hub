@@ -35,7 +35,14 @@
       }
     </ol>
     @if (hiddenCount() > 0) {
-      <button type="button" [attr.aria-expanded]="showAll()" (click)="showAll.set(!showAll())">
+      <button
+        type="button"
+        [attr.aria-expanded]="showAll()"
+        [attr.aria-label]="
+          showAll() ? 'Show fewer changes' : 'Show ' + hiddenCount() + ' more changes'
+        "
+        (click)="showAll.set(!showAll())"
+      >
         {{ showAll() ? 'Show fewer' : 'Show ' + hiddenCount() + ' more' }}
       </button>
     }

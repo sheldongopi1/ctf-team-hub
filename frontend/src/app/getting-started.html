@@ -4,7 +4,9 @@
   } @else {
     <h2>Getting started</h2>
   }
-  <button type="button" class="close-welcome" (click)="dismiss.emit()">Dismiss</button>
+  <!-- The button text stays exactly "Dismiss": no line breaks inside. -->
+  <!-- prettier-ignore -->
+  <button type="button" class="close-welcome" aria-label="Dismiss getting started" (click)="dismiss.emit()">Dismiss</button>
   @if (!allDone()) {
     <ol>
       <li>

@@ -5,7 +5,12 @@
   <!-- aria-live makes screen readers read a new answer when it arrives. Each event gets its
        own list: a list that appears already filled (reload, event switch) is not read out. -->
   @for (id of [eventId()]; track id) {
-    <ol class="log" aria-live="polite">
+    <ol
+      class="log"
+      aria-live="polite"
+      aria-label="Answers"
+      [attr.tabindex]="exchanges().length ? 0 : null"
+    >
       @for (exchange of exchanges(); track $index) {
         <li>
           <p class="question">{{ exchange.question }}</p>
@@ -20,6 +25,11 @@
                 type="button"
                 class="more"
                 [attr.aria-expanded]="isExpanded(exchange)"
+                [attr.aria-label]="
+                  (isExpanded(exchange) ? 'Show less' : 'Show all') +
+                  ' of the answer to: ' +
+                  exchange.question
+                "
                 (click)="toggle(exchange)"
               >
                 {{ isExpanded(exchange) ? 'Show less' : 'Show all' }}
@@ -53,12 +63,17 @@
     </ol>
   }
   @if (exchanges().length) {
-    <button type="button" class="clear" (click)="clear()">Clear</button>
+    <button type="button" class="clear" aria-label="Clear conversation" (click)="clear()">
+      Clear
+    </button>
   }
 
   <div class="examples">
     @for (example of examples(); track example) {
-      <button type="button" [disabled]="waiting()" (click)="ask(example)">{{ example }}</button>
+      <!-- aria-disabled: really disabling the pressed button would drop the focus. -->
+      <button type="button" [attr.aria-disabled]="waiting()" (click)="ask(example)">
+        {{ example }}
+      </button>
     }
   </div>
 
@@ -72,10 +87,11 @@
         maxlength="500"
         autocomplete="off"
         placeholder="Who still has capacity?"
+        aria-describedby="assistant-asker"
       />
-      <button type="submit" [disabled]="waiting()">Ask</button>
+      <button type="submit" [attr.aria-disabled]="waiting()">Ask</button>
     </div>
-    <p class="hint asking">
+    <p class="hint asking" id="assistant-asker">
       {{ asker() ? 'Asking as ' + asker() + '.' : 'Set "I am" to ask about your own work.' }}
     </p>
   </form>
