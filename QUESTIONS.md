@@ -216,14 +216,31 @@ loaded state file is not checked for ranges.
 
 ### Q15. Round five (24 Dec 2026)
 
-- **Strict JSON and range checks on a loaded state** (R21, building). Pick: build; it closes
+- **Strict JSON and range checks on a loaded state** (R21, built). Pick: build; it closes
   what the audit found. Case against: a saved file from before could be refused, so the
   checks must accept everything the hub itself can produce.
-- **The page recovers by itself when the backend comes back** (R22, building): a retry and a
+- **The page recovers by itself when the backend comes back** (R22, built): a retry and a
   clear offline state instead of a stale board with an error. Pick: build.
   Case against: more state in the page component, which is already the largest file.
 - **Assistant panel: more example questions, clear the log, keep it on a reload** (R23,
-  building). Pick: build, small. Case against: a kept log can show answers that are out of date.
+  built). Pick: build, small. Case against: a kept log can show answers that are out of date.
+
+Round five is built, browser-checked and pushed. Three calls for you, each with my pick:
+
+- **Two messages when the backend first goes away.** The offline banner shows, and the old
+  dismissable "Could not load the board" shows once next to it, because an existing test
+  pins that message. My pick: keep both for now; say the word and I drop the old message
+  while the banner shows (that changes one test expectation, so it is your call).
+- **Source names in the assistant panel stay technical** (`getChallenges`, `getNotes`), now
+  as separate chips. A test pins those names, and they match the master prompt ("which
+  functions the answer was based on"). My pick: keep. Case against: "the board" reads easier.
+- **A loaded state is now refused when a value is out of range,** also for an unknown
+  assignee or "in progress" without an assignee. Everything the hub can produce itself still
+  loads (tested). The state file read at startup is still lenient about number types, on
+  purpose, so an older file keeps loading.
+
+Found by using it: the dev server answers 502 when the backend is away, so the offline banner
+never showed in development. A gateway answer now counts as offline too.
 
 ## Answered
 

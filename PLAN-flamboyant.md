@@ -185,9 +185,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R18 | "Needs attention" panel with its own endpoint (Q14) | new `attention` package, `attention-panel.*`, `app.*`, `hub.service.ts` | done |
 | R19 | Clear answers to wrong requests on every endpoint (Q14) | `EventController`, `EventStore` validation, `ApiErrors`, `ApiErrorsTest` | done |
 | R20 | Summary download as Markdown; guard on a timer over 8 h (Q14) | `event-summary.*`, `challenge-card.*`, `work-timer.*` | done |
-| R21 | Strict JSON; range checks on a loaded state (Q15) | Jackson config, `EventStore.importState`, tests | builder |
-| R22 | Page recovers when the backend comes back (Q15) | `app.*` | builder |
-| R23 | Assistant panel: examples, clear, keep the log (Q15) | `assistant-panel.*` | builder |
+| R21 | Strict JSON; range checks on a loaded state (Q15) | Jackson config, `EventStore.importState`, tests | done |
+| R22 | Page recovers when the backend comes back (Q15) | `app.*` | done |
+| R23 | Assistant panel: examples, clear, keep the log (Q15) | `assistant-panel.*` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

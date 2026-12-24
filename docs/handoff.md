@@ -30,7 +30,8 @@ running and next.
   `flamboyant` (allowed now); never merge to `main`, deploy, or spend money. No long test
   runs; GitHub CI is out of minutes, local checks decide.
 - Round three R15 to R17 (Q13) is done, browser-checked and pushed. Round four R18 to R20
-  (Q14) too. Round five R21 to R23 (Q15) is with three builders. For builders:
+  (Q14) too. Round five R21 to R23 (Q15) too; no builder is running. Note: `preview_start backend` moves
+  the browser tab to port 8081, so navigate back to 4200 afterwards. For builders:
   worktrees under `.claude/worktrees/`. Take each commit with `git cherry-pick`, run the tests, use it in the
   browser as member and admin, push, then remove the worktree and its branch.
 - Older open calls for Sheldon are in `QUESTIONS.md`:

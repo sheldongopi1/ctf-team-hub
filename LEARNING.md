@@ -227,3 +227,10 @@
 - De foutafhandeling staat nu in één klasse voor alle controllers. Eerst gaf alleen één controller een nette melding en de rest een lege.
 - Een bouwer meldde zelf een gat dat buiten zijn bestanden lag: de sneltoets voor opgelost sloeg de timer over. Dat heb ik daarna opgelost door de regel op één plek te zetten.
 - Volgende keer zet ik een regel die op twee plekken nodig is meteen in een losse functie, in plaats van in het onderdeel waar ik hem het eerst nodig had.
+
+## Ronde vijf: strenge invoer, een pagina die zichzelf herstelt en het assistentpaneel (24 december 2026)
+
+- De backend weigert nu slordige JSON en een geladen stand met onmogelijke waarden. De pagina toont een offline-balk als de backend weg is en herstelt vanzelf. Het assistentpaneel bewaart zijn log en heeft meer voorbeeldvragen.
+- De controle van een geladen stand gebruikt dezelfde regels als de gewone verzoeken. Daardoor kan er geen verschil ontstaan tussen wat het formulier weigert en wat een bestand mag bevatten.
+- De offline-balk werkte in de tests maar niet in de browser. De ontwikkelserver geeft namelijk 502 terug in plaats van geen antwoord. Dat zag ik pas toen ik de backend echt uitzette.
+- Volgende keer zet ik bij zo'n onderdeel de backend al tijdens het bouwen een keer echt uit, in plaats van alleen op de nagebootste fout in de test te vertrouwen.
