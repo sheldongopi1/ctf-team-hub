@@ -322,14 +322,28 @@ Round eight is built, browser-checked and pushed. What to know:
 
 ### Q19. Round nine (24 Dec 2026)
 
-- **A panel that fails to load says so itself** (R34, building) with "Try again", and the
+- **A panel that fails to load says so itself** (R34, built) with "Try again", and the
   other panels stay. Pick: build; the goal asks for error states, and one failing request
   should not blank the page. Case against: more state in `app.ts`.
 - **The summary shows estimates against reality, and numbers per player and category**
-  (R35, building). Pick: build; it is what a team wants to learn after a CTF.
+  (R35, built). Pick: build; it is what a team wants to learn after a CTF.
   Case against: per-player numbers can feel like a ranking; the leaderboard already is one.
-- **Board filter by assignee and "hide solved", remembered per event** (R36, building).
+- **Board filter by assignee and "hide solved", remembered per event** (R36, built).
   Pick: build. Case against: more controls in a bar that is already full on a phone.
+
+Round nine is built, browser-checked and pushed. What to know:
+
+- **Summary, per-player hours** cover everything a player was assigned, solved or not, so
+  stuck time lowers points per hour. The Markdown download keeps its old "Per player" table
+  (solved-only hours) and adds "Player figures" below it, so the two can differ.
+- **Summary with nothing solved:** the per-player table is hidden on the page (an existing
+  test expects one table there) but is in the download.
+- **"Only mine" counts as off while "I am" is not set.** Before, that emptied the board.
+- **The filter line says "of 1 challenges"** for an event with one challenge. Not fixed.
+- **Notes that fail to load still use the page-wide message** "Is the backend running?",
+  which is the wrong wording for a server error. My pick: give it its own text next round.
+- **"My work" has no failure message of its own;** the capacity or plan panel carries it.
+- **Two panels failing at once:** a screen reader probably hears only the last sentence.
 
 ## Answered
 

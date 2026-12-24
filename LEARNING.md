@@ -255,3 +255,10 @@
 - Het toevoegen van een lijst is alles of niets. De server controleert eerst elke regel en noemt het regelnummer bij een fout, zodat er nooit een halve lijst op het bord staat.
 - Ongedaan maken bewaart de vier waarden van voor de wijziging en stuurt die terug via dezelfde weg als een gewone wijziging. Zo kloppen de uren en het voorstel daarna vanzelf weer.
 - Drie bouwers werkten tegelijk in hetzelfde bestand. Dat ging goed omdat elke opdracht zei hoe klein de wijziging daar moest blijven. Volgende keer laat ik zo'n gedeeld bestand door één bouwer doen.
+
+## Ronde negen: panelen die zelf zeggen dat ze niet laden, een rijkere samenvatting en een beter filter (24 december 2026)
+
+- Een paneel dat niet laadt toont nu zelf een melding met een knop om het opnieuw te proberen. De samenvatting vergelijkt schattingen met de echte uren. Het bordfilter kan op speler filteren en blijft bewaard.
+- Eerst liet één mislukt verzoek een melding bovenaan zien alsof de hele backend weg was. Nu houdt de pagina per paneel bij of het laden mislukte, zodat de rest gewoon blijft werken.
+- In de browser heb ik de fout nagebootst door één verzoek naar een adres te sturen dat niet bestaat. Zo zag ik de melding, de oude cijfers bij een mislukte verversing en het herstel.
+- Volgende keer bedenk ik de foutmeldingen tegelijk met het paneel, in plaats van ze er later bij te bouwen.
