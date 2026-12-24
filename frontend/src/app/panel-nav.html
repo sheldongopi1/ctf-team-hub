@@ -1,0 +1,11 @@
+<nav aria-label="Panels">
+  <ul>
+    @for (panel of panels(); track panel) {
+      <li>
+        <a [href]="'#panel-' + panel.key()" (click)="jump($event, panel)">{{ panel.title() }}</a>
+      </li>
+    }
+  </ul>
+  <button type="button" class="collapse-all" (click)="setAll(true)">Collapse all</button>
+  <button type="button" class="expand-all" (click)="setAll(false)">Expand all</button>
+</nav>

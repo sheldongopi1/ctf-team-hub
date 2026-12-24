@@ -1,0 +1,45 @@
+:host {
+  display: block;
+  margin-top: 1rem;
+}
+
+nav,
+ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+a,
+button {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.875rem;
+}
+
+a {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* styles.css does this for buttons; links need it here. */
+@media (pointer: coarse) {
+  a {
+    min-height: 44px;
+  }
+}

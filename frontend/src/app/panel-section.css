@@ -1,0 +1,33 @@
+/* Same color as the panel inside, so the two read as one card. */
+:host {
+  display: block;
+  min-width: 0;
+  /* Room for the sticky error message after a jump. */
+  scroll-margin-top: 0.5rem;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem 0;
+}
+
+.bar:has(h2) {
+  padding-bottom: 0.5rem;
+}
+
+h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1rem;
+}
+
+button {
+  padding: 0.125rem 0.625rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}

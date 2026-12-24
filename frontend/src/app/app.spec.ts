@@ -1241,4 +1241,54 @@ describe('App', () => {
       expect(document.activeElement?.id).toBe('assistant-question');
     });
   });
+
+  describe('panels under the board', () => {
+    const links = () => [...el.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Panels"] a')];
+    const content = (key: string) => el.querySelector<HTMLElement>(`#panel-${key}-content`)!;
+    const click = (selector: string) => {
+      el.querySelector<HTMLElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+
+    it('lists only the panels on the page in the jump bar', () => {
+      expect(links().map((link) => link.getAttribute('href'))).toEqual(
+        [...el.querySelectorAll('app-panel-section')].map((panel) => `#${panel.id}`),
+      );
+      const titles = links().map((link) => link.textContent);
+      expect(titles).toContain('Capacity');
+      expect(titles).not.toContain('Summary');
+      expect(titles).not.toContain('Admin');
+    });
+
+    it('expands a collapsed panel and focuses it when its link is used', () => {
+      click('#panel-capacity button');
+      expect(content('capacity').hidden).toBe(true);
+
+      click('a[href="#panel-capacity"]');
+
+      expect(content('capacity').hidden).toBe(false);
+      expect(document.activeElement?.id).toBe('panel-capacity');
+    });
+
+    it('collapses and expands all panels at once and remembers it', () => {
+      const hidden = () => links().map((link) => content(link.hash.slice('#panel-'.length)).hidden);
+
+      click('.collapse-all');
+      expect(hidden()).not.toContain(false);
+      expect(localStorage.getItem('ctfhub.panels')).toContain('"capacity":true');
+
+      click('.expand-all');
+      expect(hidden()).not.toContain(true);
+      expect(localStorage.getItem('ctfhub.panels')).toBe('{}');
+    });
+
+    it('opens a collapsed assistant for the / shortcut', () => {
+      click('.collapse-all');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: '/' }));
+
+      expect(content('assistant').hidden).toBe(false);
+      expect(document.activeElement?.id).toBe('assistant-question');
+    });
+  });
 });

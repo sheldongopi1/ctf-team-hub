@@ -1,0 +1,18 @@
+<div class="bar">
+  <!-- Only while collapsed: then the panel's own heading is hidden, so there is never a double one. -->
+  @if (collapsed()) {
+    <h2>{{ title() }}</h2>
+  }
+  <button
+    type="button"
+    [attr.aria-expanded]="!collapsed()"
+    [attr.aria-controls]="'panel-' + key() + '-content'"
+    [attr.aria-label]="(collapsed() ? 'Expand ' : 'Collapse ') + title()"
+    (click)="toggle()"
+  >
+    {{ collapsed() ? 'Expand' : 'Collapse' }}
+  </button>
+</div>
+<div [id]="'panel-' + key() + '-content'" [hidden]="collapsed()">
+  <ng-content />
+</div>

@@ -9,6 +9,7 @@ import {
   inject,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { ActivityPanel } from './activity-panel';
 import { AdminPanel } from './admin-panel';
@@ -48,6 +49,8 @@ import {
   nextUpdate,
 } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
+import { PanelNav } from './panel-nav';
+import { PanelSection } from './panel-section';
 import { PlanPanel } from './plan-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
 import { dropTimer, solvedChange } from './work-timer';
@@ -83,6 +86,8 @@ const isConnectionFailure = (response: HttpErrorResponse): boolean =>
     EventCountdown,
     EventSummary,
     LeaderboardPanel,
+    PanelNav,
+    PanelSection,
     PlanPanel,
   ],
   styleUrl: './app.css',
@@ -94,6 +99,8 @@ export class App {
   private readonly hub = inject(HubService);
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly assistant = viewChild(AssistantPanel);
+  /** The panels on the page right now, in page order. */
+  protected readonly panels = viewChildren(PanelSection);
 
   protected readonly columns = STATUSES;
   protected readonly shortcutHelp = SHORTCUT_HELP;
@@ -565,6 +572,7 @@ export class App {
     this.editing.set(challenge);
     // The form sits below the board, so bring it into view and put the cursor in it.
     setTimeout(() => {
+      this.expandPanel('admin');
       const name = this.host.querySelector<HTMLInputElement>('app-admin-panel [name=name]');
       name?.scrollIntoView?.({ block: 'center' });
       name?.focus();
@@ -658,6 +666,7 @@ export class App {
     if (shortcut.kind === 'assistant') {
       // Otherwise the "/" would also be typed into the question box.
       event.preventDefault();
+      this.expandPanel('assistant');
       this.assistant()?.focus();
       return;
     }
@@ -693,6 +702,13 @@ export class App {
     } else if (shortcut.kind === 'firstBlood' && challenge.status === 'SOLVED') {
       this.save(challenge, { firstBlood: !challenge.firstBlood }, true);
     }
+  }
+
+  /** A collapsed panel cannot take the focus, so open it first. */
+  private expandPanel(key: string): void {
+    this.panels()
+      .find((panel) => panel.key() === key)
+      ?.expand();
   }
 
   private card(id: number): HTMLElement | null {
