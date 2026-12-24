@@ -1,4 +1,4 @@
-import { Observable, finalize, map, switchMap } from 'rxjs';
+import { EMPTY, Observable, finalize, switchMap } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -66,7 +66,7 @@ import { PinnedMessage } from './pinned-message';
 import { PlanPanel } from './plan-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
 import { UndoBar, changeSentence } from './undo-bar';
-import { addElapsed, confirmLongTimer, solvedChange, takeOldTimers } from './work-timer';
+import { formatRunning, solvedChange, takeOldTimers } from './work-timer';
 
 const UNREACHABLE = 'Could not load the board. Is the backend running?';
 const NOTES_FAILED =
@@ -509,28 +509,99 @@ export class App {
 
   /** Stops the timer on the server and adds its time to the hours through the usual save. */
   protected stopTimer(challenge: Challenge): void {
+    this.stopAndSave(challenge, false);
+  }
+
+  /** Challenges whose stop waits for the server, so a second try cannot overtake it. */
+  private readonly stopping = new Set<number>();
+
+  /**
+   * The one way to end a timer, for "Stop timer" and for a solve. The timer on screen can be old,
+   * so the server stops it first and only the one it returns is counted. The board is read again
+   * too: a teammate may have changed the hours, and the save must not put older ones back.
+   */
+  private stopAndSave(challenge: Challenge, solve: boolean, refocus = false): void {
+    const { id, eventId } = challenge;
+    if (this.stopping.has(id)) {
+      return;
+    }
+    this.stopping.add(id);
     this.error.set('');
-    this.hub.stopTimer(challenge.id).subscribe({
-      next: (stopped) => {
-        this.setTimer(challenge.id, null);
-        // Somebody else stopped it first, and added the time.
-        if (!stopped) {
-          return;
+    let stopped: Timer | null = null;
+    let stoppedAt = 0;
+    this.hub
+      .stopTimer(id)
+      .pipe(
+        switchMap((timer) => {
+          stopped = timer;
+          stoppedAt = Date.now();
+          // Somebody else stopped it first and added the time: only a solve is left to save.
+          if (!timer && !solve) {
+            this.setTimer(id, null);
+            return EMPTY;
+          }
+          return this.hub.getChallenges(eventId);
+        }),
+        finalize(() => this.stopping.delete(id)),
+      )
+      .subscribe({
+        next: (list) => {
+          // Gone first, or the save below would stop it again.
+          this.setTimer(id, null);
+          const current = list.find((c) => c.id === id) ?? challenge;
+          const timer = stopped;
+          let refused = false;
+          const solved = solvedChange(
+            current,
+            timer ? Date.parse(timer.startedAt) : null,
+            stoppedAt,
+            () => (refused = true),
+          );
+          // Hours the user refused are not lost, so there is nothing to bring back then.
+          const failed = () => {
+            if (timer && !refused) {
+              this.restartTimer(challenge, timer, stoppedAt);
+            }
+          };
+          if (solve) {
+            this.save(current, solved, refocus, false, failed);
+          } else if (solved.hoursSpent !== undefined) {
+            this.save(current, { hoursSpent: solved.hoursSpent }, false, false, failed);
+          }
+        },
+        error: (response: HttpErrorResponse) => {
+          const what = solve || stopped ? 'could not save the change' : 'could not stop the timer';
+          this.saveFailed(response, challenge.name, what);
+          if (stopped) {
+            this.restartTimer(challenge, stopped, stoppedAt);
+          }
+        },
+      });
+  }
+
+  /**
+   * The time of a stopped timer was not saved, so the timer goes on from its old start. The
+   * server may start it "now" instead, or not at all; then the user has to add the time.
+   */
+  private restartTimer(challenge: Challenge, stopped: Timer, stoppedAt: number): void {
+    const { id, eventId, name } = challenge;
+    const elapsed = stoppedAt - Date.parse(stopped.startedAt);
+    const lost = () => {
+      // Less than a minute is not worth adding by hand.
+      if (elapsed >= 60_000) {
+        this.warn(`Could not save ${formatRunning(elapsed)} on ${name}. Add it by hand.`);
+      }
+    };
+    this.hub.startTimer(id, stopped.player ?? undefined, stopped.startedAt).subscribe({
+      next: (timer) => {
+        if (this.selectedEventId() === eventId) {
+          this.setTimer(id, timer);
         }
-        const start = Date.parse(stopped.startedAt);
-        const now = Date.now();
-        if (!confirmLongTimer(start, now)) {
-          return;
-        }
-        // A refresh may have brought newer hours than the card had at the click.
-        const current = this.challenges()?.find((c) => c.id === challenge.id) ?? challenge;
-        const hoursSpent = addElapsed(current.hoursSpent, start, now);
-        if (hoursSpent !== null) {
-          this.save(current, { hoursSpent });
+        if (Date.parse(timer.startedAt) !== Date.parse(stopped.startedAt)) {
+          lost();
         }
       },
-      error: (response: HttpErrorResponse) =>
-        this.saveFailed(response, challenge.name, 'could not stop the timer'),
+      error: lost,
     });
   }
 
@@ -839,15 +910,18 @@ export class App {
   /**
    * @param refocus put the keyboard focus back on the card after it moved to another column
    * @param undoing true when this save takes a change back: nothing to celebrate or undo then
+   * @param failed runs after a refused or unanswered save
    */
   protected save(
     challenge: Challenge,
     change: Partial<ChallengeUpdate>,
     refocus = false,
     undoing = false,
+    failed?: () => void,
   ): void {
     if (change.status === 'SOLVED' && !undoing && this.timers()[challenge.id]) {
-      this.solveTimed(challenge, refocus);
+      // Solving ends the work, so the running timer is counted in the same go.
+      this.stopAndSave(challenge, true, refocus);
       return;
     }
     this.error.set('');
@@ -872,50 +946,11 @@ export class App {
           setTimeout(() => this.restoreFocus(saved.id, held));
         }
       },
-      error: (response: HttpErrorResponse) =>
-        this.saveFailed(response, challenge.name, 'could not save the change'),
+      error: (response: HttpErrorResponse) => {
+        this.saveFailed(response, challenge.name, 'could not save the change');
+        failed?.();
+      },
     });
-  }
-
-  /** Challenges whose solve waits for the server, so a second try cannot overtake it. */
-  private readonly solving = new Set<number>();
-
-  /**
-   * Solving ends the work. The timer on screen can be old, so the server stops it first and only
-   * the one it returns is counted. The board is read again too: a teammate who stopped the timer
-   * just before has already added the time, and the save must not put the older hours back.
-   */
-  private solveTimed(challenge: Challenge, refocus: boolean): void {
-    const { id, eventId } = challenge;
-    if (this.solving.has(id)) {
-      return;
-    }
-    this.solving.add(id);
-    this.error.set('');
-    this.hub
-      .stopTimer(id)
-      .pipe(
-        switchMap((stopped) =>
-          this.hub.getChallenges(eventId).pipe(map((list) => ({ stopped, list }))),
-        ),
-        finalize(() => this.solving.delete(id)),
-      )
-      .subscribe({
-        next: ({ stopped, list }) => {
-          // Gone first, or the save below would stop it again.
-          this.setTimer(id, null);
-          const current = list.find((c) => c.id === id) ?? challenge;
-          const start = stopped ? Date.parse(stopped.startedAt) : null;
-          // The timer is stopped already, so refused hours need nothing more.
-          this.save(
-            current,
-            solvedChange(current, start, Date.now(), () => {}),
-            refocus,
-          );
-        },
-        error: (response: HttpErrorResponse) =>
-          this.saveFailed(response, challenge.name, 'could not save the change'),
-      });
   }
 
   /** A new status rebuilds the card in another column: go back to the same control there. */
@@ -1140,6 +1175,15 @@ export class App {
     }
     if (shortcut.kind === 'status') {
       this.save(challenge, { status: shortcut.status }, true);
+    } else if (shortcut.kind === 'timer') {
+      // A solved card has no timer button either.
+      if (challenge.status !== 'SOLVED') {
+        if (this.timers()[challenge.id]) {
+          this.stopTimer(challenge);
+        } else {
+          this.startTimer(challenge);
+        }
+      }
     } else if (shortcut.kind === 'assignMe') {
       if (this.me()) {
         this.save(challenge, { assignee: this.me() }, true);

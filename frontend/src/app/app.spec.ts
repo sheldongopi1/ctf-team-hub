@@ -2421,12 +2421,14 @@ describe('work timers on the server', () => {
     button().click();
     await fixture.whenStable();
   };
-  const stop = async (stopped: object | null) => {
+  /** After a stop with a timer the page reads the board again, then saves. */
+  const stop = async (stopped: object | null, hoursOnServer = 1) => {
     await click();
     const request = http.expectOne(URL);
     expect(request.request.method).toBe('DELETE');
     if (stopped) {
       request.flush(stopped);
+      http.expectOne('/api/events/1/challenges').flush([baby({ hoursSpent: hoursOnServer })]);
     } else {
       request.flush(null, { status: 204, statusText: 'No Content' });
     }
@@ -2638,6 +2640,138 @@ describe('work timers on the server', () => {
     await fixture.whenStable();
     expect(alert()).toContain('Baby RSA: could not stop the timer');
     expect(running()).toBe('Maya · running 1 min');
+  });
+
+  it("adds the time to the server's hours when a teammate changed them before the stop", async () => {
+    await open({ 2: ago(30 * 60_000) });
+    await stop(ago(30 * 60_000), 3);
+
+    flushSave(3.5);
+  });
+
+  const lost = 'Could not save 42 min on Baby RSA. Add it by hand.';
+  const notice = () => el.querySelector('app-page-notice')?.textContent;
+  const refused = { status: 500, statusText: 'Error' };
+  /** Takes the request that starts the stopped timer again, with its old start. */
+  const restart = () => {
+    const request = http.expectOne(URL);
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual(ago(42 * 60_000));
+    return request;
+  };
+  const failSave = async () => {
+    await open({ 2: ago(42 * 60_000) });
+    await stop(ago(42 * 60_000));
+    http.expectOne('/api/challenges/2').flush({}, refused);
+  };
+
+  it('starts the timer again with its old start when the save after a stop fails', async () => {
+    await failSave();
+    restart().flush(ago(42 * 60_000));
+    await fixture.whenStable();
+
+    expect(running()).toBe('Maya · running 42 min');
+    expect(card().textContent).toContain('1 h spent');
+    expect(alert()).toContain('Baby RSA: could not save the change');
+    expect(notice()).toBeUndefined();
+  });
+
+  it('says how much time was not saved when the server starts the timer "now"', async () => {
+    await failSave();
+    restart().flush(ago(0));
+    await fixture.whenStable();
+
+    expect(running()).toBe('Maya · running 0 min');
+    expect(notice()).toContain(lost);
+  });
+
+  it('says how much time was not saved when the timer cannot be started again', async () => {
+    await failSave();
+    restart().flush({}, refused);
+    await fixture.whenStable();
+
+    expect(running()).toBeUndefined();
+    expect(notice()).toContain(lost);
+  });
+
+  it('starts the timer again when the board cannot be read after a stop', async () => {
+    await open({ 2: ago(42 * 60_000) });
+    await click();
+    http.expectOne(URL).flush(ago(42 * 60_000));
+    http.expectOne('/api/events/1/challenges').flush({}, refused);
+    restart().flush(ago(42 * 60_000));
+    await fixture.whenStable();
+
+    expect(running()).toBe('Maya · running 42 min');
+    expect(alert()).toContain('Baby RSA: could not save the change');
+  });
+
+  it('starts the timer again when a solve cannot be saved', async () => {
+    await open({ 2: ago(42 * 60_000) });
+    await solve(ago(42 * 60_000), 1);
+    http.expectOne('/api/challenges/2').flush({}, refused);
+    restart().flush(ago(42 * 60_000));
+    await fixture.whenStable();
+
+    expect(running()).toBe('Maya · running 42 min');
+    expect(card().querySelector<HTMLSelectElement>('select.status')!.value).toBe('IN_PROGRESS');
+  });
+
+  it('does not bring back refused hours when the solve cannot be saved', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await open({ 2: ago(48_000_000) });
+    await solve(ago(48_000_000), 1);
+
+    // afterEach verifies that no timer is started.
+    http.expectOne('/api/challenges/2').flush({}, refused);
+  });
+
+  it('starts and stops the timer with the "t" key', async () => {
+    await open();
+    press('t');
+    const request = http.expectOne(URL);
+    expect(request.request.method).toBe('PUT');
+    request.flush(ago(30 * 60_000));
+    await fixture.whenStable();
+
+    press('t');
+    // A second press while the first waits sends nothing.
+    press('t');
+    http.expectOne(URL).flush(ago(30 * 60_000));
+    http.expectOne('/api/events/1/challenges').flush([baby()]);
+    flushSave(1.5);
+  });
+
+  it('ignores "t" while typing in a field', async () => {
+    await open();
+    const hours = card().querySelector<HTMLInputElement>('input.hours')!;
+    hours.focus();
+    hours.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }));
+
+    // afterEach verifies that nothing was sent.
+    expect(button().textContent).toContain('Start timer');
+  });
+
+  it('ignores "t" when the shortcuts are off', async () => {
+    localStorage.setItem('ctfhub.shortcuts', 'off');
+    await open();
+    press('t');
+
+    expect(button().textContent).toContain('Start timer');
+  });
+
+  it('puts the old hours back with an undo after a stop, and leaves the timer stopped', async () => {
+    await open({ 2: ago(30 * 60_000) });
+    await stop(ago(30 * 60_000), 2);
+    flushSave(2.5);
+    await fixture.whenStable();
+    expect(el.querySelector('app-undo-bar')!.textContent).toContain('Baby RSA hours set to 2.5.');
+
+    el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
+    flushSave(2);
+    await fixture.whenStable();
+
+    expect(button().textContent).toContain('Start timer');
   });
 
   it('moves a timer from the old browser storage to the server, once', async () => {

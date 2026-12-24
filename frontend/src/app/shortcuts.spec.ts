@@ -14,6 +14,12 @@ describe('shortcutFor', () => {
     expect(press('q')).toBeNull();
   });
 
+  it('maps and documents the timer key', () => {
+    expect(press('t')).toEqual({ kind: 'timer' });
+    expect(press('t', { target: document.createElement('textarea') })).toBeNull();
+    expect(SHORTCUT_HELP.flatMap((row) => row.keys)).toContain('t');
+  });
+
   it('stays out of the way of browser shortcuts', () => {
     expect(press('s', { ctrlKey: true })).toBeNull();
     expect(press('k', { metaKey: true })).toBeNull();
