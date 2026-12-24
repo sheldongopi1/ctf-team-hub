@@ -162,10 +162,12 @@ passes when run by hand; `npm ci` accepts the lock file; `mvnw` is stored with L
   challenge can be solved after its event ended, and then no period change would be allowed
   at all. My pick: leave it, and accept that moving a period can cut solves off the progress
   line. Case against leaving it: the chart can then disagree with the score.
-- **Run the assistant eval set against Ollama** (not built): the 29 questions give a score
-  for a model, which would turn "the small model answers wrong" into a number. My pick: yes,
-  if the AI assistant matters for your internship story. Case against: about 40 minutes per
-  run on the CPU, and it needs Docker or an Ollama install.
+- **Run the assistant eval set against Ollama:** done on 24 Dec 2026; the switch for it was
+  already in the eval test. `llama3.2:1b` on the CPU passed 2 of 29 (rule-based: 29 of 29).
+  Twelve questions passed the 120 s limit and fell back, fifteen were answered wrong. The
+  table is in `tests/ai_eval/README.md`. My pick: keep rule-based as the default and say in
+  your internship story that the eval set is what showed this. Case against reading much
+  into it: one run, the smallest model, no GPU; a bigger model may score far better.
 - **A summary of a finished event:** built (R14). Once an event has ended, a Summary panel
   shows points and solves, a row per category, and per player the solves, points and hours
   against the estimate. It is counted in the browser from the board, so there is no new

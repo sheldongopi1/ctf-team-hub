@@ -199,3 +199,10 @@
 - De cijfers worden in de browser geteld uit de challenges die al geladen zijn. Daardoor was er geen nieuw eindpunt in de backend nodig.
 - Het tellen zit in een losse functie zonder scherm. Die kon ik testen met een paar challenges, ook met een leeg event en een event zonder solves.
 - Volgende keer kijk ik bij een nieuw overzicht eerst of de gegevens er al zijn, voordat ik de backend uitbreid.
+
+## De vragenlijst tegen een echt taalmodel (24 december 2026)
+
+- Ik heb de 29 testvragen van de assistent tegen het kleine model van Ollama gedraaid. Het model haalde 2 van de 29, de assistent met vaste regels haalt 29 van de 29.
+- Twaalf vragen duurden langer dan de limiet van twee minuten, vijftien antwoorden waren fout. De vragenlijst telt een antwoord van de terugvaloptie terecht niet mee voor het model.
+- De schakelaar om de vragenlijst tegen Ollama te draaien had ik al in een eerdere stap gebouwd. Ik hoefde nu niets te bouwen, alleen te meten.
+- Het is één meting met het kleinste model zonder grafische kaart. Volgende keer draai ik hem een paar keer en ook met een groter model, voordat ik er een conclusie aan hang.

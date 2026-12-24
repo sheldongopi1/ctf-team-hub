@@ -47,6 +47,16 @@ FAIL  score-total           How many points do we have?
 With the Ollama adapter a question also fails when Ollama did not answer and the hub fell
 back to the rule-based assistant, because that would test the wrong adapter.
 
+## Measured results
+
+| Date | Adapter | Passed | Note |
+|---|---|---|---|
+| 24 Dec 2026 | rule-based | 29 of 29 | runs in every test run |
+| 24 Dec 2026 | ollama, `llama3.2:1b`, CPU only, in Docker | 2 of 29 | 12 questions passed the 120 s limit and fell back; 15 were answered wrong |
+
+One run only for Ollama. Run from `backend/`:
+`sh ./mvnw -q -B test -Dtest=AiEvalTest -Dai.eval.adapter=ollama -Dai.eval.ollama.model=llama3.2:1b`
+
 ## Add a question
 
 Add an object to `questions.json`. Keep facts short (a name or a number), so a correct
