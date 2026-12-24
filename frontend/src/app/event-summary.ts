@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { CATEGORIES } from './admin-panel';
 import { Category, Challenge, CtfEvent } from './hub.service';
+import { formatHours, writeupMarkdown } from './writeup';
 
 export interface CategoryRow {
   category: Category;
@@ -69,9 +70,6 @@ export function summarize(challenges: Challenge[]): Summary {
     players,
   };
 }
-
-/** At most one decimal and no trailing ".0"; logged hours can have two. */
-const formatHours = (hours: number) => `${Math.round(hours * 10) / 10} h`;
 
 /** How the solved work compared with its estimates, as the sentences to show. */
 export function estimateSentences(challenges: Challenge[]): string[] {
@@ -270,12 +268,12 @@ export function figuresMarkdown(challenges: Challenge[]): string {
 }
 
 /** "Winter Warmup CTF" becomes "winter-warmup-ctf-summary.md". */
-export function summaryFileName(eventName: string): string {
+export function summaryFileName(eventName: string, kind = 'summary'): string {
   const slug = eventName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-  return `${slug || 'event'}-summary.md`;
+  return `${slug || 'event'}-${kind}.md`;
 }
 
 /** How a finished event went: per category and per player. Shown once the event has ended. */
@@ -294,13 +292,26 @@ export class EventSummary {
   protected readonly estimates = computed(() => estimateSentences(this.challenges()));
 
   protected download(): void {
-    const event = this.event();
-    const period = `${formatDateTime(event.start)} to ${formatDateTime(event.end)}`;
-    const text = toMarkdown(event, this.challenges(), period) + figuresMarkdown(this.challenges());
+    const text =
+      toMarkdown(this.event(), this.challenges(), this.period()) +
+      figuresMarkdown(this.challenges());
+    this.save(text, summaryFileName(this.event().name));
+  }
+
+  protected downloadWriteup(): void {
+    const text = writeupMarkdown(this.event(), this.challenges(), this.period());
+    this.save(text, summaryFileName(this.event().name, 'writeups'));
+  }
+
+  private period(): string {
+    return `${formatDateTime(this.event().start)} to ${formatDateTime(this.event().end)}`;
+  }
+
+  private save(text: string, fileName: string): void {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = summaryFileName(event.name);
+    link.download = fileName;
     link.click();
     URL.revokeObjectURL(url);
   }

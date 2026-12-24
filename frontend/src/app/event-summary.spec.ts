@@ -386,6 +386,31 @@ describe('EventSummary', () => {
     vi.restoreAllMocks();
   });
 
+  it('downloads a write-up starter', async () => {
+    let blob: Blob | undefined;
+    const create = vi.fn((content: Blob) => {
+      blob = content;
+      return 'blob:writeup';
+    });
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+    let name = '';
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      name = this.download;
+    });
+
+    const button = el.querySelector<HTMLButtonElement>('.writeup')!;
+    expect(button.textContent?.trim()).toBe('Download write-up starter');
+    button.click();
+
+    expect(name).toBe('winter-warmup-ctf-writeups.md');
+    expect(await blob!.text()).toContain('Write the solution here.');
+    expect(revoke).toHaveBeenCalledWith('blob:writeup');
+    vi.restoreAllMocks();
+  });
+
   it('says so when the event had no challenges', async () => {
     fixture.componentRef.setInput('challenges', []);
     await fixture.whenStable();
