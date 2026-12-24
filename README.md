@@ -81,6 +81,7 @@ The chat panel answers questions about the current event, such as "who still has
 - **Rule-based (default):** free and always gives the same answer for the same data. It recognises a small set of question types.
 - **Ollama (optional):** a free model on your own PC. Install [Ollama](https://ollama.com), run `ollama pull llama3.2`, copy `.env.example` to `.env` and set `ASSISTANT_ADAPTER=ollama`. When Ollama is not running, the rule-based assistant answers and the panel says so.
 - **Keep the data over a restart (optional):** set `HUB_STATE_FILE=hub-state.json` in `.env`. The hub loads that JSON file at start and writes it after every change. Without it, each start begins with fresh demo data. A file that cannot be read is left alone and saving stays off until it is repaired or removed.
+- **Wrong requests:** every error answer is a ProblemDetail whose `detail` says in plain English what to change, for example `Event 99 does not exist.` (404) or `Hours spent must be a number from 0 to 1000.` (400).
 
 Both adapters can only read hub data through five read-only functions (`getChallenges`, `getCapacity`, `getProgress`, `getGame`, `getActivity`). No paid API is used.
 

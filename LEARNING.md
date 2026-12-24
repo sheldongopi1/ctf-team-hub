@@ -219,3 +219,11 @@
 - Het standbestand gebruikt het opslaan en laden dat er al was. Daardoor was er geen database nodig en staat het standaard uit.
 - Bij het nakijken vond ik twee dingen die een gebruiker gegevens konden kosten: een kapot bestand werd bij de eerste wijziging overschreven, en bij oplossen ging de lopende tijd verloren. Beide heb ik aangepast met een test erbij.
 - Volgende keer vraag ik in de opdracht aan een bouwer al wat er gebeurt met gegevens als iets misgaat, in plaats van het achteraf te ontdekken.
+
+## Ronde vier: aandachtspaneel, foutmeldingen en de samenvatting als bestand (24 december 2026)
+
+- Er is een paneel dat zegt wat nu aandacht nodig heeft, elk fout verzoek krijgt een duidelijke zin terug, en de samenvatting van een afgelopen event is te downloaden als Markdown.
+- De regels voor het aandachtspaneel staan in de backend in een functie zonder Spring. Daardoor zijn ze te testen met een vaste tijd.
+- De foutafhandeling staat nu in één klasse voor alle controllers. Eerst gaf alleen één controller een nette melding en de rest een lege.
+- Een bouwer meldde zelf een gat dat buiten zijn bestanden lag: de sneltoets voor opgelost sloeg de timer over. Dat heb ik daarna opgelost door de regel op één plek te zetten.
+- Volgende keer zet ik een regel die op twee plekken nodig is meteen in een losse functie, in plaats van in het onderdeel waar ik hem het eerst nodig had.

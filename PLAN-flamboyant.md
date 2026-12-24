@@ -182,9 +182,12 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R15 | Assistant answers about notes and how the event went (Q13) | `backend/.../assistant/**`, `tests/ai_eval/questions.json` | done |
 | R16 | State kept in a file across restarts, off by default (Q13) | `EventStore`, new `StateFile`, `application.properties`, `.env.example` | done |
 | R17 | Work timer on a card that adds to the hours spent (Q13) | `challenge-card.*`, new `work-timer.*` | done |
-| R18 | "Needs attention" panel with its own endpoint (Q14) | new `attention` package, `attention-panel.*`, `app.*`, `hub.service.ts` | builder |
-| R19 | Clear answers to wrong requests on every endpoint (Q14) | `EventController`, `EventStore` validation, `ApiErrorsTest` | builder |
-| R20 | Summary download as Markdown; guard on a timer over 8 h (Q14) | `event-summary.*`, `challenge-card.*`, `work-timer.*` | builder |
+| R18 | "Needs attention" panel with its own endpoint (Q14) | new `attention` package, `attention-panel.*`, `app.*`, `hub.service.ts` | done |
+| R19 | Clear answers to wrong requests on every endpoint (Q14) | `EventController`, `EventStore` validation, `ApiErrors`, `ApiErrorsTest` | done |
+| R20 | Summary download as Markdown; guard on a timer over 8 h (Q14) | `event-summary.*`, `challenge-card.*`, `work-timer.*` | done |
+| R21 | Strict JSON; range checks on a loaded state (Q15) | Jackson config, `EventStore.importState`, tests | builder |
+| R22 | Page recovers when the backend comes back (Q15) | `app.*` | builder |
+| R23 | Assistant panel: examples, clear, keep the log (Q15) | `assistant-panel.*` | builder |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

@@ -197,16 +197,33 @@ triggers on the word "note", so a challenge with that word in its name would con
 
 ### Q14. Round four (24 Dec 2026)
 
-- **A "Needs attention" panel** (R18, building): long-stuck challenges, overloaded players,
+- **A "Needs attention" panel** (R18, built): long-stuck challenges, overloaded players,
   the best open challenges nobody took, and work still in progress near the end. Pick: build,
   because it turns the numbers into what to do next, which is the point of a planning board.
   Case against: one more panel on a page that is already long.
-- **Clear answers to wrong requests** (R19, building): an audit of every endpoint for unknown
+- **Clear answers to wrong requests** (R19, built): an audit of every endpoint for unknown
   ids, missing fields and out-of-range numbers. Pick: build, it is the "error states" pass.
   Case against: new limits could refuse something that was accepted before.
 - **Download the summary as Markdown, and a question when a timer ran over 8 hours** (R20,
-  building). Pick: build both, small. Case against the guard: a real 9-hour session gets a
+  built). Pick: build both, small. Case against the guard: a real 9-hour session gets a
   question it does not need.
+
+Round four is built, browser-checked and pushed. What I changed after the builders: the
+keyboard shortcut for solved now counts a running timer too (it skipped the card), and the
+attention endpoint names an unknown event like the others. Left open by the audit, and
+picked up in round five: `"points": 1.7` is stored as 1 and `"category": 1` as CRYPTO, and a
+loaded state file is not checked for ranges.
+
+### Q15. Round five (24 Dec 2026)
+
+- **Strict JSON and range checks on a loaded state** (R21, building). Pick: build; it closes
+  what the audit found. Case against: a saved file from before could be refused, so the
+  checks must accept everything the hub itself can produce.
+- **The page recovers by itself when the backend comes back** (R22, building): a retry and a
+  clear offline state instead of a stale board with an error. Pick: build.
+  Case against: more state in the page component, which is already the largest file.
+- **Assistant panel: more example questions, clear the log, keep it on a reload** (R23,
+  building). Pick: build, small. Case against: a kept log can show answers that are out of date.
 
 ## Answered
 
