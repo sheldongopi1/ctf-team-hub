@@ -77,9 +77,11 @@ public class EventStore {
         this(clock);
         if (!stateFilePath.isBlank()) {
             StateFile file = new StateFile(Path.of(stateFilePath.strip()));
-            // Set only after loading, so that starting up never writes to the file.
-            file.load(this::importState);
-            stateFile = file;
+            // Set only after loading, so that starting up never writes to the file. A file that
+            // cannot be read stays as it is: saving is off for this run, so it is not overwritten.
+            if (file.load(this::importState)) {
+                stateFile = file;
+            }
         }
     }
 

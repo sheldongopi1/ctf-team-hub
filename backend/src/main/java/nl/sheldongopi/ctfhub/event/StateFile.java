@@ -28,19 +28,24 @@ class StateFile {
         this.file = file.toAbsolutePath();
     }
 
-    /** Hands the saved state to the loader; does nothing when there is no file yet. */
-    void load(Consumer<HubState> loader) {
+    /**
+     * Hands the saved state to the loader; does nothing when there is no file yet. False when the
+     * file is there but cannot be used: the caller must then not save, or it would destroy it.
+     */
+    boolean load(Consumer<HubState> loader) {
         if (Files.notExists(file)) {
             LOG.info("No state file yet at {}; starting with the demo data.", file);
-            return;
+            return true;
         }
         try {
             loader.accept(mapper.readValue(Files.readAllBytes(file), HubState.class));
             LOG.info("Loaded the state from {}.", file);
+            return true;
         } catch (IOException | RuntimeException e) {
             LOG.warn("Cannot use the state file {}, starting with the demo data. "
-                    + "The next change overwrites this file, so copy it first if you want to keep it. Reason: {}",
+                    + "Nothing is saved until this file is repaired or removed and the hub is restarted. Reason: {}",
                     file, e.toString());
+            return false;
         }
     }
 

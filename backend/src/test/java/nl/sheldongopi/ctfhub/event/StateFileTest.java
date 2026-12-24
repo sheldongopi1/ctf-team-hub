@@ -102,6 +102,10 @@ class StateFileTest {
 
             assertThat(store.exportState()).isEqualTo(demo());
             assertThat(file()).hasContent(broken);
+
+            // A change does not overwrite it either: saving is off until the file is repaired.
+            store.add(EventStore.LIVE_EVENT_ID, DETAILS);
+            assertThat(file()).hasContent(broken);
         }
     }
 
