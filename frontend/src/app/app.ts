@@ -59,7 +59,11 @@ const ADMIN_KEY = 'ctfhub.admin';
 const THEME_KEY = 'ctfhub.theme';
 
 /** The browser reports status 0 when no answer came back at all. */
-const isConnectionFailure = (response: HttpErrorResponse): boolean => response.status === 0;
+/**
+ * No answer at all, or a proxy in front saying the backend is away (the dev server answers 502).
+ */
+const isConnectionFailure = (response: HttpErrorResponse): boolean =>
+  [0, 502, 503, 504].includes(response.status);
 
 @Component({
   selector: 'app-root',

@@ -911,6 +911,18 @@ describe('App', () => {
       expect(el.querySelector('[role=alert]')).toBeNull();
     });
 
+    it('also goes offline when a proxy answers that the backend is away', async () => {
+      fixture.componentInstance.refresh();
+      http
+        .expectOne('/api/events/1/challenges')
+        .flush('Bad Gateway', { status: 502, statusText: 'Bad Gateway' });
+      flushPanels();
+      await fixture.whenStable();
+
+      expect(banner()).toContain('Offline');
+      expect(columns()[0]).toContain('Stack Smash');
+    });
+
     it('removes the banner and says so when the backend is back', async () => {
       await loseBoard();
 
