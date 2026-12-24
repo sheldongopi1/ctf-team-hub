@@ -4,6 +4,7 @@ import static nl.sheldongopi.ctfhub.challenge.Challenge.Category.*;
 import static nl.sheldongopi.ctfhub.challenge.Challenge.Status.*;
 
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -289,9 +290,14 @@ public class EventStore {
         pins.clear();
         newPins.forEach((id, pin) -> pins.put(id, new Pin(pin.text().strip(), pin.author(), pin.updatedAt())));
         timers.clear();
+        Instant now = clock.instant();
         newChallenges.stream()
                 .filter(c -> c.status() != Status.SOLVED && newTimers.containsKey(c.id()))
-                .forEach(c -> timers.put(c.id(), newTimers.get(c.id())));
+                .forEach(c -> {
+                    Timer timer = newTimers.get(c.id());
+                    // Like in startTimer: a start in the future, from a clock that was ahead, becomes now.
+                    timers.put(c.id(), timer.startedAt().isAfter(now) ? new Timer(timer.player(), now) : timer);
+                });
         activities.clear();
         // A deleted challenge lives on in the log, so its id counts as used too.
         lastId = challengeIds.stream().mapToLong(Long::longValue).max().orElse(0);
@@ -334,6 +340,10 @@ public class EventStore {
                 checkUpdate(board, c.status() == Status.SOLVED ? newKnown : newPlayers);
                 // Only for the board rules it throws on; the loaded challenge stays as it is.
                 c.apply(board, clock.instant());
+                // The milestones are put in order by this time.
+                if (c.status() == Status.SOLVED && c.solvedAt() == null) {
+                    throw new IllegalArgumentException("The solve misses its time.");
+                }
                 // A note of an unknown challenge is dropped, so only these can end up in the hub.
                 String note = newNotes.get(c.id());
                 if (note != null) {
@@ -363,6 +373,14 @@ public class EventStore {
     private static void checkIds(Stream<Long> ids) {
         if (ids.anyMatch(id -> id > MAX_ID)) {
             throw new IllegalArgumentException("The file contains an id above %d.".formatted(MAX_ID));
+        }
+    }
+
+    /** A higher id would be refused at the next load, so the hub could not start again with its own file. */
+    private static void checkIdsLeft(long lastUsed, int wanted) {
+        if (lastUsed > MAX_ID - wanted) {
+            throw new IllegalArgumentException(
+                    "Nothing more can be added: the loaded file has an id too close to %d.".formatted(MAX_ID));
         }
     }
 
@@ -595,6 +613,7 @@ public class EventStore {
      */
     public synchronized CtfEvent addEvent(EventDetails details) {
         checkPeriod(details);
+        checkIdsLeft(lastEventId, 1);
         CtfEvent added = new CtfEvent(++lastEventId, details.name(), details.start(), details.end());
         events.add(added);
         changed();
@@ -662,6 +681,7 @@ public class EventStore {
         if (event(eventId).isEmpty()) {
             return Optional.empty();
         }
+        checkIdsLeft(lastId, 1);
         Challenge added = create(eventId, details);
         changed();
         return Optional.of(added);
@@ -702,13 +722,15 @@ public class EventStore {
             }
             checked.add(details);
         }
+        checkIdsLeft(lastId, checked.size());
         List<Challenge> added = checked.stream().map(details -> create(eventId, details)).toList();
         changed();
         return Optional.of(added);
     }
 
     private static String nameKey(String name) {
-        return name.strip().toLowerCase(Locale.ROOT);
+        // An accented letter can be stored as one character or as two that look the same together.
+        return Normalizer.normalize(name.strip(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
     }
 
     /** Puts a new open challenge on the board and logs it; saving is up to the caller. */
@@ -930,12 +952,28 @@ public class EventStore {
     private void log(Kind kind, Challenge c, Instant time, String author) {
         // A deleted challenge has no assignee any more.
         String player = kind == Kind.DELETED ? null : c.assignee();
+        if (lastActivityId >= MAX_ID) {
+            renumberLog();
+        }
         TreeSet<Activity> ofEvent = activities.computeIfAbsent(c.eventId(), id -> new TreeSet<>(NEWEST_FIRST));
         ofEvent.add(new Activity(++lastActivityId, c.eventId(), time, kind, c.id(), c.name(), player,
                 sentence(kind, c, player, author)));
         if (ofEvent.size() > ACTIVITY_LIMIT) {
             ofEvent.pollLast();
         }
+    }
+
+    /** Log ids only put entries in order, so when a loaded file used them up they start again at 1. */
+    private void renumberLog() {
+        lastActivityId = 0;
+        activities.replaceAll((eventId, log) -> {
+            TreeSet<Activity> renumbered = new TreeSet<>(NEWEST_FIRST);
+            for (Activity a : log.descendingSet()) {
+                renumbered.add(new Activity(++lastActivityId, a.eventId(), a.time(), a.kind(), a.challengeId(),
+                        a.challengeName(), a.player(), a.text()));
+            }
+            return renumbered;
+        });
     }
 
     private static String sentence(Kind kind, Challenge c, String player, String author) {

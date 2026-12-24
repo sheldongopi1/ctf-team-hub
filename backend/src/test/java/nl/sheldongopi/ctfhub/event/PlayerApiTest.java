@@ -79,6 +79,25 @@ class PlayerApiTest {
     }
 
     @Test
+    void aNameThatCannotBeSeenOrPutInAnAddressIsRefused() throws Exception {
+        // A no-break space, a zero width space, both, and half an emoji.
+        for (String name : new String[] { "\\u00a0", "\\u200b", "\\u200b\\u00a0", "a\\ud83d" }) {
+            refused(add("{\"name\": \"" + name + "\", \"availableHours\": 1}"), NAME_RULE);
+            refused(rename("Maya", "{\"name\": \"" + name + "\"}"), NAME_RULE);
+        }
+        // A whole emoji, also one that is joined with an invisible character.
+        add("{\"name\": \"\\ud83d\\udc69\\u200d\\ud83d\\udcbb\", \"availableHours\": 1}").andExpect(status().isCreated());
+    }
+
+    @Test
+    void anAccentWrittenInAnotherWayIsTheSameName() throws Exception {
+        add("{\"name\": \"Ren\\u00e9\", \"availableHours\": 1}").andExpect(status().isCreated());
+
+        refused(add("{\"name\": \"RENE\\u0301\", \"availableHours\": 1}"), "Ren\u00e9 is already a player.");
+        refused(rename("Maya", "{\"name\": \"Rene\\u0301\"}"), "Ren\u00e9 is already a player.");
+    }
+
+    @Test
     void aRenamedPlayerIsFoundUnderTheNewNameOnly() throws Exception {
         rename("Maya", "{\"name\": \" Mia? 100% \"}")
                 .andExpect(status().isOk())
