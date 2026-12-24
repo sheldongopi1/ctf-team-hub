@@ -195,7 +195,7 @@ export interface Answer {
   adapter: string;
 }
 
-/** The fields a team member can change on the board. All of them are always sent. */
+/** The fields a team member can change on the board. */
 export interface ChallengeUpdate {
   status: Status;
   assignee: string | null;
@@ -204,7 +204,15 @@ export interface ChallengeUpdate {
 }
 
 /**
- * Turns one change on a card into the full update for the API.
+ * What is sent for a change on a card: only the fields it is about, so an old copy of the card on
+ * this page cannot undo what a teammate changed in the others. `addHours` goes on top of the hours
+ * the server has, and is never sent together with `hoursSpent`.
+ */
+export type ChallengePatch = Partial<ChallengeUpdate> & { addHours?: number };
+
+/**
+ * What one change does to a card as this page knows it, with the fields that move along. The
+ * server decides what is saved; the page uses this to tell its own step from a teammate's.
  * Kept as a plain function so the board rules can be tested without a component.
  */
 export function nextUpdate(
@@ -331,8 +339,8 @@ export class HubService {
     return this.http.post<Answer>(`/api/events/${eventId}/assistant`, body);
   }
 
-  updateChallenge(id: number, update: ChallengeUpdate): Observable<Challenge> {
-    return this.http.put<Challenge>(`/api/challenges/${id}`, update);
+  patchChallenge(id: number, change: ChallengePatch): Observable<Challenge> {
+    return this.http.patch<Challenge>(`/api/challenges/${id}`, change);
   }
 
   createEvent(details: EventDetails): Observable<CtfEvent> {

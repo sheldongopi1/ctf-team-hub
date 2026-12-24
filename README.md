@@ -139,7 +139,8 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | GET | `/api/events/{id}/notes/details` | notes with who wrote each one and when |
 | GET | `/api/events/{id}/pin` | the pinned message; 204 when there is none |
 | PUT | `/api/events/{id}/pin` | pin a message (at most 280 characters, optional `author`); a blank text removes it and gives 204 |
-| PUT | `/api/challenges/{id}` | change status, assignee, hours spent and first blood |
+| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood` |
+| PUT | `/api/challenges/{id}` | the same with all four values at once: `status`, `assignee`, `hoursSpent`, `firstBlood` |
 | GET | `/api/events/{id}/timers` | running work timers per challenge id |
 | PUT | `/api/challenges/{id}/timer` | start the timer (a JSON body, `{}` will do; optional `player` and `startedAt`); a running one is kept and returned; a solved challenge is refused |
 | DELETE | `/api/challenges/{id}/timer` | stop it and return it, 204 when none ran; adds no hours itself |
@@ -159,6 +160,8 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | PUT | `/api/state` | admin: replace the whole state, all or nothing; 204 |
 | GET | `/api/state/status` | whether the state file is set and saving works: `file`, `lastSaved`, `lastError` |
 | GET | `/actuator/health` | whether the backend is up (Spring Boot Actuator) |
+
+The board saves a card with the PATCH, so teammates who change different fields of one card at the same time do not undo each other; for the same field the last one wins.
 
 ## Keyboard shortcuts
 

@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -30,6 +31,7 @@ import nl.sheldongopi.ctfhub.capacity.Capacity;
 import nl.sheldongopi.ctfhub.capacity.CapacityService;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
+import nl.sheldongopi.ctfhub.challenge.ChallengePatch;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
 import nl.sheldongopi.ctfhub.challenge.Note;
 import nl.sheldongopi.ctfhub.challenge.NoteDetails;
@@ -176,6 +178,13 @@ public class EventController {
     @PutMapping("/challenges/{challengeId}")
     public Challenge update(@PathVariable long challengeId, @Valid @RequestBody ChallengeUpdate update) {
         return store.update(challengeId, update)
+                .orElseThrow(() -> unknown("Challenge", challengeId));
+    }
+
+    /** Changes only the fields in the body; what the page uses, so teammates do not undo each other. */
+    @PatchMapping("/challenges/{challengeId}")
+    public Challenge patch(@PathVariable long challengeId, @RequestBody JsonNode changes) {
+        return store.patch(challengeId, ChallengePatch.from(changes))
                 .orElseThrow(() -> unknown("Challenge", challengeId));
     }
 

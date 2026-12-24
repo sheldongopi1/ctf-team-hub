@@ -12,6 +12,7 @@ import {
   Capacity,
   CapacityLine,
   Challenge,
+  ChallengePatch,
   Game,
   PlayerScore,
   Progress,
@@ -242,13 +243,8 @@ describe('App', () => {
     change('section:nth-of-type(2) .status', 'SOLVED');
 
     const request = http.expectOne('/api/challenges/2');
-    expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toEqual({
-      status: 'SOLVED',
-      assignee: 'Sheldon',
-      hoursSpent: 0,
-      firstBlood: false,
-    });
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ status: 'SOLVED' });
     request.flush(
       challenge(2, 'Baby RSA', {
         points: 200,
@@ -1215,7 +1211,7 @@ describe('App', () => {
       panel()!.querySelector<HTMLButtonElement>('.suggested button')!.click();
 
       const request = http.expectOne('/api/challenges/3');
-      expect(request.request.body).toMatchObject({ status: 'IN_PROGRESS', assignee: 'Maya' });
+      expect(request.request.body).toEqual({ assignee: 'Maya' });
       // The refusal keeps this test to the request; a saved change is covered above.
       request.flush({}, { status: 400, statusText: 'Bad Request' });
     });
@@ -1254,8 +1250,8 @@ describe('App', () => {
 
     buttons[0].click();
     const request = http.expectOne('/api/challenges/3');
-    expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toMatchObject({ status: 'IN_PROGRESS', assignee: 'Maya' });
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ assignee: 'Maya' });
     request.flush(challenge(3, 'Stack Smash', { status: 'IN_PROGRESS', assignee: 'Maya' }));
     flushNumbers(noPlan);
     await fixture.whenStable();
@@ -2011,7 +2007,7 @@ describe('App', () => {
       press('m');
 
       const request = http.expectOne('/api/challenges/3');
-      expect(request.request.body).toMatchObject({ status: 'IN_PROGRESS', assignee: 'Maya' });
+      expect(request.request.body).toEqual({ assignee: 'Maya' });
       request.flush(challenge(3, 'Stack Smash', { status: 'IN_PROGRESS', assignee: 'Maya' }));
       flushNumbers();
     });
@@ -2114,13 +2110,8 @@ describe('App', () => {
 
       undoButton()!.click();
       const request = http.expectOne('/api/challenges/2');
-      expect(request.request.method).toBe('PUT');
-      expect(request.request.body).toEqual({
-        status: 'IN_PROGRESS',
-        assignee: 'Sheldon',
-        hoursSpent: 0,
-        firstBlood: false,
-      });
+      expect(request.request.method).toBe('PATCH');
+      expect(request.request.body).toEqual({ status: 'IN_PROGRESS' });
       request.flush(before);
       flushNumbers();
       fixture.detectChanges();
@@ -2518,7 +2509,7 @@ describe('App', () => {
       http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
       flushNumbers();
       const second = http.expectOne('/api/challenges/2');
-      expect(second.request.body).toMatchObject({ status: 'STUCK', assignee: 'Maya' });
+      expect(second.request.body).toEqual({ assignee: 'Maya' });
       second.flush(baby({ status: 'STUCK', assignee: 'Maya' }));
       flushNumbers();
 
@@ -2536,12 +2527,92 @@ describe('App', () => {
         .expectOne('/api/challenges/2')
         .flush({ detail: 'Not now' }, { status: 400, statusText: 'Bad Request' });
       const second = http.expectOne('/api/challenges/2');
-      expect(second.request.body).toMatchObject({ status: 'IN_PROGRESS', assignee: 'Maya' });
+      expect(second.request.body).toEqual({ assignee: 'Maya' });
       second.flush(baby({ assignee: 'Maya' }));
       flushNumbers();
       await fixture.whenStable();
 
       expect(alert()).toContain('Baby RSA: Not now');
+    });
+
+    it('sends only the field that a control changed', () => {
+      const sent = (id: number, answer: Challenge) => {
+        const request = http.expectOne(`/api/challenges/${id}`);
+        request.flush(answer);
+        flushNumbers();
+        return [request.request.method, request.request.body];
+      };
+      const solved = challenge(1, 'Cookie Monster', { status: 'SOLVED', assignee: 'Sheldon' });
+
+      change('article[data-id="2"] .status', 'STUCK');
+      expect(sent(2, baby({ status: 'STUCK' }))).toEqual(['PATCH', { status: 'STUCK' }]);
+      change('article[data-id="2"] .assignee', '');
+      expect(sent(2, baby({ status: 'STUCK', assignee: null }))).toEqual([
+        'PATCH',
+        { assignee: null },
+      ]);
+      change('article[data-id="2"] .hours', '2.5');
+      expect(sent(2, baby({ hoursSpent: 2.5 }))).toEqual(['PATCH', { hoursSpent: 2.5 }]);
+      el.querySelector<HTMLInputElement>('article[data-id="1"] .first-blood-toggle')!.click();
+      expect(sent(1, { ...solved, firstBlood: true })).toEqual(['PATCH', { firstBlood: true }]);
+    });
+
+    it('keeps what a teammate changed while a save was on its way, also after an undo', async () => {
+      refresh();
+      const refreshed = board();
+      flushNumbers();
+      change('article[data-id="2"] .status', 'STUCK');
+      change('article[data-id="2"] .assignee', 'Maya');
+      // This answer has 3 hours from a teammate; the page still showed 0 when it saved.
+      refreshed.flush([baby({ hoursSpent: 3 })]);
+      http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK', hoursSpent: 3 }));
+      flushNumbers();
+      await fixture.whenStable();
+      // Only the own change is in the bar, not the hours of the teammate.
+      expect(el.querySelector('app-undo-bar')?.textContent).toContain('Baby RSA set to Stuck.');
+
+      const second = http.expectOne('/api/challenges/2');
+      expect(second.request.body).toEqual({ assignee: 'Maya' });
+      second.flush(baby({ status: 'STUCK', assignee: 'Maya', hoursSpent: 3 }));
+      flushNumbers();
+      await fixture.whenStable();
+      expect(el.querySelector('article[data-id="2"]')?.textContent).toContain('3 h spent');
+
+      el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
+      const undo = http.expectOne('/api/challenges/2');
+      expect(undo.request.body).toEqual({ assignee: 'Sheldon' });
+      undo.flush(baby({ status: 'STUCK', hoursSpent: 3 }));
+      flushNumbers();
+    });
+
+    it('does not offer or celebrate what only a teammate changed', async () => {
+      change('article[data-id="2"] .hours', '2');
+      http.expectOne('/api/challenges/2').flush(baby({ status: 'SOLVED', hoursSpent: 2 }));
+      flushNumbers();
+      await fixture.whenStable();
+
+      expect(el.querySelector('article[data-id="2"]')!.classList).not.toContain('celebrate');
+      expect(el.querySelector('app-undo-bar')?.textContent).toContain('Baby RSA hours set to 2.');
+      el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
+      const undo = http.expectOne('/api/challenges/2');
+      expect(undo.request.body).toEqual({ hoursSpent: 0 });
+      undo.flush(baby({ status: 'SOLVED' }));
+      flushNumbers();
+    });
+
+    it('undoes the start of an open challenge together with its assignee', async () => {
+      change('article[data-id="3"] .assignee', 'Maya');
+      http
+        .expectOne('/api/challenges/3')
+        .flush(challenge(3, 'Stack Smash', { status: 'IN_PROGRESS', assignee: 'Maya' }));
+      flushNumbers();
+      await fixture.whenStable();
+
+      el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
+      const undo = http.expectOne('/api/challenges/3');
+      expect(undo.request.body).toEqual({ status: 'OPEN', assignee: null });
+      undo.flush(challenge(3, 'Stack Smash', {}));
+      flushNumbers();
     });
 
     it('saves nothing for a key that is held down, but keeps walking the cards', () => {
@@ -3022,10 +3093,15 @@ describe('work timers on the server', () => {
     http.expectOne('/api/events/1/attention').flush([]);
     http.expectOne('/api/events/1/plan').flush(noPlan);
   };
-  /** Answers the save that follows a change, and the numbers asked after it. */
-  const flushSave = (hoursSpent: number, status: Challenge['status'] = 'IN_PROGRESS') => {
+  /** Checks what a save sends, and answers it with these hours and the numbers asked after it. */
+  const flushSave = (
+    sent: ChallengePatch,
+    hoursSpent: number,
+    status: Challenge['status'] = 'IN_PROGRESS',
+  ) => {
     const save = http.expectOne('/api/challenges/2');
-    expect(save.request.body).toMatchObject({ status, hoursSpent });
+    expect(save.request.method).toBe('PATCH');
+    expect(save.request.body).toEqual(sent);
     save.flush(baby({ status, hoursSpent }));
     for (const path of [
       'capacity',
@@ -3135,7 +3211,7 @@ describe('work timers on the server', () => {
     await open({ 2: ago(725_000) });
     await stop(ago(725_000));
 
-    flushSave(1.2);
+    flushSave({ addHours: 725 / 3600 }, 1.2);
     await fixture.whenStable();
     expect(button().textContent).toContain('Start timer');
   });
@@ -3162,7 +3238,7 @@ describe('work timers on the server', () => {
     await stop(ago(48_000_000));
 
     expect(confirm).toHaveBeenCalledExactlyOnceWith(question);
-    flushSave(14.33);
+    flushSave({ addHours: 48_000 / 3600 }, 14.33);
   });
 
   it('drops a very long timer on stop after Cancel', async () => {
@@ -3179,7 +3255,7 @@ describe('work timers on the server', () => {
 
     http.expectOne(URL).flush(ago(30 * 60_000));
     http.expectOne('/api/events/1/challenges').flush([baby()]);
-    flushSave(1.5, 'SOLVED');
+    flushSave({ status: 'SOLVED', addHours: 0.5 }, 1.5, 'SOLVED');
   });
 
   it('stops a refused long timer when the "s" key solves the card', async () => {
@@ -3189,7 +3265,7 @@ describe('work timers on the server', () => {
 
     http.expectOne(URL).flush(ago(48_000_000));
     http.expectOne('/api/events/1/challenges').flush([baby()]);
-    flushSave(1, 'SOLVED');
+    flushSave({ status: 'SOLVED' }, 1, 'SOLVED');
   });
 
   /** Sets the card to solved; the server stops the timer and then sends the board. */
@@ -3212,7 +3288,7 @@ describe('work timers on the server', () => {
     await open({ 2: ago(3_600_000) });
     await solve(null, 2);
 
-    flushSave(2, 'SOLVED');
+    flushSave({ status: 'SOLVED' }, 2, 'SOLVED');
   });
 
   it('counts the time from the start the server returns, on top of its hours', async () => {
@@ -3220,7 +3296,7 @@ describe('work timers on the server', () => {
     // A teammate restarted the timer and changed the hours since the last refresh.
     await solve(ago(30 * 60_000), 3);
 
-    flushSave(3.5, 'SOLVED');
+    flushSave({ status: 'SOLVED', addHours: 0.5 }, 3.5, 'SOLVED');
   });
 
   it('asks about a long timer that only the server knows, and adds nothing after Cancel', async () => {
@@ -3229,7 +3305,7 @@ describe('work timers on the server', () => {
     await solve(ago(48_000_000), 1);
 
     expect(confirm).toHaveBeenCalledExactlyOnceWith(question);
-    flushSave(1, 'SOLVED');
+    flushSave({ status: 'SOLVED' }, 1, 'SOLVED');
   });
 
   it('does not solve when the timer cannot be stopped', async () => {
@@ -3248,18 +3324,13 @@ describe('work timers on the server', () => {
   it('takes the timer hours back with an undo of the solve', async () => {
     await open({ 2: ago(30 * 60_000) });
     await solve(ago(30 * 60_000), 2);
-    flushSave(2.5, 'SOLVED');
+    flushSave({ status: 'SOLVED', addHours: 0.5 }, 2.5, 'SOLVED');
     await fixture.whenStable();
 
     el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
 
     const undo = http.expectOne('/api/challenges/2');
-    expect(undo.request.body).toEqual({
-      status: 'IN_PROGRESS',
-      assignee: 'Sheldon',
-      hoursSpent: 2,
-      firstBlood: false,
-    });
+    expect(undo.request.body).toEqual({ status: 'IN_PROGRESS', hoursSpent: 2 });
     undo.flush(baby({ hoursSpent: 2 }));
     for (const request of http.match((r) => r.method === 'GET')) {
       request.flush(request.request.url.endsWith('/plan') ? noPlan : null);
@@ -3289,7 +3360,7 @@ describe('work timers on the server', () => {
     await open({ 2: ago(30 * 60_000) });
     await stop(ago(30 * 60_000), 3);
 
-    flushSave(3.5);
+    flushSave({ addHours: 0.5 }, 3.5);
   });
 
   const lost = 'Could not save 42 min on Baby RSA. Add it by hand.';
@@ -3382,7 +3453,7 @@ describe('work timers on the server', () => {
     press('t');
     http.expectOne(URL).flush(ago(30 * 60_000));
     http.expectOne('/api/events/1/challenges').flush([baby()]);
-    flushSave(1.5);
+    flushSave({ addHours: 0.5 }, 1.5);
   });
 
   it('solves the card when "s" follows "t" before the timer has stopped', async () => {
@@ -3392,7 +3463,7 @@ describe('work timers on the server', () => {
 
     http.expectOne(URL).flush(ago(30 * 60_000));
     http.expectOne('/api/events/1/challenges').flush([baby()]);
-    flushSave(1.5, 'SOLVED');
+    flushSave({ status: 'SOLVED', addHours: 0.5 }, 1.5, 'SOLVED');
   });
 
   it('keeps a started timer when an older refresh answers after it', async () => {
@@ -3440,12 +3511,12 @@ describe('work timers on the server', () => {
   it('puts the old hours back with an undo after a stop, and leaves the timer stopped', async () => {
     await open({ 2: ago(30 * 60_000) });
     await stop(ago(30 * 60_000), 2);
-    flushSave(2.5);
+    flushSave({ addHours: 0.5 }, 2.5);
     await fixture.whenStable();
     expect(el.querySelector('app-undo-bar')!.textContent).toContain('Baby RSA hours set to 2.5.');
 
     el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
-    flushSave(2);
+    flushSave({ hoursSpent: 2 }, 2);
     await fixture.whenStable();
 
     expect(button().textContent).toContain('Start timer');

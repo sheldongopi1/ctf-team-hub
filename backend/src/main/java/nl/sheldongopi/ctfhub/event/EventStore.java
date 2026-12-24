@@ -40,6 +40,7 @@ import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
+import nl.sheldongopi.ctfhub.challenge.ChallengePatch;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
 import nl.sheldongopi.ctfhub.challenge.Note;
 import nl.sheldongopi.ctfhub.challenge.NoteDetails;
@@ -951,6 +952,18 @@ public class EventStore {
         logChanges(current, updated, now);
         changed();
         return Optional.of(updated);
+    }
+
+    /**
+     * Changes only the given fields. Reading the stored challenge and saving the result is one
+     * step, so two changes to different fields both survive.
+     *
+     * @return the updated challenge, or empty when the id does not exist
+     * @throws IllegalArgumentException when the result breaks a board rule
+     */
+    public synchronized Optional<Challenge> patch(long challengeId, ChallengePatch patch) {
+        Challenge current = challenges.get(challengeId);
+        return current == null ? Optional.empty() : update(challengeId, patch.on(current));
     }
 
     /** Works out what an update meant for the team; a change of only the hours is not news. */

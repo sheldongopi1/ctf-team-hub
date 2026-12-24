@@ -39,7 +39,7 @@ request() {
     : >body
     : >headers
     case $1 in
-        POST | PUT)
+        POST | PUT | PATCH)
             # No 'Expect: 100-continue': with it curl reports the interim 100 for a refused large body.
             STATUS=$(curl -sS -g -m "${3:-20}" -X "$1" -H 'Content-Type: application/json' -H 'Expect:' --data-binary @- \
                 -o body -D headers -w '%{http_code}' "$2" 2>error) ;;
@@ -52,9 +52,10 @@ request() {
 
 get() { request GET "$BASE$1"; }
 delete() { request DELETE "$BASE$1"; }
-# post/put PATH JSON: through stdin, so no quoting or character set of the command line gets in the way.
+# post/put/patch PATH JSON: through stdin, so no quoting or character set of the command line gets in the way.
 post() { printf '%s' "$2" | { request POST "$BASE$1" "${3:-20}"; printf '%s' "$STATUS" >status; }; STATUS=$(cat status); }
 put() { printf '%s' "$2" | { request PUT "$BASE$1"; printf '%s' "$STATUS" >status; }; STATUS=$(cat status); }
+patch() { printf '%s' "$2" | { request PATCH "$BASE$1"; printf '%s' "$STATUS" >status; }; STATUS=$(cat status); }
 
 # ---- judging ----
 
@@ -227,6 +228,10 @@ verdict "the board shows the change" shown
 
 get "$C/activity"
 expect "GET challenge activity lists its changes" 200 "\"challengeId\":$CHALLENGE_ID,"
+
+patch "$C" '{"addHours":0.75}'
+expect "PATCH challenge adds hours and leaves the rest" 200 \
+    '"status":"IN_PROGRESS"' "\"assignee\":\"$PLAYER\"" '"hoursSpent":2.25'
 
 # ---- a player of our own ----
 

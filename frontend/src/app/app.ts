@@ -42,7 +42,7 @@ import {
   Capacity,
   Challenge,
   ChallengeDetails,
-  ChallengeUpdate,
+  ChallengePatch,
   CtfEvent,
   EventDetails,
   Game,
@@ -54,7 +54,6 @@ import {
   Progress,
   Status,
   Timer,
-  nextUpdate,
 } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
 import { MyWorkPanel } from './my-work-panel';
@@ -67,7 +66,7 @@ import { PinnedMessage } from './pinned-message';
 import { PlanPanel } from './plan-panel';
 import { SaveStatus } from './save-status';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
-import { UndoBar, changeSentence } from './undo-bar';
+import { UndoBar, changeSentence, undoPatch, withoutChange } from './undo-bar';
 import { formatRunning, solvedChange, takeOldTimers } from './work-timer';
 
 const UNREACHABLE = 'Could not load the board. Is the backend running?';
@@ -254,13 +253,14 @@ export class App {
   );
   private celebrationTimer?: ReturnType<typeof setTimeout>;
   /**
-   * One step only. `before` is the card as it was; null when there is nothing left to undo.
-   * `after` is the assignee the step gave the card, which the text can name.
+   * One step only. `before` is the card without the step; null when there is nothing left to undo.
+   * `after` is the assignee the step gave the card, which the text can name; `change` undoes it.
    */
   protected readonly undoBar = signal<{
     text: string;
     before: Challenge | null;
     after?: string | null;
+    change?: ChallengePatch;
   } | null>(null);
   private undoTimer?: ReturnType<typeof setTimeout>;
   private focusBeforeHelp: HTMLElement | null = null;
@@ -649,7 +649,7 @@ export class App {
   /**
    * The one way to end a timer, for "Stop timer" and for a solve. The timer on screen can be old,
    * so the server stops it first and only the one it returns is counted. The board is read again
-   * too: a teammate may have changed the hours, and the save must not put older ones back.
+   * too: the server adds the time to its own hours, but an undo needs the total from before.
    */
   private stopAndSave(challenge: Challenge, solve: boolean, refocus = false): void {
     const { id, eventId } = challenge;
@@ -700,10 +700,16 @@ export class App {
               this.restartTimer(challenge, timer, stoppedAt);
             }
           };
+          // The time itself and not the new total, so hours a teammate adds meanwhile stay. Not
+          // rounded: the server rounds the sum.
+          const time: ChallengePatch =
+            timer && solved.hoursSpent !== undefined
+              ? { addHours: (stoppedAt - Date.parse(timer.startedAt)) / 3_600_000 }
+              : {};
           if (goal.solve) {
-            this.save(current, solved, goal.refocus, false, failed);
-          } else if (solved.hoursSpent !== undefined) {
-            this.save(current, { hoursSpent: solved.hoursSpent }, false, false, failed);
+            this.save(current, { status: 'SOLVED', ...time }, goal.refocus, false, failed);
+          } else if (time.addHours !== undefined) {
+            this.save(current, time, false, false, failed);
           }
         },
         error: (response: HttpErrorResponse) => {
@@ -1141,8 +1147,8 @@ export class App {
   private readonly saving = new Map<number, ((card: Challenge) => void)[]>();
 
   /**
-   * One save per card at a time: each sends all values of the card, so a second one from before
-   * the first answer would put the old values back.
+   * One save per card at a time, so the changes arrive in the order they were made and each undo
+   * step starts from the answer before it.
    *
    * @param refocus put the keyboard focus back on the card after it moved to another column
    * @param undoing true when this save takes a change back: nothing to celebrate or undo then
@@ -1150,7 +1156,7 @@ export class App {
    */
   protected save(
     challenge: Challenge,
-    change: Partial<ChallengeUpdate>,
+    change: ChallengePatch,
     refocus = false,
     undoing = false,
     failed?: () => void,
@@ -1182,12 +1188,12 @@ export class App {
 
   private sendSave(
     challenge: Challenge,
-    change: Partial<ChallengeUpdate>,
+    change: ChallengePatch,
     refocus: boolean,
     undoing: boolean,
     failed?: () => void,
   ): void {
-    this.hub.updateChallenge(challenge.id, nextUpdate(challenge, change)).subscribe({
+    this.hub.patchChallenge(challenge.id, change).subscribe({
       next: (saved) => {
         this.markChanged('board', saved.eventId);
         const card = this.card(saved.id);
@@ -1198,7 +1204,8 @@ export class App {
         if (undoing) {
           this.confirmUndone(saved.id);
         } else {
-          this.offerUndo(challenge, saved, this.celebrate(challenge, saved));
+          const before = withoutChange(challenge, change, saved);
+          this.offerUndo(before, saved, this.celebrate(before, saved));
         }
         // The backend owns the capacity and progress maths, so ask again instead of recalculating here.
         this.loadNumbers(challenge.eventId, !undoing);
@@ -1263,7 +1270,8 @@ export class App {
     if (!announced) {
       this.announcement.set(text);
     }
-    this.showUndoBar({ text, before, after: after.assignee }, UNDO_MS);
+    const change = undoPatch(before, after);
+    this.showUndoBar({ text, before, after: after.assignee, change }, UNDO_MS);
   }
 
   private confirmUndone(challengeId: number): void {
@@ -1303,10 +1311,10 @@ export class App {
     this.undoBar.set(null);
   }
 
-  /** Sends the old values back, whatever happened to the card since; the server has the last word. */
+  /** Sends back the old values of what the step changed; the server has the last word. */
   protected undo(): void {
-    const before = this.undoBar()?.before;
-    if (!before) {
+    const { before, change } = this.undoBar() ?? {};
+    if (!before || !change) {
       return;
     }
     const focused = document.activeElement;
@@ -1315,8 +1323,7 @@ export class App {
       (focused === this.card(before.id) || focused.closest('app-undo-bar') !== null);
     // Gone before the answer, so it cannot be sent twice and a refusal leaves no bar behind.
     this.leaveUndoBar();
-    const { status, assignee, hoursSpent, firstBlood } = before;
-    this.save(before, { status, assignee, hoursSpent, firstBlood }, refocus, true);
+    this.save(before, change, refocus, true);
   }
 
   protected assignSuggested({ challengeId, player }: { challengeId: number; player: string }) {

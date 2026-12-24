@@ -42,6 +42,7 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
             Map.entry("challengeDetails.link", "Link must start with http:// or https://."),
             Map.entry("challengeUpdate.status", "Pick a status: OPEN, IN_PROGRESS, STUCK or SOLVED."),
             Map.entry("challengeUpdate.hoursSpent", "Hours spent must be a number from 0 to 1000."),
+            Map.entry("challengeUpdate.addHours", "Hours to add must be a number above 0."),
             Map.entry("challengeUpdate.firstBlood", "First blood must be true or false."),
             Map.entry("playerHours.availableHours", "Available hours must be a number from 0 to 48."),
             Map.entry("newPlayer.name", PLAYER_NAME),
