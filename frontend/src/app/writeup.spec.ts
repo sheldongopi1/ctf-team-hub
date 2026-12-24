@@ -44,6 +44,10 @@ describe('writeupMarkdown', () => {
 
 WEB · 100 points · solved by Maya · 1 h spent
 
+### Notes
+
+No notes were kept.
+
 ### Solution
 
 Write the solution here.
@@ -53,6 +57,10 @@ Write the solution here.
 PWN · 300 points · solved by Jax · 4.3 h spent · first blood
 
 Link: <https://ctf.example/heap>
+
+### Notes
+
+No notes were kept.
 
 ### Solution
 
@@ -125,5 +133,23 @@ No challenge was solved.
 
     expect(text).not.toContain('Link:');
     expect(text).not.toContain('# Fake');
+  });
+  it('puts the note of a solved challenge in a quote block', () => {
+    const solved = challenge({ id: 7, name: 'Heap', status: 'SOLVED' });
+    const text = writeupMarkdown(event, [solved], period, {
+      7: 'tried ROP\n\n# not a heading\n```\nopen fence',
+    });
+
+    expect(text).toContain(
+      '### Notes\n\n> tried ROP\n>\n> # not a heading\n> ```\n> open fence\n\n### Solution',
+    );
+  });
+
+  it('says so when no notes were kept', () => {
+    const solved = challenge({ id: 7, name: 'Heap', status: 'SOLVED' });
+
+    expect(writeupMarkdown(event, [solved], period, { 7: '  ' })).toContain(
+      '### Notes\n\nNo notes were kept.\n\n### Solution',
+    );
   });
 });

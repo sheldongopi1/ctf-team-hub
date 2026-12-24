@@ -22,7 +22,17 @@ const usableLink = (link: Challenge['link']) => {
   return web && !/[\s<>]/.test(web) ? web : null;
 };
 
-function section(challenge: Challenge): string[] {
+/**
+ * The team's note as a quote block: every line starts with ">", so a "#" in it cannot become a
+ * heading and a code fence it opens ends with the quote instead of swallowing the rest.
+ */
+const quoted = (note: string) =>
+  note
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => (line.trim() ? `> ${line}` : '>'));
+
+function section(challenge: Challenge, note: string | undefined): string[] {
   const facts = [
     challenge.category,
     `${challenge.points} points`,
@@ -37,6 +47,10 @@ function section(challenge: Challenge): string[] {
     facts.join(' · '),
     '',
     ...(link ? [`Link: <${link}>`, ''] : []),
+    '### Notes',
+    '',
+    ...(note?.trim() ? quoted(note) : ['No notes were kept.']),
+    '',
     '### Solution',
     '',
     'Write the solution here.',
@@ -46,9 +60,14 @@ function section(challenge: Challenge): string[] {
 
 /**
  * A first draft of the write-ups: a section per solved challenge, then the others by name. The
- * period comes in formatted, as for the summary. The team's notes are not in this data.
+ * period comes in formatted, as for the summary. The notes are the card notes, by challenge id.
  */
-export function writeupMarkdown(event: CtfEvent, challenges: Challenge[], period: string): string {
+export function writeupMarkdown(
+  event: CtfEvent,
+  challenges: Challenge[],
+  period: string,
+  notes: Record<number, string> = {},
+): string {
   const byName = (a: Challenge, b: Challenge) => a.name.localeCompare(b.name);
   const solved = challenges
     .filter((c) => c.status === 'SOLVED')
@@ -63,7 +82,9 @@ export function writeupMarkdown(event: CtfEvent, challenges: Challenge[], period
     '',
     period,
     '',
-    ...(solved.length === 0 ? ['No challenge was solved.', ''] : solved.flatMap(section)),
+    ...(solved.length === 0
+      ? ['No challenge was solved.', '']
+      : solved.flatMap((c) => section(c, notes[c.id]))),
     '## Not solved',
     '',
     ...(others.length === 0

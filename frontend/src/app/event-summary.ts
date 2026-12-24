@@ -285,6 +285,8 @@ export function summaryFileName(eventName: string, kind = 'summary'): string {
 export class EventSummary {
   readonly event = input.required<CtfEvent>();
   readonly challenges = input.required<Challenge[]>();
+  /** Card notes by challenge id, for the write-up starter. */
+  readonly notes = input<Record<number, string>>({});
 
   protected readonly summary = computed(() => summarize(this.challenges()));
   protected readonly categories = computed(() => categoryFigures(this.challenges()));
@@ -299,7 +301,7 @@ export class EventSummary {
   }
 
   protected downloadWriteup(): void {
-    const text = writeupMarkdown(this.event(), this.challenges(), this.period());
+    const text = writeupMarkdown(this.event(), this.challenges(), this.period(), this.notes());
     this.save(text, summaryFileName(this.event().name, 'writeups'));
   }
 

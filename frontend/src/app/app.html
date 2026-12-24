@@ -250,7 +250,7 @@
     }
     @if (endedEvent(); as ended) {
       <app-panel-section key="summary" title="Summary">
-        <app-event-summary [event]="ended" [challenges]="challenges() ?? []" />
+        <app-event-summary [event]="ended" [challenges]="challenges() ?? []" [notes]="notes()" />
       </app-panel-section>
     }
     @if (game() || failed().has('leaderboard')) {
