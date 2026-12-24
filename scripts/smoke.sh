@@ -37,7 +37,8 @@ request() {
     : >headers
     case $1 in
         POST | PUT)
-            STATUS=$(curl -sS -g -m "${3:-20}" -X "$1" -H 'Content-Type: application/json' --data-binary @- \
+            # No 'Expect: 100-continue': with it curl reports the interim 100 for a refused large body.
+            STATUS=$(curl -sS -g -m "${3:-20}" -X "$1" -H 'Content-Type: application/json' -H 'Expect:' --data-binary @- \
                 -o body -D headers -w '%{http_code}' "$2" 2>error) ;;
         *)
             STATUS=$(curl -sS -g -m "${3:-20}" -X "$1" -o body -D headers -w '%{http_code}' "$2" 2>error \

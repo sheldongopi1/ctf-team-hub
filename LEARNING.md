@@ -293,3 +293,12 @@
 - Zo'n beleid werkt alleen in het Docker image, niet op de ontwikkelserver. Daarom heb ik het image gebouwd en de pagina daar in de browser bekeken.
 - Bij toegankelijkheid kan lezen van de code veel vinden, maar niet alles. Contrast en wat een schermlezer echt voorleest heb ik niet kunnen controleren, en dat staat er eerlijk bij.
 - Volgende keer zet ik de headers er vanaf het begin in, dan valt meteen op wat de pagina nodig heeft.
+
+## Ronde veertien: timers op de server, rooktest en write-ups (24 december 2026)
+
+- Lopende timers staan nu op de server, zodat het hele team ziet wie waaraan werkt. Er is een rooktest die een draaiende hub van buitenaf controleert, de activiteit laat zien wat nieuw is sinds je vorige bezoek, en de samenvatting kan een opzet voor write-ups downloaden.
+- De server bewaart alleen wie de timer startte en wanneer. Het optellen van de uren blijft in de pagina, zodat de bestaande regels voor afronden en de vraag bij acht uur niet opnieuw gebouwd hoefden te worden.
+- De rooktest werkt in een eigen event en ruimt dat weer op, ook als hij wordt afgebroken. Daardoor kan hij veilig draaien tegen een hub die in gebruik is.
+- De rooktest vond meteen iets: een oude gebouwde pagina in de buildmap van de backend. Dat had geen enkele unittest kunnen zien.
+- Notities in de write-up staan als citaatblok, zodat tekst van een gebruiker de opbouw van het bestand niet kan breken.
+- Volgende keer zet ik gedeelde gegevens vanaf het begin op de server. De timer eerst in de browser bouwen en later verhuizen kostte een hele set tests.

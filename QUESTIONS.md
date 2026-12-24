@@ -483,6 +483,31 @@ over the whole page (R47).
   works inside its own event and removes it. Pick: build; GitHub CI is out of minutes and
   nothing checked a real running hub from outside.
 
+### Q25. Round fourteen, results (24 Dec 2026)
+
+All of Q24 is built, checked in the browser and pushed, plus two more: "new since your last
+visit" in Activity (R51) and a write-up starter from the event summary (R52).
+
+- **Timers (R48):** the card shows "Noor · running 12 min"; anybody may stop anybody's timer.
+  The old timer tests that pinned browser storage were replaced by tests on the new path;
+  hours rounding, the 8-hour question and the solve arithmetic kept their expectations.
+  Known limits, none fixed: a timer that was running in the old browser storage for more
+  than 8 hours restarts from now without a question; solving uses the timer on screen, which
+  can be 10 seconds old, so if a teammate stops it in that window the hours can be
+  overwritten; undoing a solve does not bring the timer back; the start time is the server's
+  clock and the elapsed time the browser's.
+- **Stylesheet (R49):** nothing could be deleted, every rule was in use. The builder moved
+  the toast styles to the global stylesheet instead; `app.css` went from 34 bytes under the
+  limit to about 1 kB under. Header and event line sit on the same pixels as before at
+  desktop width and at 375 px (measured before and after).
+- **Smoke script (R50):** 47 checks pass against the Docker image, 39 against the dev
+  backend (page checks are skipped there). It found a stale built page in
+  `backend/target/classes/static`, which I removed (build output, not in git). I added
+  `.gitattributes` so shell scripts keep LF line endings.
+- **Write-up starter (R52):** the builder had no notes in the panel's data; I passed them in
+  and put each note in a quote block, so a "#" or a code fence in a note cannot break the file.
+- **Activity marker (R51):** a collapsed Activity panel still counts its entries as seen.
+
 ## Answered
 
 (none yet)
