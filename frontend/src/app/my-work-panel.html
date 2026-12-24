@@ -13,7 +13,11 @@
 
   <h3>On your plate</h3>
   @if (work().plate.length === 0) {
-    <p class="empty">Nothing in progress. Pick something from the plan.</p>
+    @if (allSolved()) {
+      <p class="empty">Nothing in progress: every challenge is solved.</p>
+    } @else {
+      <p class="empty">Nothing in progress. Pick something from the plan.</p>
+    }
   } @else {
     <ul class="plate">
       @for (item of work().plate; track item.id) {

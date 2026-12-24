@@ -143,4 +143,15 @@ describe('BurnupChart', () => {
       expect(el.querySelector(selector)).toBeNull();
     }
   });
+
+  it('says why there is no line before the event starts', async () => {
+    fixture.componentRef.setInput('progress', {
+      ...progress,
+      points: [{ time: progress.start, solvedPoints: 0, solvedByCategory: {} }],
+    });
+    await fixture.whenStable();
+
+    expect(el.querySelector('.hint')?.textContent).toContain('The event has not started yet.');
+    expect(el.textContent).not.toContain('Hover the chart');
+  });
 });

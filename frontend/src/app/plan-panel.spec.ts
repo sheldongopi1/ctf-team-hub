@@ -69,4 +69,16 @@ describe('PlanPanel', () => {
 
     expect(asked).toHaveBeenCalledExactlyOnceWith({ challengeId: 12, player: 'Sheldon' });
   });
+
+  it('lets a long name without spaces wrap', async () => {
+    await show(plan);
+
+    expect(getComputedStyle(el.querySelector('aside')!).overflowWrap).toBe('anywhere');
+  });
+
+  it('keeps the Assign button whole next to a long name', async () => {
+    await show(plan);
+
+    expect(getComputedStyle(el.querySelector('button')!).flexShrink).toBe('0');
+  });
 });

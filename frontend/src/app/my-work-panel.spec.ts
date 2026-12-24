@@ -160,4 +160,10 @@ describe('MyWorkPanel', () => {
     expect(el.querySelector('ul')).toBeNull();
     expect(text('.solved')).toBe('0 solved, 0 points');
   });
+
+  it('does not send me to the plan when everything is solved', async () => {
+    await show({ challenges: [challenge(3, { status: 'SOLVED' })], plan: noPlan });
+
+    expect(text('.empty')).toBe('Nothing in progress: every challenge is solved.');
+  });
 });

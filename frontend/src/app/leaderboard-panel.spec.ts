@@ -81,4 +81,16 @@ describe('LeaderboardPanel', () => {
     expect(rows()[0].querySelector('.badges li')?.classList).toContain('new');
     expect(rows()[1].className).toBe('');
   });
+
+  it('says so when there are no players', async () => {
+    fixture.componentRef.setInput('game', { leaderboard: [], milestones: [] });
+    await fixture.whenStable();
+
+    expect(el.querySelector('.empty')?.textContent).toBe('No players yet.');
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('lets a long name without spaces wrap', () => {
+    expect(getComputedStyle(el.querySelector('.details')!).overflowWrap).toBe('anywhere');
+  });
 });

@@ -95,10 +95,11 @@ describe('WallView', () => {
     list: CtfEvent[] = events(),
     items = challenges,
     timers: Record<number, Timer> | null = {},
+    scores = game,
   ) {
     http.expectOne('/api/events').flush(list);
     http.expectOne(`/api/events/${eventId}/challenges`).flush(items);
-    http.expectOne(`/api/events/${eventId}/game`).flush(game);
+    http.expectOne(`/api/events/${eventId}/game`).flush(scores);
     http.expectOne(`/api/events/${eventId}/activity`).flush(activities);
     http.expectOne(`/api/events/${eventId}/pin`).flush(pin);
     const request = http.expectOne(`/api/events/${eventId}/timers`);
@@ -315,5 +316,17 @@ describe('WallView', () => {
 
     expect(working()).toEqual(['Maya · Stack Smash · 6 min']);
     await answer(2, events(), challenges, timers);
+  });
+
+  it('says what is missing on a brand-new event, instead of empty columns', async () => {
+    await open();
+    await answer(2, events(), [], {}, { leaderboard: [], milestones: [] });
+
+    expect(root.textContent).toContain(
+      'No challenges yet. An admin can add them in the Admin panel.',
+    );
+    expect(root.querySelector('.columns')).toBeNull();
+    expect(root.querySelector('.score')).toBeNull();
+    expect(text('.top p')).toBe('No players yet.');
   });
 });

@@ -427,4 +427,12 @@ describe('EventSummary', () => {
     expect(el.textContent).toContain('Nobody solved a challenge.');
     expect(el.querySelectorAll('table').length).toBe(1);
   });
+
+  it('lets long names wrap, also inside the player table', async () => {
+    const style = (selector: string) => getComputedStyle(el.querySelector(selector)!);
+
+    expect(style('.estimate').overflowWrap).toBe('anywhere');
+    expect(style('tbody .player').overflowWrap).toBe('anywhere');
+    expect(style('tbody .player').maxWidth).toBe('192px');
+  });
 });

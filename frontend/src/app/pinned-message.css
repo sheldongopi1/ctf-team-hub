@@ -5,6 +5,8 @@
   border-left: 4px solid var(--accent);
   border-radius: 8px;
   background: var(--panel);
+  /* A long link, flag or name must not widen the page. */
+  overflow-wrap: anywhere;
 }
 
 p {
@@ -21,8 +23,7 @@ p {
   font-weight: 600;
 }
 
-/* Keeps the admin's line breaks; a long link or flag must not widen the page. */
+/* Keeps the admin's line breaks. */
 .text {
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }

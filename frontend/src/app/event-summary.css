@@ -11,6 +11,8 @@ h2 {
 
 p {
   margin: 0;
+  /* The sentences hold event and challenge names, which may have no spaces. */
+  overflow-wrap: anywhere;
 }
 
 .hint,
@@ -63,6 +65,14 @@ thead th {
 
 tbody th {
   font-weight: 600;
+}
+
+/* Bounds the name column: the table scrolls, but a long name does not stretch it further. */
+tbody .player {
+  display: block;
+  width: max-content;
+  max-width: 12rem;
+  overflow-wrap: anywhere;
 }
 
 .scroll {

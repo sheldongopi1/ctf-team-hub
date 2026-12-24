@@ -15,7 +15,12 @@ export class CapacityPanel {
   readonly levels = input<Record<string, number>>({});
 
   /** The team total first, then one line per player. */
-  protected readonly lines = computed(() => [this.capacity().team, ...this.capacity().players]);
+  protected readonly lines = computed(() => {
+    const { team, players } = this.capacity();
+    // Without players, or without any hour anywhere, the lines would only say "0 h of 0 h".
+    const nothing = team.availableHours === 0 && team.spentHours === 0 && team.plannedHours === 0;
+    return players.length === 0 || nothing ? [] : [team, ...players];
+  });
 
   /** How many hours the planned work is over the hours that are left. */
   protected shortBy(line: CapacityLine): number {

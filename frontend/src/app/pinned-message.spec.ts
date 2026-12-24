@@ -45,4 +45,10 @@ describe('PinnedMessage', () => {
 
     expect(el.textContent?.trim()).toBe('');
   });
+
+  it('lets a long name without spaces wrap', async () => {
+    await show({ text: 'Hi', author: 'a'.repeat(40), updatedAt: null });
+
+    expect(getComputedStyle(el.querySelector('.pin')!).overflowWrap).toBe('anywhere');
+  });
 });

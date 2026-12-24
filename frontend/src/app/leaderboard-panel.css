@@ -13,6 +13,12 @@ p {
   margin: 0;
 }
 
+.empty {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 .hint,
 .numbers {
   color: var(--muted);
@@ -53,6 +59,8 @@ ol > li:first-child .rank {
 .details {
   flex: 1;
   min-width: 0;
+  /* A long player name wraps instead of widening a phone screen. */
+  overflow-wrap: anywhere;
 }
 
 .who {
@@ -64,6 +72,7 @@ ol > li:first-child .rank {
 }
 
 .level {
+  white-space: nowrap;
   padding: 0 0.5rem;
   border: 1px solid var(--accent);
   border-radius: 999px;

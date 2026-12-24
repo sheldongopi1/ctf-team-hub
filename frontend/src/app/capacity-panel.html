@@ -2,6 +2,12 @@
   <h2 id="capacity-title">Capacity</h2>
   <p class="hint">Planned is the work left on unsolved challenges: estimate minus hours spent.</p>
 
+  @if (capacity().players.length === 0) {
+    <p class="empty">No players yet, so there are no hours to plan.</p>
+  } @else if (capacity().team.availableHours === 0) {
+    <p class="empty">Nobody has available hours yet. An admin can set them in the Admin panel.</p>
+  }
+
   <ul>
     @for (line of lines(); track line.name) {
       <li [class.team]="$first" [class.overloaded]="line.overloaded">

@@ -157,6 +157,9 @@ export class BurnupChart {
   /** True for an event without any points, whatever category is picked. */
   protected readonly empty = computed(() => this.progress().totalPoints === 0);
 
+  /** Before the start there is only the sample at the start, so there is no line to see yet. */
+  protected readonly notStarted = computed(() => this.progress().points.length < 2);
+
   protected readonly last = computed(() => this.samples().at(-1));
   protected readonly activeSample = computed(() => {
     const index = this.active();

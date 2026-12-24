@@ -46,6 +46,10 @@ describe('AssistantPanel', () => {
 
   afterEach(() => http.verify());
 
+  it('lets a long name without spaces wrap', async () => {
+    expect(getComputedStyle(el.querySelector('aside')!).overflowWrap).toBe('anywhere');
+  });
+
   it('sends the question and shows the answer with its sources and adapter', async () => {
     typeAndSubmit('  Who still has capacity?  ');
     await fixture.whenStable();

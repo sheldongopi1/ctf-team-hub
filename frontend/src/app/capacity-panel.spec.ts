@@ -65,4 +65,50 @@ describe('CapacityPanel', () => {
       (6 / 8.5) * 100,
     );
   });
+
+  const show = async (value: Capacity) => {
+    const fixture = TestBed.createComponent(CapacityPanel);
+    fixture.componentRef.setInput('capacity', value);
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  };
+  const none = {
+    name: 'Team',
+    availableHours: 0,
+    spentHours: 0,
+    plannedHours: 0,
+    remainingHours: 0,
+    overloaded: false,
+  };
+
+  it('says so, without zero lines, when there are no players', async () => {
+    const el = await show({ players: [], team: none });
+
+    expect(el.querySelector('.empty')?.textContent).toBe(
+      'No players yet, so there are no hours to plan.',
+    );
+    expect(el.querySelector('li')).toBeNull();
+  });
+
+  it('says who can set the hours when nobody has any', async () => {
+    const el = await show({ players: [{ ...none, name: 'Jax' }], team: none });
+
+    expect(el.querySelector('.empty')?.textContent).toContain('set them in the Admin panel');
+    expect(el.querySelector('li')).toBeNull();
+  });
+
+  it('keeps the lines when there is planned work but no available hours', async () => {
+    const planned = { ...none, plannedHours: 2, overloaded: true };
+    const el = await show({ players: [{ ...planned, name: 'Jax' }], team: planned });
+
+    expect(el.querySelector('.empty')).not.toBeNull();
+    expect(el.querySelectorAll('li')).toHaveLength(2);
+    expect(el.textContent).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('lets a long name without spaces wrap', async () => {
+    const el = await show(capacity);
+
+    expect(getComputedStyle(el.querySelector('aside')!).overflowWrap).toBe('anywhere');
+  });
 });

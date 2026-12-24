@@ -2,6 +2,10 @@
   <h2 id="leaderboard-title">Leaderboard</h2>
   <p class="hint">XP comes from solved points, plus 100 for a first blood. A level every 200 XP.</p>
 
+  @if (game().leaderboard.length === 0) {
+    <p class="empty">No players yet.</p>
+  }
+
   <ol>
     @for (score of game().leaderboard; track score.name) {
       <li [class.moved-up]="movedUp(score.name)" [class.level-up]="leveledUp(score.name)">

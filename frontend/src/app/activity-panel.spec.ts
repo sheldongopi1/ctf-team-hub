@@ -268,4 +268,9 @@ describe('ActivityPanel', () => {
       expect(rows()).toEqual(['four', 'three', 'two', 'one']);
     });
   });
+
+  it('lets a long name without spaces wrap', async () => {
+    await show([]);
+    expect(getComputedStyle(el.querySelector('aside')!).overflowWrap).toBe('anywhere');
+  });
 });

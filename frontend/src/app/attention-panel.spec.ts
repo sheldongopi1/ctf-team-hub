@@ -40,4 +40,9 @@ describe('AttentionPanel', () => {
     expect(el.querySelector('.empty')?.textContent).toContain('Nothing needs attention right now.');
     expect(el.querySelector('ol')).toBeNull();
   });
+
+  it('lets a long name without spaces wrap', async () => {
+    await show([]);
+    expect(getComputedStyle(el.querySelector('aside')!).overflowWrap).toBe('anywhere');
+  });
 });

@@ -60,7 +60,9 @@
           <tbody>
             @for (row of players(); track row.name) {
               <tr>
-                <th scope="row">{{ row.name }}</th>
+                <th scope="row">
+                  <span class="player">{{ row.name }}</span>
+                </th>
                 <td class="number">{{ row.solves }}</td>
                 <td class="number">{{ row.points }}</td>
                 <td class="number">{{ row.hours }} ({{ row.estimate }})</td>

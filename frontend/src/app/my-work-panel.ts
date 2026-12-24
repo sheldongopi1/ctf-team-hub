@@ -39,4 +39,8 @@ export class MyWorkPanel {
   readonly assign = output<{ challengeId: number; player: string }>();
 
   protected readonly work = computed(() => myWork(this.line(), this.challenges(), this.plan()));
+  /** Then there is nothing in the plan to point at. */
+  protected readonly allSolved = computed(
+    () => this.challenges().length > 0 && this.challenges().every((c) => c.status === 'SOLVED'),
+  );
 }

@@ -2,6 +2,8 @@ aside {
   padding: 0.75rem;
   border-radius: 8px;
   background: var(--panel);
+  /* A long name without spaces wraps instead of widening a phone screen. */
+  overflow-wrap: anywhere;
 }
 
 h2 {
@@ -42,6 +44,11 @@ li {
   border-radius: 4px;
   background: var(--card);
   font-size: 0.875rem;
+}
+
+/* The name next to it wraps; "Assign" must not break apart. */
+button {
+  flex-shrink: 0;
 }
 
 .empty {

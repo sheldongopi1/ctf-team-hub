@@ -18,7 +18,9 @@
       <p>No points to solve yet. Progress shows here once the event has challenges.</p>
     </div>
   } @else {
-    @if (last(); as last) {
+    @if (notStarted()) {
+      <p class="hint">The event has not started yet. Solved points show here once it does.</p>
+    } @else if (last(); as last) {
       <p class="hint">
         <strong>{{ last.value }}</strong> of {{ target() }} points solved. Hover the chart, or focus
         it and use the arrow keys, to read a moment.
