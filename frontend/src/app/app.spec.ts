@@ -19,6 +19,7 @@ import {
   AttentionItem,
   Plan,
 } from './hub.service';
+import { dropTimer, startTimer } from './work-timer';
 
 const challenge = (id: number, name: string, extra: Partial<Challenge>): Challenge => ({
   id,
@@ -1340,6 +1341,97 @@ describe('App', () => {
       await fixture.whenStable();
 
       expect(alert()).toContain('Could not load the notes.');
+    });
+  });
+
+  describe('a browser that refuses all storage', () => {
+    const refuse = () => {
+      throw new Error('refused');
+    };
+    const refusing = {
+      getItem: refuse,
+      setItem: refuse,
+      removeItem: refuse,
+      clear: refuse,
+      key: refuse,
+    };
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('still shows the board and keeps every choice for this page view', async () => {
+      const errors = vi.spyOn(console, 'error');
+      vi.stubGlobal('localStorage', refusing);
+      vi.stubGlobal('sessionStorage', refusing);
+      const page = TestBed.createComponent(App);
+      const root = page.nativeElement as HTMLElement;
+      http.expectOne('/api/events').flush([
+        {
+          id: 1,
+          name: 'Nebula Nights CTF',
+          start: '2027-01-16T09:00:00Z',
+          end: '2027-01-17T09:00:00Z',
+        },
+      ]);
+      http.expectOne('/api/players').flush([{ name: 'Maya', availableHours: 8 }]);
+      http
+        .expectOne('/api/events/1/challenges')
+        .flush([
+          challenge(3, 'Stack Smash', { points: 300 }),
+          challenge(1, 'Cookie Monster', { status: 'SOLVED' }),
+        ]);
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush({});
+      http.expectOne('/api/events/1/activity').flush([]);
+      http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
+      await page.whenStable();
+      const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+      const act = async (selector: string, value?: string, type = 'change') => {
+        const control = find<HTMLInputElement>(selector);
+        if (value === undefined) {
+          control.click();
+        } else {
+          control.value = value;
+          control.dispatchEvent(new Event(type));
+        }
+        await page.whenStable();
+      };
+
+      expect(root.textContent).toContain('Stack Smash');
+
+      await act('.me-picker', 'Maya');
+      expect(find<HTMLSelectElement>('.me-picker').value).toBe('Maya');
+
+      await act('#panel-capacity button');
+      expect(find('#panel-capacity-content').hidden).toBe(true);
+
+      await act('.admin-toggle ~ .admin-toggle input');
+      expect(document.documentElement.dataset['theme']).toBe('light');
+
+      await act('.search', 'nothing like this', 'input');
+      expect(root.textContent).not.toContain('Stack Smash');
+      await act('.search', '', 'input');
+
+      // A timer runs although it cannot be saved, and the page says so once.
+      const warning = 'a running timer is lost when you reload';
+      const announced = () => find('[aria-live=polite]').textContent;
+      expect(announced()).not.toContain(warning);
+      await act('.timer-toggle');
+      expect(find('.timer-toggle').textContent).toContain('Stop timer');
+      expect(announced()).toContain(warning);
+      await act('.timer-toggle');
+      expect(find('.timer-toggle').textContent).toContain('Start timer');
+
+      expect(errors).not.toHaveBeenCalled();
+      errors.mockRestore();
+
+      // One successful save ends the in-memory fallback, so later tests read storage again.
+      vi.unstubAllGlobals();
+      startTimer(3, Date.now());
+      dropTimer(3);
+      page.destroy();
     });
   });
 

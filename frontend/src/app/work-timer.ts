@@ -1,8 +1,15 @@
+import { computed, signal } from '@angular/core';
+import { isObject, readJson, writeStored } from './browser-storage';
+
 /**
  * The work timer of a card. Only the start time is kept, so a reload or a slow browser tab
  * cannot lose or miscount time. It is personal: it lives in this browser, not on the server.
  */
 export const TIMERS_KEY = 'ctfhub.timers';
+
+/** All timers, held here after the browser refused to save them; null while saving works. */
+const unsaved = signal<Record<string, number> | null>(null);
+export const hasUnsavedTimer = computed(() => Object.keys(unsaved() ?? {}).length > 0);
 
 const HOUR_MS = 3_600_000;
 /** 0.01 h, the smallest step that survives rounding to 2 decimals. */
@@ -22,28 +29,35 @@ export function formatDuration(ms: number): string {
 
 /** Start time in ms per challenge id. Anything unreadable counts as "no timer". */
 export function readTimers(): Record<string, number> {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(TIMERS_KEY) ?? '{}');
-    return Object.fromEntries(
-      Object.entries(stored ?? {}).filter(([, start]) => Number.isFinite(start)),
-    );
-  } catch {
-    return {};
+  const held = unsaved();
+  if (held) {
+    return { ...held };
   }
+  const stored = readJson('local', TIMERS_KEY, isObject) ?? {};
+  return Object.fromEntries(Object.entries(stored).filter(([, start]) => Number.isFinite(start)));
+}
+
+function writeTimers(timers: Record<string, number>): void {
+  const saved = writeStored('local', TIMERS_KEY, JSON.stringify(timers));
+  unsaved.set(saved ? null : timers);
 }
 
 /** Keeps an earlier start, for example one made in another tab. Returns the start that counts. */
 export function startTimer(id: number, now: number): number {
   const timers = readTimers();
   timers[id] ??= now;
-  localStorage.setItem(TIMERS_KEY, JSON.stringify(timers));
+  writeTimers(timers);
   return timers[id];
 }
 
 export function dropTimer(id: number): void {
   const timers = readTimers();
+  // Every solved card calls this; without a timer there is nothing to save.
+  if (!(id in timers)) {
+    return;
+  }
   delete timers[id];
-  localStorage.setItem(TIMERS_KEY, JSON.stringify(timers));
+  writeTimers(timers);
 }
 
 /** The new "hours spent", or null when the time is too short to count. */

@@ -6,20 +6,15 @@ import {
   input,
   linkedSignal,
 } from '@angular/core';
+import { isObject, readJson, writeStored } from './browser-storage';
 
 /** One storage key for all panels: an object with `true` per collapsed panel key. */
 const PANELS_KEY = 'ctfhub.panels';
 
 export function readCollapsed(): Record<string, true> {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(PANELS_KEY) ?? '{}');
-    return Object.fromEntries(
-      Object.entries(stored ?? {}).filter(([, collapsed]) => collapsed === true),
-    );
-  } catch {
-    // Blocked or garbled storage: show everything.
-    return {};
-  }
+  // Blocked or garbled storage: show everything.
+  const stored = readJson('local', PANELS_KEY, isObject) ?? {};
+  return Object.fromEntries(Object.entries(stored).filter(([, collapsed]) => collapsed === true));
 }
 
 export function writeCollapsed(key: string, collapsed: boolean): void {
@@ -29,11 +24,8 @@ export function writeCollapsed(key: string, collapsed: boolean): void {
   } else {
     delete stored[key];
   }
-  try {
-    localStorage.setItem(PANELS_KEY, JSON.stringify(stored));
-  } catch {
-    // Not remembered, but the panel still folds.
-  }
+  // When refused it is not remembered, but the panel still folds.
+  writeStored('local', PANELS_KEY, JSON.stringify(stored));
 }
 
 /** Makes the panel inside it collapsible. The content is hidden, never destroyed. */

@@ -27,6 +27,7 @@ import {
   usableFilter,
 } from './board-filter';
 import { readView, writeView } from './board-filter-store';
+import { readStored, removeStored, writeStored } from './browser-storage';
 import { BurnupChart } from './burnup-chart';
 import { CapacityPanel } from './capacity-panel';
 import { Celebration, ChallengeCard, NoteChange, STATUSES, formatNoteTime } from './challenge-card';
@@ -62,7 +63,7 @@ import { PinnedMessage } from './pinned-message';
 import { PlanPanel } from './plan-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
 import { UndoBar, changeSentence } from './undo-bar';
-import { dropTimer, solvedChange } from './work-timer';
+import { dropTimer, hasUnsavedTimer, solvedChange } from './work-timer';
 
 const UNREACHABLE = 'Could not load the board. Is the backend running?';
 const NOTES_FAILED =
@@ -78,6 +79,8 @@ const SHORTCUTS_KEY = 'ctfhub.shortcuts';
 const ADMIN_KEY = 'ctfhub.admin';
 const THEME_KEY = 'ctfhub.theme';
 const PIN_CHANGED = 'Pinned message changed.';
+const TIMER_NOT_SAVED =
+  'This browser does not allow saving; a running timer is lost when you reload.';
 
 /** The browser reports status 0 when no answer came back at all. */
 /**
@@ -139,9 +142,9 @@ export class App {
   // toSignal subscribes to the HTTP call and gives the template a signal to read.
   protected readonly players = signal<Player[]>([]);
   /** Admin mode is a view, not security: there are no accounts, so anyone can switch it on. */
-  protected readonly admin = signal(localStorage.getItem(ADMIN_KEY) === 'on');
+  protected readonly admin = signal(readStored('local', ADMIN_KEY) === 'on');
   /** Dark is the default look; a player can pick light for a bright room. */
-  protected readonly light = signal(localStorage.getItem(THEME_KEY) === 'light');
+  protected readonly light = signal(readStored('local', THEME_KEY) === 'light');
   /** The challenge the admin is editing; null while the admin form adds a new one. */
   protected readonly editing = signal<Challenge | null>(null);
   protected readonly selectedEventId = signal<number | null>(null);
@@ -159,8 +162,8 @@ export class App {
   protected readonly lastLoaded = signal<Date | null>(null);
 
   /** Who is using this browser; used by the "assign to me" shortcut. */
-  protected readonly me = signal(localStorage.getItem(ME_KEY) ?? '');
-  protected readonly shortcutsOn = signal(localStorage.getItem(SHORTCUTS_KEY) !== 'off');
+  protected readonly me = signal(readStored('local', ME_KEY) ?? '');
+  protected readonly shortcutsOn = signal(readStored('local', SHORTCUTS_KEY) !== 'off');
   protected readonly helpOpen = signal(false);
   /** True while the Getting started card is on the page. */
   protected readonly welcome = signal(!welcomeDismissed());
@@ -247,6 +250,14 @@ export class App {
     effect(() => {
       document.documentElement.dataset['theme'] = this.light() ? 'light' : 'dark';
     });
+    // Once per page view: the timer still runs, but the user should know it will not survive.
+    let timerWarned = false;
+    effect(() => {
+      if (hasUnsavedTimer() && !timerWarned) {
+        timerWarned = true;
+        this.announcement.set(TIMER_NOT_SAVED);
+      }
+    });
     const timer = setInterval(() => this.refresh(), REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
     this.loadEvents();
@@ -261,7 +272,7 @@ export class App {
         // would show as "Not set" while "Only mine" and the shortcuts still used it.
         if (this.me() && !players.some((p) => p.name === this.me())) {
           this.me.set('');
-          localStorage.removeItem(ME_KEY);
+          removeStored('local', ME_KEY);
         }
       },
       error: () => this.error.set(UNREACHABLE),
@@ -371,20 +382,20 @@ export class App {
   protected onMePicked(event: Event): void {
     const name = (event.target as HTMLSelectElement).value;
     this.me.set(name);
-    localStorage.setItem(ME_KEY, name);
+    writeStored('local', ME_KEY, name);
   }
 
   protected onThemeToggled(event: Event): void {
     const light = (event.target as HTMLInputElement).checked;
     this.light.set(light);
-    localStorage.setItem(THEME_KEY, light ? 'light' : 'dark');
+    writeStored('local', THEME_KEY, light ? 'light' : 'dark');
   }
 
   protected onAdminToggled(event: Event): void {
     const on = (event.target as HTMLInputElement).checked;
     this.admin.set(on);
     this.editing.set(null);
-    localStorage.setItem(ADMIN_KEY, on ? 'on' : 'off');
+    writeStored('local', ADMIN_KEY, on ? 'on' : 'off');
   }
 
   /** Adds a challenge, or saves the one that is being edited. */
@@ -666,7 +677,7 @@ export class App {
   protected onShortcutsToggled(event: Event): void {
     const on = (event.target as HTMLInputElement).checked;
     this.shortcutsOn.set(on);
-    localStorage.setItem(SHORTCUTS_KEY, on ? 'on' : 'off');
+    writeStored('local', SHORTCUTS_KEY, on ? 'on' : 'off');
   }
 
   /**
