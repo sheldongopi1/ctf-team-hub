@@ -11,6 +11,7 @@ article {
 h3 {
   margin: 0.25rem 0;
   font-size: 1rem;
+  overflow-wrap: anywhere; /* a name without spaces must not widen the page */
 }
 
 p {
