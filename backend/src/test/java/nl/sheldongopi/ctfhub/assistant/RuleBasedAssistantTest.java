@@ -153,6 +153,57 @@ class RuleBasedAssistantTest {
     }
 
     @Test
+    void aNoteQuestionGivesTheNoteOfThatChallenge() {
+        Answer answer = ask("What did we try on Padding Oracle?");
+
+        assertThat(answer.text()).isEqualTo("Note on Padding Oracle:\nTried a padding oracle script, "
+                + "but the server blocks us after 50 requests; see scripts/oracle.py.");
+        assertThat(answer.sources()).containsExactly("getChallenges", "getNotes");
+        assertThat(ask("What are the notes for Heap of Trouble?").text())
+                .startsWith("Note on Heap of Trouble:").contains("no libc leak yet");
+    }
+
+    @Test
+    void aChallengeWithoutANoteSaysSo() {
+        Answer answer = ask("What are the notes for Stack Smash?");
+
+        assertThat(answer.text()).isEqualTo("Stack Smash has no note.");
+        assertThat(answer.sources()).containsExactly("getChallenges", "getNotes");
+    }
+
+    @Test
+    void aNoteQuestionAboutAnUnknownChallengeAsksForTheName() {
+        assertThat(ask("What are the notes for Quantum Cat?").text())
+                .startsWith("I do not know which challenge you mean.");
+    }
+
+    @Test
+    void challengesWithNotesAreListed() {
+        Answer answer = ask("Which challenges have notes?");
+
+        assertThat(answer.text()).isEqualTo("Challenges with a note:\n- Padding Oracle\n- Heap of Trouble");
+        assertThat(answer.sources()).containsExactly("getChallenges", "getNotes");
+        assertThat(ask("Which web challenges have notes?").text()).isEqualTo("No web challenges have a note.");
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "Which challenges have notes?").text())
+                .isEqualTo("No challenges have a note.");
+    }
+
+    @Test
+    void summaryGivesTotalsBestCategoryAndTopSolver() {
+        Answer live = ask("How did the event go?");
+
+        assertThat(live.text()).isEqualTo("""
+                The team has 600 of 2800 points and solved 4 of 12 challenges.
+                Best category: WEB with 350 points.
+                Top solver: Jax with 250 points.""");
+        assertThat(live.sources()).containsExactly("getChallenges", "getProgress");
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "Give me a summary").text()).isEqualTo("""
+                The team has 350 of 650 points and solved 3 of 4 challenges.
+                Best category: WEB with 200 points.
+                Top solver: Maya with 200 points.""");
+    }
+
+    @Test
     void anUnknownQuestionGetsHelpAndNoSources() {
         Answer answer = ask("What is the weather like?");
 

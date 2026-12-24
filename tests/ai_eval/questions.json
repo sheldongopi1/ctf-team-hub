@@ -56,5 +56,17 @@
   { "id": "recent-activity", "eventId": 1, "question": "What happened recently?",
     "mustContain": ["Template Trouble", "Jax", "First blood on Sanity Check"], "mustNotContain": ["Caesar Salad"] },
   { "id": "past-activity", "eventId": 2, "question": "What is the latest activity?",
-    "mustContain": ["Login Bypass", "Caesar Salad", "Hello Flag"], "mustNotContain": ["Template Trouble"] }
+    "mustContain": ["Login Bypass", "Caesar Salad", "Hello Flag"], "mustNotContain": ["Template Trouble"] },
+  { "id": "notes-tried", "eventId": 1, "question": "What did we try on Padding Oracle?",
+    "mustContain": ["50 requests"], "mustNotContain": ["libc"] },
+  { "id": "notes-for-challenge", "eventId": 1, "question": "What are the notes for Heap of Trouble?",
+    "mustContain": ["libc"], "mustNotContain": ["50 requests"] },
+  { "id": "notes-list", "eventId": 1, "question": "Which challenges have notes?",
+    "mustContain": ["Padding Oracle", "Heap of Trouble"] },
+  { "id": "past-notes-none", "eventId": 2, "question": "Which challenges have notes?",
+    "mustContain": ["No"], "mustNotContain": ["Padding Oracle"] },
+  { "id": "summary-live", "eventId": 1, "question": "How did the event go?",
+    "mustContain": ["600", "2800", "WEB", "Jax"] },
+  { "id": "past-summary", "eventId": 2, "question": "Give me a summary",
+    "mustContain": ["350", "650", "Maya"] }
 ]

@@ -8,6 +8,8 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -49,7 +51,10 @@ public class RuleBasedAssistant implements Assistant {
             - Which badges does Maya have?
             - Which milestones have we reached?
             - How much time is left?
-            - What happened recently?""";
+            - What happened recently?
+            - What did we try on Padding Oracle?
+            - Which challenges have notes?
+            - How did the event go?""";
 
     private final HubReadApi api;
     private final Clock clock;
@@ -74,6 +79,10 @@ public class RuleBasedAssistant implements Assistant {
     private Optional<String> answer(String q, Session data) {
         Optional<Category> category = categoryIn(q);
 
+        // First, so a note question about a challenge does not end up in the rule for that challenge.
+        if (has(q, " note ", " notes ", "did we try", "have we tried")) {
+            return Optional.of(notes(q, data.getChallenges(), data.getNotes(), category));
+        }
         if (has(q, "badge", "achievement")) {
             return Optional.of(badges(q, data.getGame()));
         }
@@ -106,9 +115,9 @@ public class RuleBasedAssistant implements Assistant {
         List<Challenge> challenges = data.getChallenges().stream()
                 .filter(c -> category.isEmpty() || c.category() == category.get())
                 .toList();
-        String scope = category.map(c -> c.name().toLowerCase(Locale.ROOT) + " ").orElse("");
+        String scope = scope(category);
 
-        Optional<Challenge> named = challenges.stream().filter(c -> q.contains(" " + normalise(c.name()) + " ")).findFirst();
+        Optional<Challenge> named = named(q, challenges);
         if (named.isPresent()) {
             return Optional.of(about(named.get()));
         }
@@ -132,7 +141,54 @@ public class RuleBasedAssistant implements Assistant {
         if (has(q, "solved", "finished", "completed", " done ")) {
             return Optional.of(list(challenges, SOLVED, scope, "solved"));
         }
+        // Last, so it never takes a question away from a more specific rule.
+        if (has(q, "summary", "summari", "recap", "how did the event", "how did the ctf", "how did it go",
+                "how did we do")) {
+            return Optional.of(summary(data.getProgress(), data.getChallenges()));
+        }
         return Optional.empty();
+    }
+
+    private static String notes(String q, List<Challenge> challenges, Map<Long, String> notes,
+            Optional<Category> category) {
+        Optional<Challenge> named = named(q, challenges);
+        if (named.isPresent()) {
+            String note = notes.get(named.get().id());
+            return note == null ? named.get().name() + " has no note."
+                    : "Note on %s:\n%s".formatted(named.get().name(), note);
+        }
+        if (!has(q, "which", "have notes", "have a note", "any notes", "all notes", "all the notes")) {
+            return "I do not know which challenge you mean. Use its full name, or ask which challenges have notes.";
+        }
+        String names = challenges.stream()
+                .filter(c -> notes.containsKey(c.id()) && (category.isEmpty() || c.category() == category.get()))
+                .map(c -> "- " + c.name())
+                .collect(Collectors.joining("\n"));
+        return names.isEmpty() ? "No " + scope(category) + "challenges have a note."
+                : "Challenges with a note:\n" + names;
+    }
+
+    private static String summary(Progress progress, List<Challenge> challenges) {
+        Progress.Point latest = progress.points().getLast();
+        List<Challenge> solved = challenges.stream().filter(c -> c.status() == SOLVED).toList();
+        String totals = "The team has %d of %d points and solved %d of %d challenges.".formatted(latest.solvedPoints(),
+                progress.totalPoints(), solved.size(), challenges.size());
+        if (latest.solvedPoints() == 0) {
+            return totals;
+        }
+        Map<String, Integer> byPlayer = solved.stream().filter(c -> Objects.nonNull(c.assignee()))
+                .collect(Collectors.groupingBy(Challenge::assignee, Collectors.summingInt(Challenge::points)));
+        return totals + "\n" + best("Best category", latest.solvedByCategory())
+                + (byPlayer.isEmpty() ? "" : "\n" + best("Top solver", byPlayer));
+    }
+
+    /** The entry with the most points; a tie names everyone who has that many. */
+    private static <K> String best(String label, Map<K, Integer> points) {
+        int most = points.values().stream().mapToInt(Integer::intValue).max().orElseThrow();
+        List<String> names = points.entrySet().stream().filter(e -> e.getValue() == most)
+                .map(e -> e.getKey().toString()).sorted().toList();
+        return "%s: %s with %d points%s.".formatted(label, String.join(" and ", names), most,
+                names.size() == 1 ? "" : " each");
     }
 
     private static String recent(List<Activity> activities) {
@@ -323,6 +379,15 @@ public class RuleBasedAssistant implements Assistant {
         if (has(q, " forensic")) return Optional.of(Category.FORENSICS);
         if (has(q, " misc ", " miscellaneous ")) return Optional.of(Category.MISC);
         return Optional.empty();
+    }
+
+    /** The first challenge whose full name is in the question. */
+    private static Optional<Challenge> named(String q, List<Challenge> challenges) {
+        return challenges.stream().filter(c -> q.contains(" " + normalise(c.name()) + " ")).findFirst();
+    }
+
+    private static String scope(Optional<Category> category) {
+        return category.map(c -> c.name().toLowerCase(Locale.ROOT) + " ").orElse("");
     }
 
     private static boolean has(String q, String... words) {

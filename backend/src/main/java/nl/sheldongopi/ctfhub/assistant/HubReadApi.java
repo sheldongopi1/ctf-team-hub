@@ -2,6 +2,7 @@ package nl.sheldongopi.ctfhub.assistant;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
@@ -17,7 +18,7 @@ import nl.sheldongopi.ctfhub.progress.Progress;
 import nl.sheldongopi.ctfhub.progress.ProgressService;
 
 /**
- * The only door from an assistant to the hub data: five read-only functions. There is no
+ * The only door from an assistant to the hub data: six read-only functions. There is no
  * write method and no query language here, so an adapter cannot change or dig up anything else.
  */
 @Component
@@ -78,6 +79,12 @@ public class HubReadApi {
         public List<Activity> getActivity() {
             used.add("getActivity");
             return store.activity(eventId).stream().limit(EventStore.FEED_SIZE).toList();
+        }
+
+        /** Challenge id to note, only for challenges that have one. */
+        public Map<Long, String> getNotes() {
+            used.add("getNotes");
+            return store.notes(eventId);
         }
 
         public List<String> used() {
