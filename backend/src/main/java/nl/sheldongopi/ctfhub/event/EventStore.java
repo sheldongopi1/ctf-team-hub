@@ -24,6 +24,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import nl.sheldongopi.ctfhub.ApiErrors;
 import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.activity.Activity.Kind;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
@@ -32,6 +35,7 @@ import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
 import nl.sheldongopi.ctfhub.challenge.Note;
+import nl.sheldongopi.ctfhub.challenge.NoteText;
 
 /**
  * Keeps all hub data in memory, filled with invented demo data at startup. Everything is lost
@@ -51,6 +55,8 @@ public class EventStore {
     static final Duration MAX_EVENT_LENGTH = Duration.ofDays(7);
     // Far above any real event, but stops a typo from wrecking the capacity numbers.
     static final double MAX_HOURS_SPENT = 1000;
+    // Checks a loaded file against the same annotations as the request bodies.
+    private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
     private final Clock clock;
     private final List<CtfEvent> events;
@@ -190,6 +196,7 @@ public class EventStore {
         if (!complete) {
             throw new IllegalArgumentException("The file is damaged: an entry misses a field.");
         }
+        checkValues(newEvents, newPlayers, newChallenges, newNotes);
 
         events.clear();
         events.addAll(newEvents);
@@ -213,6 +220,68 @@ public class EventStore {
         }
         lastEventId = eventIds.stream().mapToLong(Long::longValue).max().orElseThrow();
         changed();
+    }
+
+    /** Refuses a loaded value that the endpoints would refuse too, and names the entry it is in. */
+    private void checkValues(List<CtfEvent> newEvents, List<Player> newPlayers, List<Challenge> newChallenges,
+            Map<Long, String> newNotes) {
+        for (CtfEvent e : newEvents) {
+            checkEntry("Event", e.id(), e.name(), () -> {
+                EventDetails details = new EventDetails(e.name(), e.start(), e.end());
+                checkFields("eventDetails", details);
+                checkPeriod(details);
+            });
+        }
+        for (Player p : newPlayers) {
+            checkEntry("Player", p.name(), p.name(),
+                    () -> checkFields("playerHours", new PlayerHours(p.availableHours())));
+        }
+        for (Challenge c : newChallenges) {
+            checkEntry("Challenge", c.id(), c.name(), () -> {
+                checkFields("challengeDetails",
+                        new ChallengeDetails(c.name(), c.category(), c.points(), c.estimateHours()));
+                ChallengeUpdate board = new ChallengeUpdate(c.status(), c.assignee(), c.hoursSpent(), c.firstBlood());
+                checkFields("challengeUpdate", board);
+                checkUpdate(board, newPlayers);
+                // Only for the board rules it throws on; the loaded challenge stays as it is.
+                c.apply(board, clock.instant());
+                // A note of an unknown challenge is dropped, so only these can end up in the hub.
+                String note = newNotes.get(c.id());
+                if (note != null) {
+                    checkFields("noteText", new NoteText(note));
+                }
+            });
+        }
+    }
+
+    private static void checkEntry(String kind, Object id, String name, Runnable check) {
+        try {
+            check.run();
+        } catch (IllegalArgumentException e) {
+            Object entry = name.isBlank() ? id : name;
+            throw new IllegalArgumentException("%s %s: %s".formatted(kind, entry, e.getMessage()));
+        }
+    }
+
+    private static void checkFields(String body, Object values) {
+        String wrong = VALIDATOR.validate(values).stream()
+                .map(violation -> ApiErrors.fieldText(body, violation.getPropertyPath().toString()))
+                .distinct()
+                .sorted()
+                .collect(Collectors.joining(" "));
+        if (!wrong.isEmpty()) {
+            throw new IllegalArgumentException(wrong);
+        }
+    }
+
+    /** The checks on an update that the annotations of {@link ChallengeUpdate} cannot express. */
+    private static void checkUpdate(ChallengeUpdate update, List<Player> team) {
+        if (update.assignee() != null && team.stream().noneMatch(p -> p.name().equals(update.assignee()))) {
+            throw new IllegalArgumentException("Unknown player: " + update.assignee());
+        }
+        if (update.hoursSpent() > MAX_HOURS_SPENT) {
+            throw new IllegalArgumentException(ApiErrors.fieldText("challengeUpdate", "hoursSpent"));
+        }
     }
 
     /** Called at the end of every successful change, inside the same synchronized step. */
@@ -401,12 +470,7 @@ public class EventStore {
         if (current == null) {
             return Optional.empty();
         }
-        if (update.assignee() != null && players.stream().noneMatch(p -> p.name().equals(update.assignee()))) {
-            throw new IllegalArgumentException("Unknown player: " + update.assignee());
-        }
-        if (update.hoursSpent() > MAX_HOURS_SPENT) {
-            throw new IllegalArgumentException("Hours spent must be a number from 0 to 1000.");
-        }
+        checkUpdate(update, players);
         Instant now = clock.instant();
         Challenge updated = current.apply(update, now);
         challenges.put(challengeId, updated);

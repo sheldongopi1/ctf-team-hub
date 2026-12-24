@@ -139,6 +139,18 @@ class ApiErrorsTest {
                         "Check the value of \"events[0].id\"."));
     }
 
+    @Test
+    void sloppyJsonIsRefused() throws Exception {
+        String challenges = "/api/events/1/challenges";
+        check(new Case("POST", challenges, DETAILS.replace("150", "1.7"), 400, POINTS),
+                new Case("POST", challenges, DETAILS.replace("150", "150.0"), 400, POINTS),
+                new Case("PUT", "/api/challenges/5/details", DETAILS.replace("150", "1.7"), 400, POINTS),
+                new Case("POST", challenges, DETAILS.replace("\"WEB\"", "1"), 400, CATEGORY),
+                new Case("POST", challenges, DETAILS.replace("\"WEB\"", "\"1\""), 400, CATEGORY),
+                new Case("PUT", "/api/challenges/10", UPDATE.replace("\"OPEN\"", "0"), 400, STATUS),
+                new Case("PUT", "/api/challenges/10", UPDATE.replace("\"OPEN\"", "\"0\""), 400, STATUS));
+    }
+
     /** Sends each request and checks at the end that the whole store is still the same. */
     private void check(Case... cases) throws Exception {
         String before = state();

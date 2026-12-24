@@ -96,6 +96,29 @@ class HubStateApiTest {
         mvc.perform(get("/api/state")).andExpect(content().json(before, JsonCompareMode.STRICT));
     }
 
+    @Test
+    void aFileWithAnImpossibleValueSaysWhich() throws Exception {
+        String before = state();
+
+        refused(SMALL.replace("\"points\": 100", "\"points\": 5000"),
+                "Challenge Loaded one: Points must be a number from 1 to 1000.");
+        refused(SMALL.replace("\"points\": 100", "\"points\": 1.7"), "Check the value of \"challenges[0].points\".");
+        refused(SMALL.replace("\"WEB\"", "1"), "Check the value of \"challenges[0].category\".");
+        refused(SMALL.replace("\"availableHours\": 5", "\"availableHours\": 1e999"),
+                "Player Robin: Available hours must be a number from 0 to 48.");
+
+        mvc.perform(get("/api/state")).andExpect(content().json(before, JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void wholeAndDecimalHoursAreAccepted() throws Exception {
+        for (String hours : new String[] { "2", "2.0", "0.5" }) {
+            mvc.perform(put("/api/challenges/5/details").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"name\":\"N\",\"category\":\"WEB\",\"points\":150,\"estimateHours\":" + hours + "}"))
+                    .andExpect(status().isOk());
+        }
+    }
+
     private String state() throws Exception {
         return mvc.perform(get("/api/state")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     }

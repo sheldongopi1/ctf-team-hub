@@ -43,6 +43,11 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
             Map.entry("noteText.text", "A note must be text of at most 2000 characters."),
             Map.entry("question.question", "Ask a question of at most 500 characters."));
 
+    /** Also for a value that does not arrive as a request of its own, such as one from a loaded file. */
+    public static String fieldText(String body, String field) {
+        return FIELDS.getOrDefault(body + "." + field, "Check the value of \"" + field + "\".");
+    }
+
     /** A broken board rule becomes a 400 with the reason in "detail". */
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail brokenRule(IllegalArgumentException e) {
@@ -53,8 +58,7 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException e,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         String detail = e.getBindingResult().getFieldErrors().stream()
-                .map(error -> FIELDS.getOrDefault(error.getObjectName() + "." + error.getField(),
-                        "Check the value of \"" + error.getField() + "\"."))
+                .map(error -> fieldText(error.getObjectName(), error.getField()))
                 .distinct()
                 .sorted()
                 .collect(Collectors.joining(" "));

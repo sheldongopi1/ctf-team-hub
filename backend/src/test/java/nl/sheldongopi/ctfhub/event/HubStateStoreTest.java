@@ -18,7 +18,9 @@ import org.junit.jupiter.api.Test;
 import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
+import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
+import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
 
 class HubStateStoreTest {
 
@@ -156,6 +158,80 @@ class HubStateStoreTest {
                 new HubState(1, List.of(EVENT), List.of(PLAYER), null, null, withGap)));
 
         assertThat(store.exportState()).isEqualTo(before);
+    }
+
+    @Test
+    void theDemoStateLoadsAgain() {
+        HubState exported = store.exportState();
+
+        store.importState(exported);
+
+        assertThat(store.exportState()).isEqualTo(exported);
+    }
+
+    @Test
+    void everythingTheHubCanProduceLoadsAgain() {
+        // The limits themselves, and an event in the past.
+        Instant past = NOW.minus(Duration.ofDays(400));
+        long week = store.addEvent(new EventDetails("e".repeat(60), past, past.plus(Duration.ofDays(7)))).id();
+        store.editEvent(2, new EventDetails("Renamed", past, past.plusSeconds(1)));
+        long most = store.add(week, new ChallengeDetails("c".repeat(80), Category.MISC, 1000, 48)).orElseThrow().id();
+        store.edit(1, new ChallengeDetails("Edited", Category.PWN, 1, 0.01));
+        store.update(most, new ChallengeUpdate(Status.IN_PROGRESS, "Maya", 1000, false));
+        store.update(most, new ChallengeUpdate(Status.SOLVED, "Maya", 1000, true));
+        store.update(10, new ChallengeUpdate(Status.STUCK, null, 0, false));
+        store.update(5, new ChallengeUpdate(Status.OPEN, null, 0.5, false));
+        store.setNote(most, " " + "n".repeat(2000) + " ");
+        store.setNote(8, "");
+        store.setAvailableHours("Maya", 0);
+        store.setAvailableHours("Jax", 48);
+        store.delete(11);
+        store.deleteEvent(1);
+        HubState exported = store.exportState();
+
+        EventStore other = newStore();
+        other.importState(exported);
+
+        assertThat(other.exportState()).isEqualTo(exported);
+    }
+
+    @Test
+    void aValueTheHubWouldRefuseRefusesTheWholeFile() {
+        List<CtfEvent> events = List.of(EVENT);
+        List<Player> players = List.of(PLAYER);
+        String points = "Points must be a number from 1 to 1000.";
+        String estimate = "The estimate must be more than 0 and at most 48 hours.";
+        String spent = "Hours spent must be a number from 0 to 1000.";
+
+        refused(state(List.of(new CtfEvent(40, " ", NOW, NOW.plusSeconds(1))), players, null),
+                "Event 40: Give the event a name of at most 60 characters.");
+        refused(state(List.of(new CtfEvent(40, "Back", NOW, NOW)), players, null),
+                "Event Back: The end must be after the start.");
+        refused(state(List.of(new CtfEvent(40, "Long", NOW, NOW.plus(Duration.ofDays(8)))), players, null),
+                "Event Long: An event can last at most 7 days.");
+        refused(state(events, List.of(new Player("Robin", 49)), null),
+                "Player Robin: Available hours must be a number from 0 to 48.");
+        refused(state(events, players, List.of(challenge(1, 40),
+                loaded("Baby RSA", 0, 2, Status.OPEN, null, 0))), "Challenge Baby RSA: " + points);
+        refused(state(events, players, List.of(loaded(" ", 1, 2, Status.OPEN, null, 0))),
+                "Challenge 2: Give the challenge a name of at most 80 characters.");
+        refused(state(events, players, List.of(loaded("Baby RSA", 1001, 49, Status.OPEN, null, 0))),
+                "Challenge Baby RSA: " + points + " " + estimate);
+        refused(state(events, players, List.of(loaded("Baby RSA", 1, 2, Status.OPEN, null, -1))),
+                "Challenge Baby RSA: " + spent);
+        refused(state(events, players, List.of(loaded("Baby RSA", 1, 2, Status.OPEN, null, 1000.5))),
+                "Challenge Baby RSA: " + spent);
+        refused(state(events, players, List.of(loaded("Baby RSA", 1, 2, Status.STUCK, "Mallory", 0))),
+                "Challenge Baby RSA: Unknown player: Mallory");
+        refused(state(events, players, List.of(loaded("Baby RSA", 1, 2, Status.SOLVED, null, 0))),
+                "Challenge Baby RSA: Pick an assignee before setting this status");
+        refused(new HubState(1, events, players, List.of(challenge(1, 40)), Map.of(1L, "n".repeat(2001)), null),
+                "Challenge Loaded one: A note must be text of at most 2000 characters.");
+    }
+
+    private static Challenge loaded(String name, int points, double estimate, Status status, String assignee,
+            double spent) {
+        return new Challenge(2, 40, name, Category.CRYPTO, points, status, assignee, estimate, spent, null, false);
     }
 
     private void refused(HubState state, String message) {
