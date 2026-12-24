@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -13,6 +15,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,11 +58,13 @@ class StateFile {
         if (Files.notExists(file)) {
             LOG.info("No state file yet at {}; starting with the demo data.", file);
             keepOrphanedBackup();
+            removeLeftovers();
             return;
         }
         try {
             loader.accept(mapper.readValue(Files.readAllBytes(file), HubState.class));
             LOG.info("Loaded the state from {}.", file);
+            removeLeftovers();
         } catch (IOException | RuntimeException e) {
             switchOff("The state file could not be read at start, so nothing is saved. See the server log.");
             LOG.warn("Cannot use the state file {}, starting with the demo data. "
@@ -87,9 +92,41 @@ class StateFile {
         }
     }
 
+    /**
+     * A crash during a save leaves its temporary file behind. Only names that {@link #write} makes
+     * are removed. Not called for an unreadable file: then nothing next to it is touched.
+     */
+    private void removeLeftovers() {
+        Pattern ours = Pattern.compile("(%s|%s)\\.\\d+\\.tmp".formatted(
+                Pattern.quote(file.getFileName().toString()), Pattern.quote(backup.getFileName().toString())));
+        try (DirectoryStream<Path> siblings = Files.newDirectoryStream(file.getParent())) {
+            for (Path sibling : siblings) {
+                if (ours.matcher(sibling.getFileName().toString()).matches()
+                        && Files.isRegularFile(sibling, LinkOption.NOFOLLOW_LINKS)) {
+                    delete(sibling);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // Only tidying up; a folder that is not there yet has nothing to remove.
+        }
+    }
+
+    private static void delete(Path leftover) {
+        try {
+            Files.delete(leftover);
+        } catch (IOException e) {
+            // It does no harm, and the next start tries again.
+        }
+    }
+
     private void switchOff(String why) {
         off = true;
         lastError = why;
+    }
+
+    /** @return true when the last save failed and another try can help */
+    boolean failed() {
+        return !off && lastError != null;
     }
 
     StateStatus status() {
@@ -131,7 +168,8 @@ class StateFile {
 
     private void write(Path target, byte[] bytes) throws IOException {
         // In the same folder, so the move does not cross file systems.
-        Path temporary = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".tmp");
+        // The dot sets the random part apart, so leftovers can be told from other files.
+        Path temporary = Files.createTempFile(target.getParent(), target.getFileName() + ".", ".tmp");
         try {
             try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
                 ByteBuffer buffer = ByteBuffer.wrap(bytes);

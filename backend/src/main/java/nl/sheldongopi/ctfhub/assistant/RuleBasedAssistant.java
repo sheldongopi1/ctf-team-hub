@@ -19,7 +19,9 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.assistant.HubReadApi.RunningTimer;
@@ -333,8 +335,10 @@ public class RuleBasedAssistant implements Assistant {
     /** The answer to a question of the given shape about a player who is known to exist. */
     private String playerAnswer(Pattern shape, String name, Optional<Category> category, Session data) {
         if (shape == TIME || shape == OVERLOAD) {
+            // The player can be removed between the look-up of the name and this one.
             Line line = data.getCapacity().players().stream().filter(l -> l.name().equals(name)).findFirst()
-                    .orElseThrow();
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                            "Player " + name + " does not exist."));
             return shape == TIME ? hoursLeft(line) : overload(line);
         }
         List<Challenge> challenges = data.getChallenges().stream()

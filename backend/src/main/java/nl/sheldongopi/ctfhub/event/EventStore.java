@@ -21,12 +21,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import jakarta.validation.Validation;
@@ -65,6 +67,7 @@ public class EventStore {
     static final int MAX_PLAYERS = 100;
     // New ids count up from the highest loaded one, so a huge one would wrap around.
     static final long MAX_ID = 1_000_000_000;
+    static final long SAVE_RETRY_SECONDS = 30;
     // Checks a loaded file against the same annotations as the request bodies.
     private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
@@ -330,6 +333,16 @@ public class EventStore {
                 checkFields("playerHours", new PlayerHours(p.availableHours()));
             });
         }
+        // Only the team: a removed player is history and cannot be picked or addressed any more.
+        Set<String> names = new HashSet<>();
+        for (Player p : newPlayers) {
+            checkEntry("Player", p.name(), p.name(), () -> {
+                checkFields("playerName", new PlayerName(p.name()));
+                if (!names.add(nameKey(p.name()))) {
+                    throw new IllegalArgumentException("This name is in the file twice.");
+                }
+            });
+        }
         for (Challenge c : newChallenges) {
             checkEntry("Challenge", c.id(), c.name(), () -> {
                 checkFields("challengeDetails",
@@ -340,6 +353,10 @@ public class EventStore {
                 checkUpdate(board, c.status() == Status.SOLVED ? newKnown : newPlayers);
                 // Only for the board rules it throws on; the loaded challenge stays as it is.
                 c.apply(board, clock.instant());
+                // The progress chart would count it as solved.
+                if (c.status() != Status.SOLVED && c.solvedAt() != null) {
+                    throw new IllegalArgumentException("Only a solved challenge has a solve time.");
+                }
                 // The milestones are put in order by this time.
                 if (c.status() == Status.SOLVED && c.solvedAt() == null) {
                     throw new IllegalArgumentException("The solve misses its time.");
@@ -435,6 +452,14 @@ public class EventStore {
     private void changed() {
         if (stateFile != null) {
             stateFile.save(exportState());
+        }
+    }
+
+    /** Without this, a failed save of the last change of the night would be lost at a restart. */
+    @Scheduled(initialDelay = SAVE_RETRY_SECONDS, fixedDelay = SAVE_RETRY_SECONDS, timeUnit = TimeUnit.SECONDS)
+    synchronized void retrySave() {
+        if (stateFile != null && stateFile.failed()) {
+            changed();
         }
     }
 
@@ -574,6 +599,10 @@ public class EventStore {
         Challenge challenge = challenges.get(challengeId);
         if (challenge == null) {
             return Optional.empty();
+        }
+        // Refused like any name that is not on the team, but with a text that does not end in nothing.
+        if (player != null && player.isBlank()) {
+            throw new IllegalArgumentException("The player name is empty. Pick a player, or leave it out.");
         }
         checkPlayer(player, players);
         if (challenge.status() == Status.SOLVED) {

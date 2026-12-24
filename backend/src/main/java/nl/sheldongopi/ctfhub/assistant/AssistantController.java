@@ -33,13 +33,23 @@ public class AssistantController {
 
     @PostMapping
     public Answer ask(@PathVariable long eventId, @Valid @RequestBody Question question) {
-        if (store.event(eventId).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event " + eventId + " does not exist.");
-        }
+        requireEvent(eventId);
         String asker = question.asker() == null || question.asker().isBlank() ? null : question.asker();
         if (asker != null && store.players().stream().noneMatch(p -> p.name().equals(asker))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ApiErrors.fieldText("question", "asker"));
         }
-        return assistant.ask(eventId, question.question(), asker);
+        try {
+            return assistant.ask(eventId, question.question(), asker);
+        } catch (RuntimeException e) {
+            // The event can be deleted while the answer is being made; that is a 404, not a 500.
+            requireEvent(eventId);
+            throw e;
+        }
+    }
+
+    private void requireEvent(long eventId) {
+        if (store.event(eventId).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event " + eventId + " does not exist.");
+        }
     }
 }
