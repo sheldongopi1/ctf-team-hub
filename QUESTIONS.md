@@ -320,6 +320,17 @@ Round eight is built, browser-checked and pushed. What to know:
 - **Card changes are now announced to screen readers** (before, only solves and first bloods).
 - **"My work" clears the board filter** when you click a challenge that the filter hides.
 
+### Q19. Round nine (24 Dec 2026)
+
+- **A panel that fails to load says so itself** (R34, building) with "Try again", and the
+  other panels stay. Pick: build; the goal asks for error states, and one failing request
+  should not blank the page. Case against: more state in `app.ts`.
+- **The summary shows estimates against reality, and numbers per player and category**
+  (R35, building). Pick: build; it is what a team wants to learn after a CTF.
+  Case against: per-player numbers can feel like a ranking; the leaderboard already is one.
+- **Board filter by assignee and "hide solved", remembered per event** (R36, building).
+  Pick: build. Case against: more controls in a bar that is already full on a phone.
+
 ## Answered
 
 (none yet)

@@ -198,6 +198,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R31 | "My work" panel for the player at "I am" (Q18) | new `my-work-panel.*`, `app.*` | done |
 | R32 | Add several challenges at once (Q18) | `EventController`, `EventStore`, `admin-panel.*`, new `bulk-challenges.*` | done |
 | R33 | Undo the last change to a card (Q18) | new `undo-bar.*`, `app.*` | done |
+| R34 | A panel that fails to load says so itself (Q19) | `app.*`, `panel-section.*`, new `panel-failure.*` | builder |
+| R35 | Summary: estimates against reality, per player, per category (Q19) | `event-summary.*` | builder |
+| R36 | Board filter by assignee and hide solved, remembered (Q19) | `board-filter.*`, `app.*` | builder |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.
