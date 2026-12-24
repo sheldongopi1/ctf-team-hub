@@ -38,6 +38,8 @@ npx ng test --watch=false
 npm run build
 ```
 
+**Frontend tests and the cache.** Vitest's file cache is off (`fsModuleCache: false` in `frontend/vitest-base.config.mts`, loaded through `runnerConfig` in `angular.json`) and must stay off. Vitest keys that cache on the source file on disk, while Angular runs the bundle it builds in memory: after a change in `app.ts`, the tests kept running the old code and passed. This holds for `npx ng test` and `npm test` alike. A `node_modules/.vitest-cache` folder left from before is ignored and can be deleted. On a branch without this setting, delete that folder before every test run.
+
 `./mvnw test` also runs the AI eval set with the rule-based assistant (see [tests/ai_eval/README.md](tests/ai_eval/README.md)). GitHub Actions runs lint, tests and the frontend build on every push and pull request.
 
 ### Smoke test of a running hub
