@@ -55,3 +55,9 @@ button {
   border-radius: 999px;
   cursor: pointer;
 }
+
+/* Beside its label text a select may shrink, so a long player name cannot widen the page. */
+select {
+  min-width: 0;
+  flex: 0 1 auto;
+}

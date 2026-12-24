@@ -277,3 +277,9 @@ input:not([type='checkbox']) {
     height: 1.5rem;
   }
 }
+
+/* A select is as wide as its longest option: a 40-character player name must not widen the page. */
+label,
+select {
+  max-width: 100%;
+}
