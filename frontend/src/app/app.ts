@@ -447,12 +447,73 @@ export class App {
       }
       return;
     }
-    const eventId = this.selectedEventId();
-    if (eventId === null || document.hidden || this.fieldFocused()) {
+    if (document.hidden || this.fieldFocused()) {
       return;
     }
-    this.reload(eventId);
-    this.refreshPlayers();
+    const eventId = this.selectedEventId();
+    // Without any event there is no board, but one can still be added elsewhere.
+    if (eventId !== null) {
+      this.reload(eventId);
+      this.refreshPlayers();
+    }
+    this.refreshEvents();
+  }
+
+  /** The admin's own changes to the events that wait for the server. */
+  private changingEvents = 0;
+
+  /** Takes over events that were added, changed or deleted in another tab or browser. */
+  private refreshEvents(): void {
+    // The page's own load is on its way, and decides which event to open.
+    if (this.eventsAsked && !this.eventsAsked.closed) {
+      return;
+    }
+    const known = this.events();
+    const selected = this.selectedEventId();
+    this.latest('events', 0, this.hub.getEvents()).subscribe({
+      next: (events) => {
+        // Old news after a change or a switch made here, and it could undo one on its way.
+        // An open picker is not disturbed. The next refresh asks again.
+        if (
+          this.events() !== known ||
+          this.selectedEventId() !== selected ||
+          this.changingEvents > 0 ||
+          this.fieldFocused()
+        ) {
+          return;
+        }
+        this.takeEvents(events);
+      },
+      // Silent: the board reports a backend that is away.
+      error: () => {},
+    });
+  }
+
+  private takeEvents(events: CtfEvent[]): void {
+    // The same list would re-render the picker and all that follows from the event.
+    if (JSON.stringify(events) === JSON.stringify(this.events())) {
+      return;
+    }
+    const current = this.selectedEvent();
+    this.events.set(events);
+    if (events.some((e) => e.id === this.selectedEventId())) {
+      return;
+    }
+    // The card or undo button with the focus is about to go.
+    if (document.activeElement?.closest('app-challenge-card, app-undo-bar')) {
+      this.parkFocus();
+    }
+    const next = pickEvent(events, Date.now());
+    if (next) {
+      this.selectEvent(next.id);
+    } else {
+      this.selectedEventId.set(null);
+      this.clearEvent();
+    }
+    if (current) {
+      const now = next ? ` You are now on ${next.name}.` : '';
+      this.warn(`${current.name} was deleted.${now}`);
+    }
   }
 
   /** Asks the backend for the board and its numbers again, keeping what is on screen meanwhile. */
@@ -473,9 +534,18 @@ export class App {
           this.error.set('');
         }
       },
-      error: (response: HttpErrorResponse) => this.loadFailed(response, eventId),
+      error: (response: HttpErrorResponse) => this.boardFailed(response, eventId),
     });
     this.loadNumbers(eventId, celebrateGains);
+  }
+
+  private boardFailed(response: HttpErrorResponse, eventId: number): void {
+    // Deleted elsewhere: the backend is fine, and the list of events says where to go.
+    if (response.status === 404 && eventId === this.selectedEventId()) {
+      this.refreshEvents();
+      return;
+    }
+    this.loadFailed(response, eventId);
   }
 
   /** A board or panel did not arrive. */
@@ -496,7 +566,7 @@ export class App {
   private notesFailed(response: HttpErrorResponse, eventId: number): void {
     if (isConnectionFailure(response)) {
       this.loadFailed(response);
-    } else if (this.selectedEventId() === eventId && !this.error()) {
+    } else if (response.status !== 404 && this.selectedEventId() === eventId && !this.error()) {
       // A board that failed too is the bigger news, and "the board still works" would be untrue.
       // Nor may it replace why a save was refused; the next refresh says it again.
       this.error.set(NOTES_FAILED);
@@ -611,8 +681,7 @@ export class App {
     }
     this.addingEvent = true;
     this.error.set('');
-    this.hub
-      .createEvent(details)
+    this.changeEvents(this.hub.createEvent(details))
       .pipe(finalize(() => (this.addingEvent = false)))
       .subscribe({
         next: (added) => {
@@ -623,6 +692,12 @@ export class App {
         error: (response: HttpErrorResponse) =>
           this.saveFailed(response, details.name, 'could not add the event'),
       });
+  }
+
+  /** Marks an own change to the events, so a refresh does not get in its way. */
+  private changeEvents<T>(request: Observable<T>): Observable<T> {
+    this.changingEvents++;
+    return request.pipe(finalize(() => this.changingEvents--));
   }
 
   protected startTimer(challenge: Challenge): void {
@@ -874,7 +949,7 @@ export class App {
       return;
     }
     this.error.set('');
-    this.hub.updateEvent(eventId, details).subscribe({
+    this.changeEvents(this.hub.updateEvent(eventId, details)).subscribe({
       next: (saved) => {
         this.events.update((events) => events.map((e) => (e.id === saved.id ? saved : e)));
         this.announcement.set(`${saved.name} saved.`);
@@ -895,7 +970,7 @@ export class App {
       return;
     }
     this.error.set('');
-    this.hub.deleteEvent(event.id).subscribe({
+    this.changeEvents(this.hub.deleteEvent(event.id)).subscribe({
       next: () => {
         this.events.update((events) => events.filter((e) => e.id !== event.id));
         this.announcement.set(`${event.name} deleted.`);
@@ -948,7 +1023,7 @@ export class App {
       return;
     }
     this.error.set('');
-    this.hub.loadState(state).subscribe({
+    this.changeEvents(this.hub.loadState(state)).subscribe({
       next: () => {
         this.editing.set(null);
         this.announcement.set('State loaded from the file.');
@@ -1534,6 +1609,22 @@ export class App {
     const view = readView(eventId);
     this.chosenFilter.set(view.filter);
     this.sort.set(view.sort);
+    this.clearEvent();
+    this.latest('board', eventId, this.hub.getChallenges(eventId)).subscribe({
+      next: (challenges) => {
+        // Ignore the answer when the user already switched to another event.
+        if (this.selectedEventId() === eventId) {
+          this.challenges.set(challenges);
+          this.lastLoaded.set(new Date());
+        }
+      },
+      error: (response: HttpErrorResponse) => this.boardFailed(response, eventId),
+    });
+    this.loadNumbers(eventId);
+  }
+
+  /** Takes away everything that belongs to the event that is being left. */
+  private clearEvent(): void {
     this.challenges.set(null);
     this.capacity.set(null);
     this.progress.set(null);
@@ -1558,17 +1649,6 @@ export class App {
     this.hideUndoBar();
     // The banner is about the board that is being left.
     this.offline.set(false);
-    this.latest('board', eventId, this.hub.getChallenges(eventId)).subscribe({
-      next: (challenges) => {
-        // Ignore the answer when the user already switched to another event.
-        if (this.selectedEventId() === eventId) {
-          this.challenges.set(challenges);
-          this.lastLoaded.set(new Date());
-        }
-      },
-      error: (response: HttpErrorResponse) => this.loadFailed(response, eventId),
-    });
-    this.loadNumbers(eventId);
   }
 
   /** Capacity, progress, the game, the activity and the attention list follow from the board, so they load together. */

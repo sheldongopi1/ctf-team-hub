@@ -188,7 +188,7 @@ The board saves a card with the PATCH, so teammates who change different fields 
 - Run one backend instance: each instance has its own data.
 - The assistant is rule-based by default and only understands the question types it knows.
 - The check before overwriting a note happens in the page; the API keeps the last write.
-- An open page reads the players and the events only when it loads: reload it to see what somebody else added, renamed or removed there.
+- An open page asks for changes every 10 seconds, the players and events included; it waits while the tab is hidden or a field has the focus.
 - The API accepts a timer start up to 8 hours in the past, and it cannot tell whether that time was really worked.
 
 Not built yet: importing events from CTFtime, claiming a challenge so two people do not work on the same one, a writeup per challenge, team accounts, and deployment to AWS and Kubernetes.

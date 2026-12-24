@@ -134,9 +134,17 @@ const savingFine: HttpInterceptorFn = (request, next) =>
     ? of(new HttpResponse({ body: { file: false, lastSaved: null, lastError: null } }))
     : next(request);
 
-/** A refresh also asks for the players; outside the tests about them, nothing changed. */
-const samePlayers = (http: HttpTestingController, fixture: ComponentFixture<App>) =>
+const sameEvents = (http: HttpTestingController, fixture: ComponentFixture<App>) =>
+  http.expectOne('/api/events').flush(fixture.componentInstance['events']());
+
+/**
+ * A refresh also asks for the players and the events; outside the tests about them, nothing
+ * changed.
+ */
+const samePlayers = (http: HttpTestingController, fixture: ComponentFixture<App>) => {
   http.expectOne('/api/players').flush(fixture.componentInstance['players']());
+  sameEvents(http, fixture);
+};
 
 // The board filter is remembered in sessionStorage; no test may inherit another's choice.
 beforeEach(() => sessionStorage.clear());
@@ -1017,6 +1025,7 @@ describe('App', () => {
       http.expectOne('/api/events/1/activity').flush(activities);
       http.expectOne('/api/events/1/attention').flush([]);
       http.expectOne('/api/events/1/plan').flush(noPlan);
+      sameEvents(http, fixture);
       return http.expectOne('/api/players');
     };
     const pickMaya = async () => {
@@ -1107,6 +1116,179 @@ describe('App', () => {
       refresh().flush([sheldon, robin]);
       await fixture.whenStable();
       expect(el.querySelector('app-undo-bar')).toBeNull();
+    });
+  });
+
+  describe('events changed in another tab', () => {
+    const nebula = {
+      id: 1,
+      name: 'Nebula Nights CTF',
+      start: '2027-01-16T09:00:00Z',
+      end: '2027-01-17T09:00:00Z',
+    };
+    const winter = {
+      id: 2,
+      name: 'Winter Warmup CTF',
+      start: '2026-12-17T09:00:00Z',
+      end: '2026-12-17T21:00:00Z',
+    };
+    const gone = { status: 404, statusText: 'Not Found' };
+    const deleted = 'Nebula Nights CTF was deleted. You are now on Winter Warmup CTF.';
+    const picker = () => el.querySelector<HTMLSelectElement>('.event-picker')!;
+    const names = () => [...picker().options].map((o) => o.text.trim());
+    const notice = () => el.querySelector('app-page-notice')?.textContent;
+    const alert = () => el.querySelector('[role=alert]')?.textContent;
+
+    const flushNumbers = (id = 1) => {
+      http.expectOne(`/api/events/${id}/capacity`).flush(capacity);
+      http.expectOne(`/api/events/${id}/progress`).flush(progress(100));
+      http.expectOne(`/api/events/${id}/game`).flush(game);
+      http.expectOne(`/api/events/${id}/notes`).flush(notes);
+      http.expectOne(`/api/events/${id}/activity`).flush([]);
+      http.expectOne(`/api/events/${id}/attention`).flush([]);
+      http.expectOne(`/api/events/${id}/plan`).flush(noPlan);
+    };
+    const flushEvent = (id: number) => {
+      http.expectOne(`/api/events/${id}/challenges`).flush([]);
+      flushNumbers(id);
+    };
+    /** A refresh whose events request is left for the test to answer. */
+    const refresh = () => {
+      fixture.componentInstance.refresh();
+      http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Stack Smash', {})]);
+      flushNumbers();
+      http.expectOne('/api/players').flush(fixture.componentInstance['players']());
+      return http.expectOne('/api/events');
+    };
+
+    it('keeps the same list, and says nothing, when nothing changed', async () => {
+      const before = fixture.componentInstance['events']();
+
+      refresh().flush([nebula, winter]);
+      await fixture.whenStable();
+
+      expect(fixture.componentInstance['events']()).toBe(before);
+      expect(notice()).toBeUndefined();
+    });
+
+    it('updates the name and the countdown, adds new events and stays where it was', async () => {
+      const countdown = () => el.querySelector('app-event-countdown')?.textContent;
+      expect(countdown()).toContain('Starts in');
+
+      refresh().flush([
+        { ...nebula, name: 'Nebula II', start: '2000-01-01T00:00:00Z' },
+        winter,
+        { ...winter, id: 3, name: 'Spring CTF' },
+      ]);
+      await fixture.whenStable();
+
+      expect(names()).toEqual(['Nebula II', 'Winter Warmup CTF', 'Spring CTF']);
+      expect(picker().value).toBe('1');
+      expect(countdown()).toContain('Ends in');
+      expect(notice()).toBeUndefined();
+      expect(columns()[0]).toContain('Stack Smash');
+    });
+
+    it('switches when the event on screen is gone, and leaves nothing of it behind', async () => {
+      change('article[data-id="2"] .status', 'STUCK');
+      http.expectOne('/api/challenges/2').flush(challenge(2, 'Baby RSA', { status: 'STUCK' }));
+      flushNumbers();
+      fixture.componentInstance['editing'].set(challenge(3, 'Stack Smash', {}));
+      fixture.componentInstance['timers'].set({ 2: { startedAt: '', player: null } });
+
+      refresh().flush([winter]);
+      flushEvent(2);
+      await fixture.whenStable();
+
+      expect(picker().value).toBe('2');
+      expect(notice()).toContain(deleted);
+      expect(el.querySelector('app-undo-bar')).toBeNull();
+      expect(fixture.componentInstance['editing']()).toBeNull();
+      expect(fixture.componentInstance['timers']()).toEqual({});
+      expect(alert()).toBeUndefined();
+    });
+
+    it('asks for the events at once, and blames no backend, when the board is gone', async () => {
+      fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
+      http.expectOne('/api/events/1/challenges').flush({}, gone);
+      http.match((request) => request.url.startsWith('/api/events/1/'));
+      await fixture.whenStable();
+      expect(alert()).toBeUndefined();
+
+      http.expectOne('/api/events').flush([winter]);
+      flushEvent(2);
+      await fixture.whenStable();
+
+      expect(notice()).toContain(deleted);
+      expect(alert()).toBeUndefined();
+    });
+
+    it('keeps the error for a board that fails for another reason', async () => {
+      fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
+      http
+        .expectOne('/api/events/1/challenges')
+        .flush({}, { status: 500, statusText: 'Server Error' });
+      flushNumbers();
+      await fixture.whenStable();
+
+      expect(alert()).toContain('Is the backend running?');
+    });
+
+    it('shows no event when none is left, and opens one that is added later', async () => {
+      refresh().flush([]);
+      await fixture.whenStable();
+
+      expect(names()).toEqual([]);
+      expect(notice()).toContain('Nebula Nights CTF was deleted.');
+      expect(el.querySelector('article')).toBeNull();
+
+      fixture.componentInstance.refresh();
+      http.expectOne('/api/events').flush([winter]);
+      flushEvent(2);
+      await fixture.whenStable();
+
+      expect(picker().value).toBe('2');
+    });
+
+    it('ignores an answer that arrives after another event was picked', async () => {
+      const request = refresh();
+      change('.event-picker', '2');
+      flushEvent(2);
+
+      request.flush([nebula]);
+      await fixture.whenStable();
+
+      expect(names()).toHaveLength(2);
+      expect(picker().value).toBe('2');
+      expect(notice()).toBeUndefined();
+    });
+
+    it('does not let an answer undo an own change that is on its way', async () => {
+      const renamed = { ...nebula, name: 'Own name' };
+      fixture.componentInstance['saveEvent'](renamed);
+      const save = http.expectOne('/api/events/1');
+
+      // The server can already know the change; neither answer may get in first.
+      refresh().flush([winter]);
+      const late = refresh();
+      save.flush(renamed);
+      flushEvent(1);
+      late.flush([nebula, winter]);
+      await fixture.whenStable();
+
+      expect(names()).toEqual(['Own name', 'Winter Warmup CTF']);
+      expect(notice()).toBeUndefined();
+    });
+
+    it('changes and shows nothing when the events cannot be read', async () => {
+      refresh().flush({}, { status: 500, statusText: 'Server Error' });
+      await fixture.whenStable();
+
+      expect(names()).toHaveLength(2);
+      expect(alert()).toBeUndefined();
+      expect(notice()).toBeUndefined();
     });
   });
 
