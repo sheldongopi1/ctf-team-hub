@@ -10,14 +10,14 @@ const plan: Plan = {
       player: 'Sheldon',
       points: 450,
       estimateHours: 6,
-      reason: 'Sheldon has the most time left (7 h).',
+      reason: 'Sheldon has the most time free (6 h).',
     },
   ],
   leftOver: [
     {
       challengeId: 10,
       challenge: 'Stack Smash',
-      reason: 'Needs 5 h; nobody has that much left.',
+      reason: 'Needs 5 h; nobody has that much free.',
     },
   ],
 };
@@ -41,7 +41,7 @@ describe('PlanPanel', () => {
 
     const row = el.querySelector('.suggestions li')!;
     expect(row.querySelector('.who')?.textContent).toBe('Lattice Lunch → Sheldon');
-    expect(row.querySelector('.reason')?.textContent).toBe('Sheldon has the most time left (7 h).');
+    expect(row.querySelector('.reason')?.textContent).toBe('Sheldon has the most time free (6 h).');
     expect(el.querySelector('.empty')).toBeNull();
   });
 
@@ -50,7 +50,7 @@ describe('PlanPanel', () => {
 
     expect(el.querySelector('h3')?.textContent).toBe('Left over');
     expect(el.querySelector('.left-over li')?.textContent).toContain('Stack Smash');
-    expect(el.querySelector('.left-over li')?.textContent).toContain('nobody has that much left');
+    expect(el.querySelector('.left-over li')?.textContent).toContain('nobody has that much free');
   });
 
   it('says so when there is nothing to plan', async () => {

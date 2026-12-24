@@ -62,9 +62,10 @@ public class PlanService {
                 .sorted(bestValueFirst)
                 .toList();
 
-        // Remaining hours per player, going down with every suggestion.
+        // Free hours per player, going down with every suggestion. Work that is already theirs
+        // is subtracted first, or accepting a suggestion could plan more than somebody has left.
         Map<String, Double> left = new HashMap<>();
-        capacity.players().forEach(line -> left.put(line.name(), line.remainingHours()));
+        capacity.players().forEach(line -> left.put(line.name(), free(line)));
 
         List<Plan.Suggestion> suggestions = new ArrayList<>();
         List<Plan.LeftOver> leftOver = new ArrayList<>();
@@ -78,17 +79,17 @@ public class PlanService {
                     .min(bestPlayerFirst);
             if (pick.isEmpty()) {
                 leftOver.add(new Plan.LeftOver(c.id(), c.name(),
-                        "Needs %s h; nobody has that much left.".formatted(number(c.estimateHours()))));
+                        "Needs %s h; nobody has that much free.".formatted(number(c.estimateHours()))));
                 continue;
             }
             String player = pick.get().name();
             double hours = left.get(player);
             // Say so when the number differs from the capacity panel, so it can still be checked.
-            String after = hours < pick.get().remainingHours() ? " after the suggestions above" : "";
+            String after = hours < free(pick.get()) ? " after the suggestions above" : "";
             String reason = solvedSame(challenges, player, c.category())
-                    ? "%s has %s h left%s and solved a %s challenge before."
+                    ? "%s has %s h free%s and solved a %s challenge before."
                             .formatted(player, number(hours), after, c.category().name().toLowerCase(Locale.ROOT))
-                    : "%s has the most time left (%s h%s).".formatted(player, number(hours), after);
+                    : "%s has the most time free (%s h%s).".formatted(player, number(hours), after);
             suggestions.add(new Plan.Suggestion(c.id(), c.name(), player, c.points(), c.estimateHours(), reason));
             left.put(player, hours - c.estimateHours());
         }
@@ -105,5 +106,10 @@ public class PlanService {
         DecimalFormat format = new DecimalFormat("0.##", DecimalFormatSymbols.getInstance(Locale.ROOT));
         format.setRoundingMode(RoundingMode.HALF_UP);
         return format.format(value);
+    }
+
+    /** Hours somebody has left that are not yet taken by their own unsolved challenges. */
+    private static double free(Capacity.Line line) {
+        return line.remainingHours() - line.plannedHours();
     }
 }

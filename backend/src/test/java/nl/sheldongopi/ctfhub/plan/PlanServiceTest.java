@@ -59,10 +59,10 @@ class PlanServiceTest {
                 line("Maya", 6), line("Jax", 5));
 
         assertThat(result.suggestions()).containsExactly(
-                new Plan.Suggestion(1, "First", "Maya", 500, 4, "Maya has the most time left (6 h)."),
-                new Plan.Suggestion(2, "Second", "Jax", 300, 3, "Jax has the most time left (5 h)."));
+                new Plan.Suggestion(1, "First", "Maya", 500, 4, "Maya has the most time free (6 h)."),
+                new Plan.Suggestion(2, "Second", "Jax", 300, 3, "Jax has the most time free (5 h)."));
         assertThat(result.leftOver()).containsExactly(
-                new Plan.LeftOver(3, "Third", "Needs 3 h; nobody has that much left."));
+                new Plan.LeftOver(3, "Third", "Needs 3 h; nobody has that much free."));
     }
 
     @Test
@@ -70,8 +70,8 @@ class PlanServiceTest {
         var result = plan(NOW, List.of(open("First", 500, 4), open("Second", 100, 1.5)), line("Maya", 6));
 
         assertThat(result.suggestions()).extracting(Plan.Suggestion::reason).containsExactly(
-                "Maya has the most time left (6 h).",
-                "Maya has the most time left (2 h after the suggestions above).");
+                "Maya has the most time free (6 h).",
+                "Maya has the most time free (2 h after the suggestions above).");
     }
 
     @Test
@@ -84,7 +84,7 @@ class PlanServiceTest {
 
         assertThat(plan(NOW, challenges, line("Maya", 10), line("Noor", 6)).suggestions())
                 .extracting(Plan.Suggestion::reason)
-                .containsExactly("Noor has 6 h left and solved a crypto challenge before.");
+                .containsExactly("Noor has 6 h free and solved a crypto challenge before.");
     }
 
     @Test
@@ -114,7 +114,7 @@ class PlanServiceTest {
 
         assertThat(result.suggestions()).isEmpty();
         assertThat(result.leftOver()).containsExactly(
-                new Plan.LeftOver(1, "Huge", "Needs 6 h; nobody has that much left."));
+                new Plan.LeftOver(1, "Huge", "Needs 6 h; nobody has that much free."));
     }
 
     @Test
@@ -140,5 +140,17 @@ class PlanServiceTest {
                 .toList();
 
         assertThat(plan(NOW, challenges, line("Maya", 5))).isEqualTo(new Plan(List.of(), List.of()));
+    }
+
+    @Test
+    void workThatIsAlreadyTheirsIsNotPlannedTwice() {
+        // Maya has 6 h left, but 4 h of it is already taken by her own unsolved challenges.
+        Line maya = new Line("Maya", 10, 4, 4, 6, false);
+
+        var result = plan(NOW, List.of(open("Big", 500, 3), open("Small", 100, 2)), maya, line("Jax", 2.5));
+
+        assertThat(result.suggestions()).extracting(Plan.Suggestion::player).containsExactly("Jax");
+        assertThat(result.suggestions().getFirst().challenge()).isEqualTo("Small");
+        assertThat(result.leftOver()).extracting(Plan.LeftOver::challenge).containsExactly("Big");
     }
 }

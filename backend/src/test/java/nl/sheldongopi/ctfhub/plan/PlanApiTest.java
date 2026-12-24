@@ -39,14 +39,14 @@ class PlanApiTest {
                           "suggestions": [
                             {"challengeId": 12, "challenge": "Lattice Lunch", "player": "Sheldon",
                              "points": 450, "estimateHours": 6.0,
-                             "reason": "Sheldon has the most time left (7 h)."},
+                             "reason": "Sheldon has the most time free (6 h)."},
                             {"challengeId": 11, "challenge": "Crackme 1", "player": "Maya",
                              "points": 250, "estimateHours": 4.0,
-                             "reason": "Maya has the most time left (6 h)."}
+                             "reason": "Maya has the most time free (5.5 h)."}
                           ],
                           "leftOver": [
                             {"challengeId": 10, "challenge": "Stack Smash",
-                             "reason": "Needs 5 h; nobody has that much left."}
+                             "reason": "Needs 5 h; nobody has that much free."}
                           ]
                         }""", JsonCompareMode.STRICT));
     }
