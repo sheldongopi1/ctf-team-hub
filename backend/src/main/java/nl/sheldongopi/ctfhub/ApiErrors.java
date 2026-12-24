@@ -100,6 +100,10 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
             }
         }
         JacksonException.Reference first = e.getPath().getFirst();
+        if (first.from() == null) {
+            // The parser did not say which body it was reading; the path alone still helps.
+            return "Check the value of \"" + path + "\".";
+        }
         Class<?> body = first.from() instanceof Class<?> type ? type : first.from().getClass();
         String known = FIELDS.get(Character.toLowerCase(body.getSimpleName().charAt(0))
                 + body.getSimpleName().substring(1) + "." + path);
