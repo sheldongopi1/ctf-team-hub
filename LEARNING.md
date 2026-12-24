@@ -302,3 +302,11 @@
 - De rooktest vond meteen iets: een oude gebouwde pagina in de buildmap van de backend. Dat had geen enkele unittest kunnen zien.
 - Notities in de write-up staan als citaatblok, zodat tekst van een gebruiker de opbouw van het bestand niet kan breken.
 - Volgende keer zet ik gedeelde gegevens vanaf het begin op de server. De timer eerst in de browser bouwen en later verhuizen kostte een hele set tests.
+
+## Ronde vijftien: de timer overal bekend (24 december 2026)
+
+- De assistent, de aandachtslijst en de muurweergave kennen nu de lopende timers. Oplossen telt de tijd van de timer die de server teruggeeft, en de pagina opent op het event dat nu loopt.
+- De fout met dubbel getelde uren kwam doordat de pagina rekende met een kopie van tien seconden oud. De oplossing is eerst de server vragen en pas daarna rekenen.
+- De assistent valt terug op wie aan iets is toegewezen als er geen timer loopt. Zo krijgt een team dat geen timers gebruikt toch een bruikbaar antwoord.
+- De muurweergave heb ik gemeten op 1280 bij 720 met zes timers en een lange vastgezette melding. Schatten uit de stijlregels was niet genoeg om het zeker te weten.
+- Volgende keer bedenk ik bij een nieuw gegeven meteen wie het allemaal moet lezen, in plaats van dat een ronde later te ontdekken.

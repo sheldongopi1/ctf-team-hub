@@ -508,6 +508,37 @@ visit" in Activity (R51) and a write-up starter from the event summary (R52).
   and put each note in a quote block, so a "#" or a code fence in a note cannot break the file.
 - **Activity marker (R51):** a collapsed Activity panel still counts its entries as seen.
 
+### Q26. Round fifteen (24 Dec 2026)
+
+Built, checked in the browser and pushed: R53 to R55.
+
+- **Solving counts the server's timer (R53).** The page now stops the timer on the server
+  first, re-reads the board, and adds only the time of the timer the server returned. This
+  closes the double count from Q25. Cost: if the save after the stop fails, the timer is
+  gone and its time is not added (the plain Stop button already worked like that).
+  My pick: accept; a lost few minutes is better than hours counted twice.
+- **The page opens on the running event (R53)**: running (the first to end), else the next
+  to start, else the last that ended.
+  **Your decision:** the wall still uses "running, else the first in the list", because an
+  existing test pins that and I do not change test expectations. When no event is running
+  the wall and the page can show different events. Making the wall follow the page is a
+  two-line change plus that one expectation.
+- **The card's own solve counting is now only used by its tests** (`countsTimer` input, off
+  on the page). Removing it means changing three test outcomes; left for you.
+- **Assistant (R54):** "Who is working on what right now?" answers from the timers, with a
+  fallback to assigned in-progress work when none runs. Eval is now 68 of 68. The eval
+  fixture has no timers (one would change existing answers); with-timer answers are in
+  unit tests, and I saw them in the browser.
+- **Attention (R54):** a timer running for more than 4 hours is listed ("Still working, or
+  forgotten?"). I added its label "Long timer" in the panel. After the event has ended the
+  attention list is empty, so a forgotten timer is not listed then.
+- **Wall (R55):** a "Working now" block, at most six lines and "+N more". With six timers
+  and a 280-character pin it fits 1280x720 without scrolling (measured). A pin with many
+  line breaks could still push it over.
+- **Seen while checking:** a timer start accepts a start time up to 8 hours back (needed to
+  move old browser timers), so anyone can back-date a timer through the API. There is no
+  login anyway; noted, not changed.
+
 ## Answered
 
 (none yet)

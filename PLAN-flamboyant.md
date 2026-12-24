@@ -217,6 +217,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R50 | Smoke script for a running hub (Q24) | new `scripts/smoke.sh` | done |
 | R51 | Activity shows what is new since your last visit (Q25) | `activity-panel.*`, new `activity-seen.ts` | done |
 | R52 | Write-up starter download from the event summary (Q25) | `event-summary.*`, new `writeup.ts` | done |
+| R53 | Solve counts the server's timer; page opens on the running event (Q26) | `app.ts`, new `pick-event.ts` | done |
+| R54 | Assistant and attention list know running timers (Q26) | `assistant/**`, `attention/**` | done |
+| R55 | Wall shows who is working now (Q26) | `wall-view.*` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.
