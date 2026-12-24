@@ -680,6 +680,41 @@ Built, checked and pushed: R64 to R67.
 - **Seen while checking:** undoing right after two quick changes takes both back, not only
   the last one. Coherent, but different from "undo covers the last change".
 
+### Q31. Round twenty (24 Dec 2026)
+
+Built, checked and pushed: R68 to R70.
+
+- **A card save sends only what changed (R68).** New `PATCH /api/challenges/{id}`; the old
+  PUT stays as it was. A page that has not refreshed yet no longer overwrites a teammate's
+  other fields; a timer stop adds its time to whatever hours the server has; Undo only
+  touches the fields of its own step. Seen in the browser with a "teammate" changing the
+  same card through the API: hours survived my status change and my Undo, and a card the
+  teammate solved stayed solved when my stale page changed its hours.
+  **Choice beyond the plan:** assigning somebody to an open card starts it, and the server
+  now decides that (the page used to send the status along, which could reopen a card a
+  teammate had just solved). The PUT does not have this rule.
+  **Existing tests:** about twenty page tests compared the exact request of a save. Their
+  expected method and body were updated to the new format; no page outcome changed. I
+  checked the removed lines: methods and bodies only.
+  **Still overwrites, by design:** two people changing the same field (last wins), and Undo
+  puts back the old value of its own field even if a teammate changed that field since.
+- **The assistant says what happened (R69).** "What happened on X?", "Who was stuck on X?",
+  "What did Maya do today?", "What happened in the last hour?", "What did I miss?".
+  Ten new eval cases (78). Limits: times are in UTC and say so (the page shows local
+  time); the log stores the card's assignee, not who made the change, so "What did Maya
+  do" includes changes others made to Maya's cards. Three questions answer differently
+  than before on purpose ("What happened on X?" used to give the recent feed).
+- **Frontend tests cannot be green on old code any more (R70).** Cause found and
+  reproduced: the test runner cached the compiled bundle under a key that only looked at
+  the spec file, so a change in `app.ts` alone was served from the cache. Wrong in both
+  directions: green on broken code and red on correct code. The cache is now off in
+  `angular.json` (no speed difference measured). I confirmed it: a deliberately broken
+  `pick-event.ts` made 185 tests fail, restored it, all 487 pass.
+  **What this means for earlier rounds:** a frontend test count I reported before this fix
+  may have come from the cache. Everything on the branch now passes without the cache,
+  so the current state is sound; what cannot be reconstructed is whether some earlier
+  intermediate run was a false green.
+
 ## Answered
 
 (none yet)

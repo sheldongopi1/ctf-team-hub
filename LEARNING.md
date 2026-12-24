@@ -342,3 +342,11 @@
 - Opslaan per kaart gaat nu in een rij, zodat de tweede wijziging voortbouwt op het antwoord van de eerste.
 - De testrunner gaf één keer groen op oude code uit zijn cache. Een groene test bewijst alleen iets als ik zeker weet welke code er draaide.
 - Volgende keer stuur ik per veld alleen de waarde die veranderd is naar de server. Alles meesturen is de bron van de meeste van deze fouten.
+
+## Ronde twintig: alleen sturen wat veranderd is (24 december 2026)
+
+- Een kaart opslaan stuurt nu alleen het veld dat ik veranderde. De assistent kan vertellen wat er gebeurd is, en de testcache staat uit.
+- Zolang elke opslag alle velden meestuurde, won altijd de pagina die het laatst opsloeg, ook voor velden die zij niet had aangeraakt. Met losse velden beslist de server op de actuele kaart.
+- Tijd van een timer stuur ik als "tel dit erbij op" in plaats van een nieuw totaal. Dan kan een oud totaal het werk van een teamgenoot niet meer wissen.
+- De testcache keek alleen naar het testbestand, niet naar de code die getest werd. Ik heb zelf een bestand stukgemaakt om te zien dat de tests nu wel rood worden.
+- Volgende keer bewijs ik bij een nieuwe testopzet meteen dat een kapotte regel een rode test geeft, voordat ik op groen vertrouw.
