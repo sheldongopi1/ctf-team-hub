@@ -112,6 +112,41 @@ describe('AssistantPanel', () => {
     ]);
   });
 
+  it('says who is asking, or how to set it', async () => {
+    const line = () => el.querySelector('.asking')?.textContent?.trim();
+    expect(line()).toBe('Set "I am" to ask about your own work.');
+
+    fixture.componentRef.setInput('asker', 'Maya');
+    await fixture.whenStable();
+    expect(line()).toBe('Asking as Maya.');
+  });
+
+  it('sends the "I am" name only when it is set', async () => {
+    typeAndSubmit('q');
+    const without = http.expectOne('/api/events/1/assistant');
+    expect(JSON.stringify(without.request.body)).toBe('{"question":"q"}');
+    without.flush(answer('ok'));
+
+    fixture.componentRef.setInput('asker', 'Maya');
+    typeAndSubmit('q');
+    const withName = http.expectOne('/api/events/1/assistant');
+    expect(withName.request.body).toEqual({ question: 'q', asker: 'Maya' });
+    withName.flush(answer('ok'));
+  });
+
+  it('offers a first-person example once "I am" is set', async () => {
+    fixture.componentRef.setInput('asker', 'Maya');
+    await fixture.whenStable();
+
+    const buttons = el.querySelectorAll<HTMLButtonElement>('.examples button');
+    expect(buttons).toHaveLength(7);
+    expect(buttons[6].textContent?.trim()).toBe('What should I do next?');
+    buttons[6].click();
+    const request = http.expectOne('/api/events/1/assistant');
+    expect(request.request.body).toEqual({ question: 'What should I do next?', asker: 'Maya' });
+    request.flush(answer('ok'));
+  });
+
   it('lists the sources as separate items', async () => {
     await ask('q', 'ok', ['getChallenges', 'getNotes']);
 

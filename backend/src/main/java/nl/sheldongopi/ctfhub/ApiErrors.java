@@ -42,7 +42,8 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
             Map.entry("playerHours.availableHours", "Available hours must be a number from 0 to 48."),
             Map.entry("noteText.text", "A note must be text of at most 2000 characters."),
             Map.entry("pinText.text", "A pinned message must be text of at most 280 characters."),
-            Map.entry("question.question", "Ask a question of at most 500 characters."));
+            Map.entry("question.question", "Ask a question of at most 500 characters."),
+            Map.entry("question.asker", "Pick a player of the team as \"I am\", or leave it empty."));
 
     /** Also for a value that does not arrive as a request of its own, such as one from a loaded file. */
     public static String fieldText(String body, String field) {

@@ -259,7 +259,7 @@
     }
     @if (selectedEventId(); as eventId) {
       <app-panel-section key="assistant" title="Assistant">
-        <app-assistant-panel [eventId]="eventId" />
+        <app-assistant-panel [eventId]="eventId" [asker]="me()" />
       </app-panel-section>
     }
     @if (admin() && !unreachable()) {

@@ -42,6 +42,36 @@ class AssistantApiTest {
                 .andExpect(jsonPath("$.adapter").value("rule-based"));
     }
 
+    private static String question(String text, String asker) {
+        return "{\"question\": \"" + text + "\", \"asker\": " + asker + "}";
+    }
+
+    @Test
+    void passesTheAskerOn() throws Exception {
+        mvc.perform(post("/api/events/1/assistant").contentType(MediaType.APPLICATION_JSON)
+                        .content(question("What should I do next?", "\"Maya\"")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.text", containsString("Maya, the plan has")));
+    }
+
+    @Test
+    void aNullOrBlankAskerIsUnknown() throws Exception {
+        for (String asker : new String[] { "null", "\"  \"" }) {
+            mvc.perform(post("/api/events/1/assistant").contentType(MediaType.APPLICATION_JSON)
+                            .content(question("What is on my plate?", asker)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.text", containsString("Set \"I am\"")));
+        }
+    }
+
+    @Test
+    void anAskerWhoIsNotAPlayerIsRefused() throws Exception {
+        mvc.perform(post("/api/events/1/assistant").contentType(MediaType.APPLICATION_JSON)
+                        .content(question("What is on my plate?", "\"Bob\"")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Pick a player of the team as \"I am\", or leave it empty."));
+    }
+
     @Test
     void anEmptyOrHugeQuestionIsABadRequest() throws Exception {
         mvc.perform(post("/api/events/1/assistant").contentType(MediaType.APPLICATION_JSON).content(question(" ")))

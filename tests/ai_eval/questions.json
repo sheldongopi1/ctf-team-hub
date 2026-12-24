@@ -104,5 +104,21 @@
   { "id": "estimates-quality", "eventId": 1, "question": "How good were our estimates?",
     "mustContain": ["6", "6.5"] },
   { "id": "past-estimates", "eventId": 2, "question": "Which challenges took longer than estimated?",
-    "mustContain": ["Login Bypass", "Tiny Overflow"], "mustNotContain": ["Caesar Salad"] }
+    "mustContain": ["Login Bypass", "Tiny Overflow"], "mustNotContain": ["Caesar Salad"] },
+  { "id": "me-next", "eventId": 1, "asker": "Maya", "question": "What should I do next?",
+    "mustContain": ["Maya", "Crackme 1"], "mustNotContain": ["Lattice Lunch"] },
+  { "id": "me-next-nothing", "eventId": 1, "asker": "Jax", "question": "What should I pick up?",
+    "mustContain": ["Jax", "no free hours"] },
+  { "id": "me-plate", "eventId": 1, "asker": "Jax", "question": "What is on my plate?",
+    "mustContain": ["Jax", "Heap of Trouble"], "mustNotContain": ["Log Jam"] },
+  { "id": "me-working", "eventId": 1, "asker": "Noor", "question": "What am I working on?",
+    "mustContain": ["Noor", "Log Jam", "Padding Oracle"], "mustNotContain": ["Baby RSA"] },
+  { "id": "me-hours", "eventId": 1, "asker": "Noor", "question": "How many hours do I have left?",
+    "mustContain": ["Noor", "4.5", "3.5"] },
+  { "id": "me-overloaded", "eventId": 1, "asker": "Jax", "question": "Am I overloaded?",
+    "mustContain": ["Jax", "0.5"] },
+  { "id": "me-solved", "eventId": 1, "asker": "Sheldon", "question": "What did I solve?",
+    "mustContain": ["Sheldon", "Cookie Monster"], "mustNotContain": ["Packet Soup"] },
+  { "id": "me-points", "eventId": 1, "asker": "Maya", "question": "How many points did I score?",
+    "mustContain": ["Maya", "50"], "mustNotContain": ["600"] }
 ]

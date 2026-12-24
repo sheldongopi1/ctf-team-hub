@@ -57,7 +57,7 @@
   }
 
   <div class="examples">
-    @for (example of examples; track example) {
+    @for (example of examples(); track example) {
       <button type="button" [disabled]="waiting()" (click)="ask(example)">{{ example }}</button>
     }
   </div>
@@ -75,5 +75,8 @@
       />
       <button type="submit" [disabled]="waiting()">Ask</button>
     </div>
+    <p class="hint asking">
+      {{ asker() ? 'Asking as ' + asker() + '.' : 'Set "I am" to ask about your own work.' }}
+    </p>
   </form>
 </aside>

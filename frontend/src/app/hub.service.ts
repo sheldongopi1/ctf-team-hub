@@ -286,8 +286,9 @@ export class HubService {
     return this.http.get<Plan>(`/api/events/${eventId}/plan`);
   }
 
-  askAssistant(eventId: number, question: string): Observable<Answer> {
-    return this.http.post<Answer>(`/api/events/${eventId}/assistant`, { question });
+  askAssistant(eventId: number, question: string, asker = ''): Observable<Answer> {
+    const body = { question, asker: asker || undefined };
+    return this.http.post<Answer>(`/api/events/${eventId}/assistant`, body);
   }
 
   updateChallenge(id: number, update: ChallengeUpdate): Observable<Challenge> {

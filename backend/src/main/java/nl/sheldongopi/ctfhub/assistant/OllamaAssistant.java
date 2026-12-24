@@ -57,7 +57,7 @@ public class OllamaAssistant implements Assistant {
     }
 
     @Override
-    public Answer ask(long eventId, String question) {
+    public Answer ask(long eventId, String question, String asker) {
         Session data = api.forEvent(eventId);
         try {
             Map<String, Object> hubData = new LinkedHashMap<>();
@@ -69,7 +69,8 @@ public class OllamaAssistant implements Assistant {
             hubData.put("getNotes", data.getNotes());
             hubData.put("getAttention", data.getAttention());
             hubData.put("getPlan", data.getPlan());
-            String user = "Data:\n" + json.writeValueAsString(hubData) + "\n\nQuestion: " + question;
+            String who = asker == null ? "" : "The person asking is " + asker + ".\n";
+            String user = "Data:\n" + json.writeValueAsString(hubData) + "\n\n" + who + "Question: " + question;
 
             String body = json.writeValueAsString(Map.of(
                     "model", model,
@@ -93,15 +94,15 @@ public class OllamaAssistant implements Assistant {
             return new Answer(content.asString().strip(), data.used(), NAME + " (" + model + ")");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return fallBack(eventId, question, e);
+            return fallBack(eventId, question, asker, e);
         } catch (Exception e) {
-            return fallBack(eventId, question, e);
+            return fallBack(eventId, question, asker, e);
         }
     }
 
-    private Answer fallBack(long eventId, String question, Exception cause) {
+    private Answer fallBack(long eventId, String question, String asker, Exception cause) {
         log.warn("Ollama did not answer, using the rule-based assistant: {}", cause.toString());
-        Answer answer = fallback.ask(eventId, question);
+        Answer answer = fallback.ask(eventId, question, asker);
         return new Answer(answer.text(), answer.sources(), answer.adapter() + " (Ollama did not answer)");
     }
 }

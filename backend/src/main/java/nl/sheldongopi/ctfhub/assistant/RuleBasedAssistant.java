@@ -77,6 +77,19 @@ public class RuleBasedAssistant implements Assistant {
     private static final Pattern OVERLOAD = whole("is (.+?) (?:overloaded|overbooked|over capacity)");
     private static final Pattern SOLVES = whole("what (?:did|has) (.+?) solved?");
     private static final Pattern POINTS = whole("how many points (?:did|does|has) (.+?) (?:scored?|solved?|have)");
+    // The same questions asked by a player about themselves. They only get an own answer when the
+    // asker is known; the next pattern is the personal form of "What should Jax do next?".
+    private static final Pattern MY_NEXT = whole("what (?:should|can) i (?:do|pick up|pick|take|work on|solve)(?: next)?");
+    private static final Pattern MY_WORK = whole("what (?:am i (?:working on|doing|busy with)|(?:is|s) on my plate)");
+    private static final Pattern MY_TIME = whole("how (?:many hours|much time) do i (?:have )?(?:left|free)");
+    private static final Pattern MY_OVERLOAD = whole("am i (?:overloaded|overbooked|over capacity)");
+    private static final Pattern MY_SOLVES = whole(
+            "(?:what (?:did|have) i solved?|how many points (?:did|do|have) i (?:scored?|solved?|have))");
+    /** Each personal question with the question about a named player that answers it. */
+    private static final Map<Pattern, Pattern> LIKE = Map.of(MY_WORK, PLATE, MY_TIME, TIME, MY_OVERLOAD, OVERLOAD,
+            MY_SOLVES, SOLVES);
+    static final String SAY_WHO_YOU_ARE = "Set \"I am\" at the top of the page, then ask again.";
+
     /** Words that stand where a name can stand but mean no particular player. */
     private static final Set<String> NO_PLAYER = Set.of("anyone", "anybody", "someone", "somebody", "everyone",
             "everybody", "nobody", "who", "we", "you", "i", "it", "he", "she", "they", "team");
@@ -94,14 +107,29 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     @Override
-    public Answer ask(long eventId, String question) {
+    public Answer ask(long eventId, String question, String asker) {
         Session data = api.forEvent(eventId);
         // Lower case with only letters, digits and single spaces, padded so " next " matches whole words.
         String q = " " + question.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim() + " ";
-        return answer(eventId, q, data)
+        Optional<String> own = asker == null ? Optional.empty() : aboutAsker(q, asker, data);
+        return own.or(() -> answer(eventId, q, data))
                 .map(text -> new Answer(text, data.used(), NAME))
-                // An unknown question is not based on any data, so it lists no sources.
-                .orElseGet(() -> new Answer(HELP, List.of(), NAME));
+                // An unknown question is not based on any data, so it lists no sources. A personal
+                // question that no rule can answer for the whole team needs to know who asks.
+                .orElseGet(() -> new Answer(isPersonal(q) ? SAY_WHO_YOU_ARE : HELP, List.of(), NAME));
+    }
+
+    private static boolean isPersonal(String q) {
+        return Stream.concat(Stream.of(MY_NEXT), LIKE.keySet().stream()).anyMatch(p -> p.matcher(q.trim()).matches());
+    }
+
+    /** The answer to a personal question, or nothing when the question is not one. */
+    private Optional<String> aboutAsker(String q, String asker, Session data) {
+        if (MY_NEXT.matcher(q.trim()).matches()) {
+            return Optional.of(planForAsker(asker, data.getCapacity(), data.getPlan()));
+        }
+        return LIKE.entrySet().stream().filter(e -> e.getKey().matcher(q.trim()).matches()).findFirst()
+                .map(e -> playerAnswer(e.getValue(), asker, Optional.empty(), data));
     }
 
     /** The first rule that matches wins, so the order below matters. */
@@ -231,19 +259,23 @@ public class RuleBasedAssistant implements Assistant {
                 return asked.contains(" ") || NO_PLAYER.contains(asked) ? Optional.empty()
                         : Optional.of("I do not know which player you mean. Use their name as it is on the board.");
             }
-            String name = player.get();
-            if (shape == TIME || shape == OVERLOAD) {
-                Line line = data.getCapacity().players().stream().filter(l -> l.name().equals(name)).findFirst()
-                        .orElseThrow();
-                return Optional.of(shape == TIME ? hoursLeft(line) : overload(line));
-            }
-            List<Challenge> challenges = data.getChallenges().stream()
-                    .filter(c -> category.isEmpty() || c.category() == category.get())
-                    .toList();
-            return Optional.of(shape == WORK || shape == PLATE ? unsolvedOf(name, challenges, scope(category))
-                    : solvedBy(name, challenges));
+            return Optional.of(playerAnswer(shape, player.get(), category, data));
         }
         return Optional.empty();
+    }
+
+    /** The answer to a question of the given shape about a player who is known to exist. */
+    private String playerAnswer(Pattern shape, String name, Optional<Category> category, Session data) {
+        if (shape == TIME || shape == OVERLOAD) {
+            Line line = data.getCapacity().players().stream().filter(l -> l.name().equals(name)).findFirst()
+                    .orElseThrow();
+            return shape == TIME ? hoursLeft(line) : overload(line);
+        }
+        List<Challenge> challenges = data.getChallenges().stream()
+                .filter(c -> category.isEmpty() || c.category() == category.get())
+                .toList();
+        return shape == WORK || shape == PLATE ? unsolvedOf(name, challenges, scope(category))
+                : solvedBy(name, challenges);
     }
 
     private static String hoursLeft(Line line) {
@@ -423,13 +455,25 @@ public class RuleBasedAssistant implements Assistant {
         if (!suggested.isEmpty()) {
             return suggested;
         }
-        String nothing = "The plan has nothing for " + player;
+        return "The plan has nothing for " + player + whyNothing(player, capacity, plan);
+    }
+
+    /** As {@link #planFor}, but spoken to the player, so it is clear whom the answer is about. */
+    private static String planForAsker(String asker, Capacity capacity, Plan plan) {
+        String suggested = plan.suggestions().stream().filter(s -> s.player().equals(asker))
+                .map(s -> "%s, the plan has %s for you: %s".formatted(asker, s.challenge(), s.reason()))
+                .collect(Collectors.joining("\n"));
+        return suggested.isEmpty() ? asker + ", the plan has nothing for you" + whyNothing(asker, capacity, plan)
+                : suggested;
+    }
+
+    private static String whyNothing(String player, Capacity capacity, Plan plan) {
         if (plan.suggestions().isEmpty() && plan.leftOver().isEmpty()) {
-            return nothing + ": there are no open challenges to plan.";
+            return ": there are no open challenges to plan.";
         }
         boolean busy = capacity.players().stream()
                 .anyMatch(l -> l.name().equals(player) && freeHours(l) <= 0);
-        return nothing + (busy ? ": no free hours left." : " right now.");
+        return busy ? ": no free hours left." : " right now.";
     }
 
     private static String line(Plan.Suggestion s) {

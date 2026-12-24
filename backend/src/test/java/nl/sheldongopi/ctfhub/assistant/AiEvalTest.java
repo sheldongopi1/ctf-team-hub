@@ -33,7 +33,7 @@ class AiEvalTest {
     private static final List<String> report = new ArrayList<>();
 
     record EvalQuestion(String id, long eventId, String question, List<String> mustContain,
-            List<String> mustNotContain) {
+            List<String> mustNotContain, String asker) {
     }
 
     private final TestHub hub = new TestHub();
@@ -57,7 +57,7 @@ class AiEvalTest {
         report.add("AI eval, adapter: " + adapterName);
 
         return Arrays.stream(questions).map(q -> DynamicTest.dynamicTest(q.id(), () -> {
-            Answer answer = assistant.ask(q.eventId(), q.question());
+            Answer answer = assistant.ask(q.eventId(), q.question(), q.asker());
             List<String> problems = problems(q, answer);
             if (!answer.adapter().startsWith(adapterName)) {
                 problems.add("answered by the wrong adapter: " + answer.adapter());
@@ -120,7 +120,8 @@ class AiEvalTest {
 
     @Test
     void aWrongAnswerIsReportedPerFact() {
-        var question = new EvalQuestion("x", 1, "Is anyone overloaded?", List.of("Jax", "Noor"), List.of("Maya"));
+        var question = new EvalQuestion("x", 1, "Is anyone overloaded?", List.of("Jax", "Noor"), List.of("Maya"),
+                null);
 
         assertThat(problems(question, new Answer("Jax and Maya are overloaded.", List.of(), "test")))
                 .containsExactly("missing: Noor", "should not mention: Maya");

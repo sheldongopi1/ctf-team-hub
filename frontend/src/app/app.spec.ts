@@ -781,6 +781,16 @@ describe('App', () => {
     expect(first.textContent).toContain('Maya is 2 h over capacity.');
   });
 
+  it('tells the assistant who "I am" is', async () => {
+    const line = () => el.querySelector('app-assistant-panel .asking')?.textContent?.trim();
+    expect(line()).toBe('Set "I am" to ask about your own work.');
+
+    change('.me-picker', 'Maya');
+    await fixture.whenStable();
+
+    expect(line()).toBe('Asking as Maya.');
+  });
+
   describe('my work', () => {
     const panel = () => el.querySelector('app-my-work-panel');
 

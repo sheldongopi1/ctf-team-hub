@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import nl.sheldongopi.ctfhub.ApiErrors;
 import nl.sheldongopi.ctfhub.event.EventStore;
 
 /** The chat endpoint. It is a POST because a question can be long, but it changes nothing. */
@@ -26,7 +27,8 @@ public class AssistantController {
         this.store = store;
     }
 
-    public record Question(@NotBlank @Size(max = 500) String question) {
+    /** @param asker the name of the player who asks; absent or blank when unknown */
+    public record Question(@NotBlank @Size(max = 500) String question, String asker) {
     }
 
     @PostMapping
@@ -34,6 +36,10 @@ public class AssistantController {
         if (store.event(eventId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event " + eventId + " does not exist.");
         }
-        return assistant.ask(eventId, question.question());
+        String asker = question.asker() == null || question.asker().isBlank() ? null : question.asker();
+        if (asker != null && store.players().stream().noneMatch(p -> p.name().equals(asker))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ApiErrors.fieldText("question", "asker"));
+        }
+        return assistant.ask(eventId, question.question(), asker);
     }
 }

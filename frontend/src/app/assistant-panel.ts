@@ -77,15 +77,19 @@ export class AssistantPanel {
   private readonly hub = inject(HubService);
 
   readonly eventId = input.required<number>();
+  /** The "I am" name, empty when not set. */
+  readonly asker = input('');
 
-  protected readonly examples = [
+  protected readonly examples = computed(() => [
     'Who still has capacity?',
     'Which crypto challenges are stuck?',
     'What should we pick next?',
     'Which challenges have notes?',
     'How did the event go?',
     'Who is leading?',
-  ];
+    // Without a name this would only get the team-wide answer.
+    ...(this.asker() ? ['What should I do next?'] : []),
+  ]);
   private readonly logs = signal<Logs>(readLogs());
   protected readonly exchanges = computed(() => this.logs()[this.eventId()] ?? []);
   private readonly expanded = signal<ReadonlySet<Exchange>>(new Set());
@@ -144,7 +148,7 @@ export class AssistantPanel {
       this.change(eventId, (list) => list.map((e) => (e === exchange ? { ...e, ...change } : e)));
       this.waiting.set(false);
     };
-    this.hub.askAssistant(eventId, question).subscribe({
+    this.hub.askAssistant(eventId, question, this.asker()).subscribe({
       next: (answer) => finish({ answer, time: new Date().toISOString() }),
       error: () => finish({ failed: true }),
     });

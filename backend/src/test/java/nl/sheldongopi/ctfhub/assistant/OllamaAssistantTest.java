@@ -67,6 +67,25 @@ class OllamaAssistantTest {
     }
 
     @Test
+    void tellsTheModelWhoAsks() throws Exception {
+        var assistant = assistantAnswering(200, "{\"message\": {\"content\": \"ok\"}}");
+
+        assistant.ask(LIVE_EVENT_ID, "What should I do next?", "Maya");
+        assertThat(json.readTree(received.get()).path("messages").get(1).path("content").asString())
+                .contains("\nThe person asking is Maya.\nQuestion: What should I do next?");
+
+        assistant.ask(LIVE_EVENT_ID, "What should I do next?");
+        assertThat(received.get()).doesNotContain("The person asking");
+    }
+
+    @Test
+    void theFallbackAnswersForTheAsker() throws Exception {
+        var assistant = assistantAnswering(500, "{}");
+
+        assertThat(assistant.ask(LIVE_EVENT_ID, "What is on my plate?", "Jax").text()).startsWith("Jax is on:");
+    }
+
+    @Test
     void fallsBackToTheRuleBasedAnswerWhenOllamaReturnsAnError() throws Exception {
         var assistant = assistantAnswering(500, "{\"error\": \"model not found\"}");
 

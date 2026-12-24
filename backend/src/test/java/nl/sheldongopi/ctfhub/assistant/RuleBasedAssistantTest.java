@@ -374,6 +374,76 @@ class RuleBasedAssistantTest {
         assertThat(ask("Which challenges are stuck?").text()).startsWith("2 challenges are stuck:");
     }
 
+    private Answer askAs(String asker, String question) {
+        return hub.ruleBased.ask(LIVE_EVENT_ID, question, asker);
+    }
+
+    @Test
+    void aPersonalQuestionIsAnsweredForTheAsker() {
+        Answer next = askAs("Maya", "What should I do next?");
+        assertThat(next.text()).isEqualTo("Maya, the plan has Crackme 1 for you: Maya has the most time free (5.5 h).");
+        assertThat(next.sources()).containsExactly("getCapacity", "getPlan");
+        assertThat(askAs("Maya", "What should I pick up?").text()).isEqualTo(next.text());
+
+        Answer plate = askAs("Jax", "What's on my plate?");
+        assertThat(plate.text()).isEqualTo(ask("What is on Jax's plate?").text());
+        assertThat(plate.sources()).containsExactly("getChallenges");
+        assertThat(askAs("Jax", "What am I working on?").text()).isEqualTo(plate.text());
+
+        Answer hours = askAs("Noor", "How many hours do I have left?");
+        assertThat(hours.text()).isEqualTo(ask("How many hours does Noor have left?").text());
+        assertThat(hours.sources()).containsExactly("getCapacity");
+        assertThat(askAs("Noor", "How much time do I have left?").text()).isEqualTo(hours.text());
+
+        assertThat(askAs("Jax", "Am I overloaded?").text()).isEqualTo(ask("Is Jax overloaded?").text());
+
+        Answer solved = askAs("Sheldon", "What did I solve?");
+        assertThat(solved.text()).isEqualTo(ask("What did Sheldon solve?").text());
+        assertThat(solved.sources()).containsExactly("getChallenges");
+        assertThat(askAs("Sheldon", "What have I solved so far?").text()).isEqualTo(solved.text());
+        assertThat(askAs("Sheldon", "How many points did I score?").text()).isEqualTo(solved.text());
+    }
+
+    @Test
+    void anAskerWithNothingPlannedIsToldWhy() {
+        assertThat(askAs("Jax", "What should I do next?").text())
+                .isEqualTo("Jax, the plan has nothing for you: no free hours left.");
+        assertThat(askAs("Noor", "What should I do next?").text())
+                .isEqualTo("Noor, the plan has nothing for you right now.");
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "What should I do next?", "Maya").text())
+                .isEqualTo("Maya, the plan has nothing for you: there are no open challenges to plan.");
+    }
+
+    @Test
+    void anAskerDoesNotChangeTeamQuestions() {
+        for (String question : new String[] { "Who still has capacity?", "Is anyone overloaded?",
+                "How much time is left?", "What should we pick next?" }) {
+            assertThat(askAs("Maya", question)).as(question).isEqualTo(ask(question));
+        }
+    }
+
+    @Test
+    void withoutAnAskerPersonalQuestionsKeepTheirTeamAnswer() {
+        assertThat(ask("What should I do next?")).isEqualTo(ask("What should we pick next?"));
+        assertThat(ask("What should I pick up?").text()).startsWith("Pick Lattice Lunch next");
+        assertThat(ask("What am I working on?").text()).startsWith("3 challenges are in progress:");
+        assertThat(ask("Am I overloaded?")).isEqualTo(ask("Is anyone overloaded?"));
+        assertThat(ask("How much time do I have left?")).isEqualTo(ask("How much time is left?"));
+        assertThat(ask("What have I solved?")).isEqualTo(ask("What have we solved?"));
+        assertThat(ask("How many points did I score?")).isEqualTo(ask("How many points do we have?"));
+    }
+
+    @Test
+    void withoutAnAskerAQuestionOnlyTheyCouldAnswerAsksWhoTheyAre() {
+        for (String question : new String[] { "What is on my plate?", "How many hours do I have left?",
+                "What did I solve?", "What should I work on?" }) {
+            Answer answer = ask(question);
+
+            assertThat(answer.text()).as(question).isEqualTo("Set \"I am\" at the top of the page, then ask again.");
+            assertThat(answer.sources()).as(question).isEmpty();
+        }
+    }
+
     @Test
     void hoursAreShortButExact() {
         assertThat(RuleBasedAssistant.hours(6)).isEqualTo("6 h");

@@ -6,5 +6,11 @@ package nl.sheldongopi.ctfhub.assistant;
  */
 public interface Assistant {
 
-    Answer ask(long eventId, String question);
+    /** @param asker the player who asks, or null when unknown; "my" and "I" mean this player */
+    Answer ask(long eventId, String question, String asker);
+
+    /** A question from somebody who did not say who they are. */
+    default Answer ask(long eventId, String question) {
+        return ask(eventId, question, null);
+    }
 }
