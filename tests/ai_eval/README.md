@@ -51,7 +51,7 @@ back to the rule-based assistant, because that would test the wrong adapter.
 
 | Date | Adapter | Passed | Note |
 |---|---|---|---|
-| 24 Dec 2026 | rule-based | 29 of 29 | runs in every test run |
+| 24 Dec 2026 | rule-based | 35 of 35 | runs in every test run; 6 questions about notes and the summary were added after the Ollama run |
 | 24 Dec 2026 | ollama, `llama3.2:1b`, CPU only, in Docker | 2 of 29 | 12 questions passed the 120 s limit and fell back; 15 were answered wrong |
 
 One run only for Ollama. Run from `backend/`:

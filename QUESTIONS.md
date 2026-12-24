@@ -177,17 +177,23 @@ passes when run by hand; `npm ci` accepts the lock file; `mvnw` is stored with L
 The new goal says: take my pick, note it, keep going, and push each commit to `flamboyant`.
 CI on GitHub is out of minutes, so the local checks decide. Three builders run on these:
 
-- **The assistant answers about notes and about how the event went** (R15, building). Pick:
+- **The assistant answers about notes and about how the event went** (R15, built). Pick:
   build, because the notes are the newest data and the assistant cannot see them yet.
   Case against: more rules to keep in step with the board.
-- **The state survives a restart** (R16, building): with `HUB_STATE_FILE` set, the hub loads
+- **The state survives a restart** (R16, built): with `HUB_STATE_FILE` set, the hub loads
   that JSON file at start and writes it after each change. Off by default. Pick: build this
   and not a database (Q4), because it reuses save and load and adds no dependency.
   Case against: one file, so no history and no two hubs on the same file.
-- **A work timer on a card** (R17, building): start and stop, and the time is added to the
+- **A work timer on a card** (R17, built): start and stop, and the time is added to the
   hours spent. Kept in the browser, so other players do not see a running timer. Pick: build,
   because Speedrunner and the capacity bars depend on hours people forget to log.
   Case against: a timer left running overnight logs nonsense hours.
+
+Two things I changed after the builders: a state file that cannot be read is no longer
+overwritten at the next change (saving stays off until it is repaired), and setting a card
+to solved counts a running timer instead of throwing the time away.
+Known limits: if saving the hours fails after Stop, the timed hours are lost; a note question
+triggers on the word "note", so a challenge with that word in its name would confuse it.
 
 ## Answered
 

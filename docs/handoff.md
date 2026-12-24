@@ -29,8 +29,8 @@ running and next.
 - NEW GOAL (24 Dec): keep building until Sat 26 Dec 03:00 or "stop"; push EACH commit to
   `flamboyant` (allowed now); never merge to `main`, deploy, or spend money. No long test
   runs; GitHub CI is out of minutes, local checks decide.
-- Round three (R15 to R17 in the plan, Q13) is with three builders in worktrees under
-  `.claude/worktrees/`. Take each commit with `git cherry-pick`, run the tests, use it in the
+- Round three R15 to R17 (Q13) is done, browser-checked and pushed. For the next builders:
+  worktrees under `.claude/worktrees/`. Take each commit with `git cherry-pick`, run the tests, use it in the
   browser as member and admin, push, then remove the worktree and its branch.
 - Older open calls for Sheldon are in `QUESTIONS.md`:
   Q4 (database), Q5 (badge art), Q11 (Docker, CI, Ollama), and whether he agrees with the picks already built (Q1, Q8).

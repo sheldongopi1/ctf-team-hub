@@ -212,3 +212,10 @@
 - Na de push draaide de CI op GitHub voor het eerst, en beide onderdelen slaagden: backend en frontend.
 - Dat het in één keer goed ging komt doordat ik dezelfde stappen eerst in Linux-containers had gedraaid. Daar had een fout zich al laten zien.
 - Volgende keer draai ik de stappen van de CI lokaal voordat ik om een push vraag, zoals nu.
+
+## Ronde drie: notities voor de assistent, een standbestand en een timer (24 december 2026)
+
+- De assistent kan nu antwoorden over notities en over hoe het event ging. Het standbestand bewaart alles over een herstart heen, en een timer op de kaart telt de gewerkte uren bij.
+- Het standbestand gebruikt het opslaan en laden dat er al was. Daardoor was er geen database nodig en staat het standaard uit.
+- Bij het nakijken vond ik twee dingen die een gebruiker gegevens konden kosten: een kapot bestand werd bij de eerste wijziging overschreven, en bij oplossen ging de lopende tijd verloren. Beide heb ik aangepast met een test erbij.
+- Volgende keer vraag ik in de opdracht aan een bouwer al wat er gebeurt met gegevens als iets misgaat, in plaats van het achteraf te ontdekken.
