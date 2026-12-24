@@ -70,6 +70,88 @@ export function summarize(challenges: Challenge[]): Summary {
   };
 }
 
+/** At most one decimal and no trailing ".0"; logged hours can have two. */
+const formatHours = (hours: number) => `${Math.round(hours * 10) / 10} h`;
+
+/** How the solved work compared with its estimates, as the sentences to show. */
+export function estimateSentences(challenges: Challenge[]): string[] {
+  const solved = challenges.filter((c) => c.status === 'SOLVED');
+  // Without logged hours there is nothing to hold against the estimate.
+  const logged = solved.filter((c) => c.hoursSpent > 0);
+  if (logged.length === 0) {
+    return ['No hours were logged on solved challenges, so there is nothing to compare.'];
+  }
+
+  const estimate = logged.reduce((total, c) => total + c.estimateHours, 0);
+  const spent = logged.reduce((total, c) => total + c.hoursSpent, 0);
+  const off = spent - estimate;
+  // The small extra keeps exactly 5% "on the estimate" despite floating point sums.
+  const verdict =
+    Math.abs(off) <= estimate * 0.05 + 1e-9
+      ? 'right on the estimate'
+      : `${Math.round((Math.abs(off) / estimate) * 100)}% ${off > 0 ? 'over' : 'under'}`;
+  const sentences = [
+    `Solved work took ${formatHours(spent)} against an estimate of ` +
+      `${formatHours(estimate)} (${verdict}).`,
+  ];
+
+  const miss = (c: Challenge) => c.hoursSpent - c.estimateHours;
+  const byMiss = [...logged].sort((a, b) => miss(b) - miss(a));
+  const describe = (label: string, c: Challenge) =>
+    `${label}: ${c.name}, ${formatHours(c.hoursSpent)} against ${formatHours(c.estimateHours)}.`;
+  if (miss(byMiss[0]) > 0) {
+    sentences.push(describe('Biggest overrun', byMiss[0]));
+  }
+  if (miss(byMiss[byMiss.length - 1]) < 0) {
+    sentences.push(describe('Biggest saving', byMiss[byMiss.length - 1]));
+  }
+
+  const unlogged = solved.length - logged.length;
+  if (unlogged > 0) {
+    sentences.push(
+      unlogged === 1
+        ? '1 solved challenge has no hours logged.'
+        : `${unlogged} solved challenges have no hours logged.`,
+    );
+  }
+  return sentences;
+}
+
+/**
+ * Everyone with a challenge in this event, solved or not, most points first. Unlike the players of
+ * `summarize`, the hours include unsolved work, so points per hour counts the time that got stuck.
+ */
+export function playerFigures(challenges: Challenge[]) {
+  const names = [...new Set(challenges.map((c) => c.assignee).filter((name) => name !== null))];
+  return names
+    .map((name) => {
+      const mine = challenges.filter((c) => c.assignee === name);
+      const solved = mine.filter((c) => c.status === 'SOLVED');
+      const points = solved.reduce((total, c) => total + c.points, 0);
+      const spent = mine.reduce((total, c) => total + c.hoursSpent, 0);
+      return {
+        name,
+        solves: solved.length,
+        points,
+        hours: formatHours(spent),
+        estimate: formatHours(mine.reduce((total, c) => total + c.estimateHours, 0)),
+        perHour: spent > 0 ? (points / spent).toFixed(1) : '–',
+        firstBloods: solved.filter((c) => c.firstBlood).length,
+      };
+    })
+    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+}
+
+/** The categories of `summarize`, with the points that could have been earned. */
+export function categoryFigures(challenges: Challenge[]) {
+  return summarize(challenges).categories.map((row) => ({
+    ...row,
+    available: challenges
+      .filter((c) => c.category === row.category)
+      .reduce((total, c) => total + c.points, 0),
+  }));
+}
+
 /** For example "2026-12-10 09:00", in the local time of the browser. */
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
@@ -142,6 +224,51 @@ export function toMarkdown(event: CtfEvent, challenges: Challenge[], period: str
   return lines.join('\n');
 }
 
+/** The blocks that follow the summary in the download. */
+export function figuresMarkdown(challenges: Challenge[]): string {
+  if (challenges.length === 0) {
+    return '';
+  }
+  const players = playerFigures(challenges);
+  return [
+    '',
+    '## Estimates against reality',
+    '',
+    ...estimateSentences(challenges).flatMap((sentence) => [escapeCell(sentence), '']),
+    '## Player figures',
+    '',
+    ...(players.length === 0
+      ? ['Nobody was assigned a challenge.']
+      : [
+          '| Player | Solved | Points | Hours spent | Points per hour | First bloods |',
+          '| --- | ---: | ---: | ---: | ---: | ---: |',
+          ...players.map((row) =>
+            tableRow([
+              escapeCell(row.name),
+              row.solves,
+              row.points,
+              row.hours,
+              row.perHour,
+              row.firstBloods,
+            ]),
+          ),
+        ]),
+    '',
+    '## Points per category',
+    '',
+    '| Category | Solved | Points earned |',
+    '| --- | ---: | ---: |',
+    ...categoryFigures(challenges).map((row) =>
+      tableRow([
+        row.category,
+        `${row.solved} of ${row.total}`,
+        `${row.points} of ${row.available}`,
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 /** "Winter Warmup CTF" becomes "winter-warmup-ctf-summary.md". */
 export function summaryFileName(eventName: string): string {
   const slug = eventName
@@ -162,13 +289,15 @@ export class EventSummary {
   readonly challenges = input.required<Challenge[]>();
 
   protected readonly summary = computed(() => summarize(this.challenges()));
+  protected readonly categories = computed(() => categoryFigures(this.challenges()));
+  protected readonly players = computed(() => playerFigures(this.challenges()));
+  protected readonly estimates = computed(() => estimateSentences(this.challenges()));
 
   protected download(): void {
     const event = this.event();
     const period = `${formatDateTime(event.start)} to ${formatDateTime(event.end)}`;
-    const url = URL.createObjectURL(
-      new Blob([toMarkdown(event, this.challenges(), period)], { type: 'text/markdown' }),
-    );
+    const text = toMarkdown(event, this.challenges(), period) + figuresMarkdown(this.challenges());
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = summaryFileName(event.name);

@@ -22,44 +22,60 @@
         </tr>
       </thead>
       <tbody>
-        @for (row of summary().categories; track row.category) {
+        @for (row of categories(); track row.category) {
           <tr>
             <th scope="row" [attr.data-category]="row.category">
               <span class="dot" aria-hidden="true"></span>{{ row.category }}
             </th>
             <td class="number">{{ row.solved }} of {{ row.total }}</td>
-            <td class="number">{{ row.points }}</td>
+            <td class="number">{{ row.points }} of {{ row.available }}</td>
           </tr>
         }
       </tbody>
     </table>
 
-    @if (summary().players.length > 0) {
-      <table>
-        <caption>
-          Per player
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Player</th>
-            <th scope="col" class="number">Solves</th>
-            <th scope="col" class="number">Points</th>
-            <th scope="col" class="number">Hours (estimate)</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of summary().players; track row.name) {
-            <tr>
-              <th scope="row">{{ row.name }}</th>
-              <td class="number">{{ row.solves }}</td>
-              <td class="number">{{ row.points }}</td>
-              <td class="number">{{ row.hours }} h ({{ row.estimate }} h)</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    } @else {
+    @if (summary().solved === 0) {
       <p class="empty">Nobody solved a challenge.</p>
+    }
+
+    @if (players().length === 0) {
+      <p class="empty">Nobody was assigned a challenge.</p>
+    } @else if (summary().solved > 0) {
+      <!-- Six columns do not fit a phone: the table scrolls, not the page. -->
+      <div class="scroll" role="region" aria-label="Per player table" tabindex="0">
+        <table>
+          <caption>
+            Per player
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Player</th>
+              <th scope="col" class="number">Solved</th>
+              <th scope="col" class="number">Points</th>
+              <th scope="col" class="number">Hours (estimate)</th>
+              <th scope="col" class="number">Points per hour</th>
+              <th scope="col" class="number">First bloods</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of players(); track row.name) {
+              <tr>
+                <th scope="row">{{ row.name }}</th>
+                <td class="number">{{ row.solves }}</td>
+                <td class="number">{{ row.points }}</td>
+                <td class="number">{{ row.hours }} ({{ row.estimate }})</td>
+                <td class="number">{{ row.perHour }}</td>
+                <td class="number">{{ row.firstBloods }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    <h3>Estimates against reality</h3>
+    @for (sentence of estimates(); track $index) {
+      <p class="estimate">{{ sentence }}</p>
     }
 
     <button type="button" class="download" (click)="download()">Download as Markdown</button>

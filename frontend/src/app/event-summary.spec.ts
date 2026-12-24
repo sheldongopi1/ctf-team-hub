@@ -1,7 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
+  categoryFigures,
+  estimateSentences,
   EventSummary,
+  figuresMarkdown,
   formatDateTime,
+  playerFigures,
   summarize,
   summaryFileName,
   toMarkdown,
@@ -85,6 +89,136 @@ describe('summarize', () => {
       categories: [],
       players: [],
     });
+  });
+});
+
+describe('estimateSentences', () => {
+  const solved = (name: string, estimateHours: number, hoursSpent: number) =>
+    challenge({ name, estimateHours, hoursSpent });
+
+  it('says how far over, with the biggest miss each way', () => {
+    const list = [
+      solved('Warmup', 2, 0.5),
+      solved('Small', 1, 1.5),
+      solved('Heap of Trouble', 3, 6),
+      solved('Near', 1.5, 1),
+    ];
+
+    expect(estimateSentences(list)).toEqual([
+      'Solved work took 9 h against an estimate of 7.5 h (20% over).',
+      'Biggest overrun: Heap of Trouble, 6 h against 3 h.',
+      'Biggest saving: Warmup, 0.5 h against 2 h.',
+    ]);
+  });
+
+  it('says how far under, and names no overrun when there is none', () => {
+    expect(estimateSentences([solved('Warmup', 10, 9)])).toEqual([
+      'Solved work took 9 h against an estimate of 10 h (10% under).',
+      'Biggest saving: Warmup, 9 h against 10 h.',
+    ]);
+  });
+
+  it('calls 5% or less right on the estimate', () => {
+    expect(estimateSentences([solved('A', 10, 10.5)])[0]).toContain('(right on the estimate)');
+    expect(estimateSentences([solved('A', 10, 9.5)])[0]).toContain('(right on the estimate)');
+    expect(estimateSentences([solved('A', 2, 2)])).toEqual([
+      'Solved work took 2 h against an estimate of 2 h (right on the estimate).',
+    ]);
+  });
+
+  it('rounds hours to one decimal', () => {
+    expect(estimateSentences([solved('A', 1, 1.25), solved('B', 1, 1.01)])[0]).toContain(
+      'took 2.3 h against an estimate of 2 h',
+    );
+  });
+
+  it('leaves solved challenges without hours out, and counts them', () => {
+    const one = estimateSentences([solved('A', 2, 2), solved('B', 8, 0)]);
+    const two = estimateSentences([solved('A', 2, 2), solved('B', 8, 0), solved('C', 1, 0)]);
+
+    expect(one[0]).toContain('took 2 h against an estimate of 2 h');
+    expect(one[1]).toBe('1 solved challenge has no hours logged.');
+    expect(two[1]).toBe('2 solved challenges have no hours logged.');
+  });
+
+  it('says so when there is nothing to compare', () => {
+    const none = ['No hours were logged on solved challenges, so there is nothing to compare.'];
+
+    expect(estimateSentences([solved('A', 2, 0)])).toEqual(none);
+    // Hours on unsolved work do not count.
+    expect(estimateSentences([board[3]])).toEqual(none);
+  });
+});
+
+describe('playerFigures', () => {
+  it('counts everyone with a challenge, sorted by points and then name', () => {
+    const rows = playerFigures([
+      challenge({ assignee: 'Zed', points: 100, hoursSpent: 3, firstBlood: true }),
+      challenge({ assignee: 'Zed', points: 500, status: 'STUCK', hoursSpent: 1 }),
+      challenge({ assignee: 'Abe', points: 100, hoursSpent: 0 }),
+      challenge({ assignee: 'Noor', status: 'IN_PROGRESS', hoursSpent: 2 }),
+      challenge({ assignee: null, status: 'OPEN' }),
+    ]);
+
+    expect(rows.map((row) => row.name)).toEqual(['Abe', 'Zed', 'Noor']);
+    expect(rows[0].perHour).toBe('–');
+    expect(rows[1]).toEqual({
+      name: 'Zed',
+      solves: 1,
+      points: 100,
+      hours: '4 h',
+      estimate: '4 h',
+      perHour: '25.0',
+      firstBloods: 1,
+    });
+    expect(rows[2].perHour).toBe('0.0');
+  });
+});
+
+describe('categoryFigures', () => {
+  it('adds the points available to what was earned', () => {
+    expect(categoryFigures(board).map((row) => [row.category, row.points, row.available])).toEqual([
+      ['WEB', 100, 100],
+      ['CRYPTO', 0, 400],
+      ['PWN', 450, 450],
+    ]);
+  });
+});
+
+describe('figuresMarkdown', () => {
+  it('writes the three blocks', () => {
+    const text = figuresMarkdown([
+      challenge({ assignee: 'J|x', firstBlood: true }),
+      challenge({ assignee: 'Noor', status: 'STUCK', points: 300, hoursSpent: 0 }),
+    ]);
+
+    expect(text).toBe(`
+## Estimates against reality
+
+Solved work took 1 h against an estimate of 2 h (50% under).
+
+Biggest saving: Warmup, 1 h against 2 h.
+
+## Player figures
+
+| Player | Solved | Points | Hours spent | Points per hour | First bloods |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| J\\|x | 1 | 100 | 1 h | 100.0 | 1 |
+| Noor | 0 | 0 | 0 h | – | 0 |
+
+## Points per category
+
+| Category | Solved | Points earned |
+| --- | ---: | ---: |
+| WEB | 1 of 2 | 100 of 400 |
+`);
+  });
+
+  it('says so when nobody was assigned, and adds nothing to an empty event', () => {
+    expect(figuresMarkdown([challenge({ status: 'OPEN', assignee: null })])).toContain(
+      'Nobody was assigned a challenge.',
+    );
+    expect(figuresMarkdown([])).toBe('');
   });
 });
 
@@ -199,6 +333,31 @@ describe('EventSummary', () => {
     expect(tables[1].querySelector('tbody tr')?.textContent).toContain('4 h (3 h)');
   });
 
+  it('shows the estimates, the figures per player and the points per category', () => {
+    expect(el.querySelector('.estimate')?.textContent).toContain(
+      'Solved work took 7 h against an estimate of 7 h (right on the estimate).',
+    );
+    const [categories, players] = el.querySelectorAll('table');
+    expect(categories.querySelector('tbody tr')?.textContent).toContain('100 of 100');
+    expect(players.querySelector('caption')?.textContent).toContain('Per player');
+    expect(players.querySelectorAll('tbody th[scope="row"]').length).toBe(3);
+    expect(players.querySelectorAll('thead th[scope="col"]').length).toBe(6);
+    expect(players.querySelector('tbody tr')?.textContent).toContain('75.0');
+    expect(el.querySelector('.scroll')?.getAttribute('tabindex')).toBe('0');
+    expect(el.querySelector('.scroll')?.getAttribute('aria-label')).toBeTruthy();
+  });
+
+  it('says so when no hours were logged and nobody was assigned', async () => {
+    fixture.componentRef.setInput('challenges', [
+      challenge({ status: 'OPEN', assignee: null, hoursSpent: 0 }),
+    ]);
+    await fixture.whenStable();
+
+    expect(el.textContent).toContain('No hours were logged on solved challenges');
+    expect(el.textContent).toContain('Nobody was assigned a challenge.');
+    expect(el.querySelectorAll('table').length).toBe(1);
+  });
+
   it('downloads the summary as a Markdown file', async () => {
     let blob: Blob | undefined;
     const create = vi.fn((content: Blob) => {
@@ -217,7 +376,12 @@ describe('EventSummary', () => {
     el.querySelector<HTMLButtonElement>('.download')!.click();
 
     expect(name).toBe('winter-warmup-ctf-summary.md');
-    expect(await blob!.text()).toContain('# Winter Warmup CTF');
+    const text = await blob!.text();
+    expect(text).toContain('# Winter Warmup CTF');
+    // The new blocks come after the lines that were already there.
+    expect(text.indexOf('## Estimates against reality')).toBeGreaterThan(
+      text.indexOf('## Solved challenges'),
+    );
     expect(revoke).toHaveBeenCalledWith('blob:summary');
     vi.restoreAllMocks();
   });
