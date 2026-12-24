@@ -57,9 +57,14 @@ type; I pause it while a field has focus.
 
 ### Q5. Badge icons and a level-up sprite
 
-Badges are text chips. Four icons (First Blood, Speedrunner, Specialist, All-rounder) and a
-level-up sprite in the same style as your nine files would fit. Only you can make those.
-My pick: keep text chips until the files exist in `frontend/public/art/`.
+No new art is needed: all nine files are used and they read well in the light theme too.
+First Blood has an icon; the other four badges are text chips. If you want to make more,
+these are the files, all 128 x 128 with a transparent background, in the same style:
+`badge-speedrunner.png`, `badge-specialist.png`, `badge-all-rounder.png`,
+`badge-unstuck.png`, and optionally `level-up.png` for the level-up toast.
+My pick: the four badges, skip `level-up.png`. Case against: text chips work fine, and
+every icon has to read on a dark and a light surface. They are not wired yet; put the files
+in `frontend/public/art/` and I will use them on the leaderboard and in the toasts.
 
 ### Q6. Filter on the board
 
@@ -146,6 +151,24 @@ passes when run by hand; `npm ci` accepts the lock file; `mvnw` is stored with L
   of the last commit: backend 149 tests and 29 eval questions pass, frontend `npm ci`, lint,
   93 tests and build pass. So I expect it green; what this cannot show is the GitHub side
   (the `setup-java` and `setup-node` actions and their caches).
+
+### Q12. Next features (24 Dec 2026)
+
+- **Sort the cards in a column:** built (R13). Board order, most points, or most points per
+  estimated hour. It is not saved, like the filter. Case against: one more control in a row
+  that is already full on a phone. Cheap to undo: one select and one function.
+- **A rule that an event's period must include its solves:** tried and NOT taken. A builder
+  built it; it broke two existing tests that move a demo event, and it has a hole: a
+  challenge can be solved after its event ended, and then no period change would be allowed
+  at all. My pick: leave it, and accept that moving a period can cut solves off the progress
+  line. Case against leaving it: the chart can then disagree with the score.
+- **Run the assistant eval set against Ollama** (not built): the 29 questions give a score
+  for a model, which would turn "the small model answers wrong" into a number. My pick: yes,
+  if the AI assistant matters for your internship story. Case against: about 40 minutes per
+  run on the CPU, and it needs Docker or an Ollama install.
+- **A summary of a finished event** (not built): solves per category and per player, hours
+  spent against estimates. My pick: second, after the eval. Case against: the leaderboard
+  and progress panels already show most of it.
 
 ## Answered
 

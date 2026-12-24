@@ -33,6 +33,14 @@
       <span class="why">(set "I am" first)</span>
     }
   </label>
+  <label>
+    Sort
+    <select class="sort" (change)="sortChanged.emit($any(value($event)))">
+      <option value="BOARD" [selected]="sort() === 'BOARD'">Board order</option>
+      <option value="POINTS" [selected]="sort() === 'POINTS'">Most points</option>
+      <option value="VALUE" [selected]="sort() === 'VALUE'">Most points per hour</option>
+    </select>
+  </label>
   @if (isFiltering(filter())) {
     <!-- role="status" reads the new count out after each change of the filter. -->
     <span class="count" role="status">Showing {{ shown() }} of {{ total() }}</span>

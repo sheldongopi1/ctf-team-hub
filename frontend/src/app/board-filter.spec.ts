@@ -1,5 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { BoardFilter, BoardFilterBar, NO_FILTER, isFiltering, matches } from './board-filter';
+import {
+  BoardFilter,
+  BoardFilterBar,
+  NO_FILTER,
+  isFiltering,
+  matches,
+  sorted,
+} from './board-filter';
 import { Challenge } from './hub.service';
 
 const challenge = (extra: Partial<Challenge>): Challenge => ({
@@ -48,6 +55,29 @@ describe('matches', () => {
 
     expect(matches(challenge({}), filter, 'Sheldon')).toBe(true);
     expect(matches(challenge({ category: 'WEB' }), filter, 'Sheldon')).toBe(false);
+  });
+});
+
+describe('sorted', () => {
+  const small = challenge({ id: 1, name: 'Small', points: 100, estimateHours: 1 });
+  const big = challenge({ id: 2, name: 'Big', points: 400, estimateHours: 8 });
+  const middle = challenge({ id: 3, name: 'Middle', points: 300, estimateHours: 0 });
+  const names = (list: Challenge[]) => list.map((c) => c.name);
+
+  it('keeps the board order by default and does not change the list it was given', () => {
+    const list = [small, big, middle];
+    expect(sorted(list, 'BOARD')).toBe(list);
+    sorted(list, 'POINTS');
+    expect(names(list)).toEqual(['Small', 'Big', 'Middle']);
+  });
+
+  it('puts the most points first', () => {
+    expect(names(sorted([small, big, middle], 'POINTS'))).toEqual(['Big', 'Middle', 'Small']);
+  });
+
+  it('puts the most points per estimated hour first, counting no estimate as one hour', () => {
+    // Middle: 300 per hour, Small: 100 per hour, Big: 50 per hour.
+    expect(names(sorted([small, big, middle], 'VALUE'))).toEqual(['Middle', 'Small', 'Big']);
   });
 });
 
@@ -103,5 +133,15 @@ describe('BoardFilterBar', () => {
     expect(el.querySelector('.count')?.textContent).toBe('Showing 2 of 12');
     el.querySelector<HTMLButtonElement>('.clear')!.click();
     expect(changes).toEqual([NO_FILTER]);
+  });
+
+  it('reports a new sort order', () => {
+    let order = '';
+    fixture.componentInstance.sortChanged.subscribe((sort) => (order = sort));
+    const select = el.querySelector<HTMLSelectElement>('.sort')!;
+    select.value = 'VALUE';
+    select.dispatchEvent(new Event('change'));
+
+    expect(order).toBe('VALUE');
   });
 });

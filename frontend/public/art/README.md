@@ -19,6 +19,13 @@ meaning is always also in text.
 
 SVG is also fine; keep the same name with `.svg`.
 
+## Optional extra files (not wired yet)
+
+The four badges without an icon, and the level-up toast. All 128 x 128:
+`badge-speedrunner.png`, `badge-specialist.png`, `badge-all-rounder.png`,
+`badge-unstuck.png`, `level-up.png`. The app has a light theme now, so check that a new
+file also reads on a light surface (`#f0f0f5`).
+
 ## Rules
 
 - Transparent background, made for a dark surface (`#24242b`).

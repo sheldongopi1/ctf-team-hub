@@ -25,6 +25,23 @@ export function matches(challenge: Challenge, filter: BoardFilter, me: string): 
   );
 }
 
+/** The order of the cards inside a column. BOARD is the order the backend gives. */
+export type BoardSort = 'BOARD' | 'POINTS' | 'VALUE';
+
+/** Points per estimated hour; a challenge without an estimate counts as one hour. */
+function value(challenge: Challenge): number {
+  return challenge.points / Math.max(challenge.estimateHours, 1);
+}
+
+/** Returns a sorted copy, highest first; equal cards keep the order they had. */
+export function sorted(challenges: Challenge[], sort: BoardSort): Challenge[] {
+  if (sort === 'BOARD') {
+    return challenges;
+  }
+  const score = sort === 'POINTS' ? (c: Challenge) => c.points : value;
+  return [...challenges].sort((a, b) => score(b) - score(a));
+}
+
 /** The row of filter controls above the board. It only reports the filter; the parent applies it. */
 @Component({
   selector: 'app-board-filter',
@@ -39,6 +56,8 @@ export class BoardFilterBar {
   readonly shown = input(0);
   readonly total = input(0);
   readonly changed = output<BoardFilter>();
+  readonly sort = input<BoardSort>('BOARD');
+  readonly sortChanged = output<BoardSort>();
 
   protected readonly categories = CATEGORIES;
   protected readonly isFiltering = isFiltering;

@@ -185,3 +185,10 @@
 - Het kleine model gaf wel foute antwoorden. Het zei dat niemand tijd over had, terwijl drie spelers dat wel hebben. De tests met een nagemaakte server hadden dat nooit kunnen laten zien.
 - Daarom is het goed dat de assistent met vaste regels de standaard is, en dat de pagina toont welk onderdeel het antwoord gaf.
 - Volgende keer test ik een taalmodel met dezelfde vragenlijst als de vaste regels, zodat ik in een getal kan zeggen hoe goed het is.
+
+## Sorteren op het bord, en een regel die ik niet heb overgenomen (24 december 2026)
+
+- De kaarten in een kolom kunnen nu op punten of op punten per geschat uur. De sortering staat los van het filter, zodat de bestaande code en tests van het filter gelijk bleven.
+- Een bouwer maakte de regel dat de periode van een event alle solves moet bevatten. Twee bestaande tests gingen daardoor stuk, en er bleek een gat in te zitten: een challenge kan na het einde worden opgelost.
+- Ik heb die regel niet overgenomen. Een regel die meer problemen maakt dan hij oplost is niet klein, ook al was de code kort.
+- Volgende keer denk ik de randgevallen van een nieuwe regel eerst uit voordat ik hem laat bouwen.

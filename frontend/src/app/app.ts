@@ -13,7 +13,15 @@ import {
 import { ActivityPanel } from './activity-panel';
 import { AdminPanel } from './admin-panel';
 import { AssistantPanel } from './assistant-panel';
-import { BoardFilter, BoardFilterBar, NO_FILTER, isFiltering, matches } from './board-filter';
+import {
+  BoardFilter,
+  BoardFilterBar,
+  BoardSort,
+  NO_FILTER,
+  isFiltering,
+  matches,
+  sorted,
+} from './board-filter';
 import { BurnupChart } from './burnup-chart';
 import { CapacityPanel } from './capacity-panel';
 import { Celebration, ChallengeCard, STATUSES } from './challenge-card';
@@ -101,8 +109,12 @@ export class App {
   /** What the visitor wants to see on the board; it is not saved, so a reload shows everything. */
   protected readonly filter = signal<BoardFilter>(NO_FILTER);
   protected readonly filtering = computed(() => isFiltering(this.filter()));
+  protected readonly sort = signal<BoardSort>('BOARD');
   protected readonly shown = computed(() =>
-    (this.challenges() ?? []).filter((c) => matches(c, this.filter(), this.me())),
+    sorted(
+      (this.challenges() ?? []).filter((c) => matches(c, this.filter(), this.me())),
+      this.sort(),
+    ),
   );
   protected readonly game = signal<Game | null>(null);
   /** Notes per challenge id. Missing means no note. */

@@ -77,6 +77,8 @@
   } @else {
     <app-board-filter
       [filter]="filter()"
+      [sort]="sort()"
+      (sortChanged)="sort.set($event)"
       [hasMe]="me() !== ''"
       [shown]="shown().length"
       [total]="challenges()?.length ?? 0"

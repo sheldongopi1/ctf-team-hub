@@ -172,6 +172,7 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R10 | Light theme with a switch in the header (Q10) | `styles.css`, `app.*` | done |
 | R11 | Admin edits and deletes an event (Q10) | `backend/.../event/*`, `admin-panel.*`, `app.*` | done |
 | R12 | Save and load the whole state as a JSON file (Q10) | `backend/.../event/HubState*`, `EventStore`, `admin-panel.*`, `app.*` | done |
+| R13 | Sort the cards in a column: board order, points, points per hour (Q12) | `board-filter.*`, `app.*` | done |
 
 Builders: R2 and R3 both change `EventStore` and `EventController`, so they run one after
 the other, not at the same time. Frontend-only work (R4, R5) can run next to a backend step.
