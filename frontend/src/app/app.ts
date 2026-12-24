@@ -56,6 +56,7 @@ import {
 } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
 import { MyWorkPanel } from './my-work-panel';
+import { PageNotice } from './page-notice';
 import { PanelFailure } from './panel-failure';
 import { PanelNav } from './panel-nav';
 import { PanelSection } from './panel-section';
@@ -117,6 +118,7 @@ type PanelKey = keyof typeof PANEL_NOUNS;
     GettingStarted,
     LeaderboardPanel,
     MyWorkPanel,
+    PageNotice,
     PanelFailure,
     PanelNav,
     PanelSection,
@@ -133,6 +135,7 @@ export class App {
   private readonly hub = inject(HubService);
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly assistant = viewChild(AssistantPanel);
+  private readonly adminPanel = viewChild(AdminPanel);
   /** The panels on the page right now, in page order. */
   protected readonly panels = viewChildren(PanelSection);
 
@@ -163,6 +166,10 @@ export class App {
 
   /** Who is using this browser; used by the "assign to me" shortcut. */
   protected readonly me = signal(readStored('local', ME_KEY) ?? '');
+  /** "I am", once it is known to be a player: the server refuses a question from anyone else. */
+  protected readonly knownMe = computed(() =>
+    this.players().some((p) => p.name === this.me()) ? this.me() : '',
+  );
   protected readonly shortcutsOn = signal(readStored('local', SHORTCUTS_KEY) !== 'off');
   protected readonly helpOpen = signal(false);
   /** True while the Getting started card is on the page. */
@@ -171,6 +178,8 @@ export class App {
   protected readonly celebration = signal<{ id: number; kind: Celebration } | null>(null);
   /** Read out by screen readers, so the celebration is not only visual. */
   protected readonly announcement = signal('');
+  /** A warning that has to be seen, not only heard. One at a time: the newest wins. */
+  protected readonly notice = signal('');
   /** XP, levels, badges and milestones of the selected event; null until loaded. */
   /** What the visitor asked to see on the board, remembered per event. */
   private readonly chosenFilter = signal<BoardFilter>(NO_FILTER);
@@ -255,12 +264,18 @@ export class App {
     effect(() => {
       if (hasUnsavedTimer() && !timerWarned) {
         timerWarned = true;
-        this.announcement.set(TIMER_NOT_SAVED);
+        this.warn(TIMER_NOT_SAVED);
       }
     });
     const timer = setInterval(() => this.refresh(), REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
     this.loadEvents();
+  }
+
+  /** Read out and shown; for what matters to sighted users too but is not an error. */
+  private warn(text: string): void {
+    this.announcement.set(text);
+    this.notice.set(text);
   }
 
   /** Asks for the players and the events, and shows the first event. */
@@ -415,8 +430,15 @@ export class App {
         this.announcement.set(`${saved.name} ${editing ? 'changed' : 'added'}.`);
         this.reload(eventId);
       },
-      error: (response: HttpErrorResponse) =>
-        this.saveFailed(response, details.name, 'could not save it'),
+      error: (response: HttpErrorResponse) => {
+        const what = editing
+          ? `Could not save ${editing.name}`
+          : `Could not add ${details.name || 'the challenge'}`;
+        this.saveFailed(response, what, 'the server did not save it');
+        if (!editing) {
+          this.adminPanel()?.restore(details);
+        }
+      },
     });
   }
 
@@ -999,6 +1021,7 @@ export class App {
     this.noteDetails.set(null);
     this.drafts.set({});
     this.error.set('');
+    this.notice.set('');
     this.hideUndoBar();
     // The banner is about the board that is being left.
     this.offline.set(false);
@@ -1046,7 +1069,7 @@ export class App {
         const before = this.pin();
         this.pin.set(pin);
         if (before !== undefined && before?.text !== pin?.text) {
-          this.announcement.set(PIN_CHANGED);
+          this.warn(PIN_CHANGED);
         } else if (this.announcement() === PIN_CHANGED) {
           // Emptied, so the next change is new text and gets read out again.
           this.announcement.set('');

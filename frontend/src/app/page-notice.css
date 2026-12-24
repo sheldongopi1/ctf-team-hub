@@ -1,0 +1,30 @@
+/* In the flow of the page's notices, so it sits below the banners instead of on top of them. */
+:host {
+  display: block;
+  margin: 0.5rem 0;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--panel);
+  /* It can stay in view over the board, so it has to stand apart from it. */
+  box-shadow: 0 6px 20px rgb(0 0 0 / 50%);
+}
+
+.message {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+button {
+  flex: none;
+  padding: 0.125rem 0.625rem;
+  cursor: pointer;
+}

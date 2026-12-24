@@ -124,6 +124,39 @@ describe('AdminPanel', () => {
     expect(saved[2].link).toBe('https://ctf.example.org/y');
   });
 
+  it('puts a refused name and link back, but never over newer typing', () => {
+    const refused: ChallengeDetails = {
+      name: 'Flag Factory',
+      category: 'WEB',
+      points: 100,
+      estimateHours: 2,
+      link: 'ftp://ctf.example.org/x',
+    };
+    fixture.componentInstance.restore(refused);
+    expect(field('name').value).toBe('Flag Factory');
+    expect(field('link').value).toBe('ftp://ctf.example.org/x');
+
+    field('name').value = 'Next one';
+    field('link').value = '';
+    fixture.componentInstance.restore(refused);
+    expect(field('name').value).toBe('Next one');
+    expect(field('link').value).toBe('');
+  });
+
+  it('leaves the edit form alone when an earlier add is refused', async () => {
+    fixture.componentRef.setInput('editing', { ...babyRsa, name: '' });
+    await fixture.whenStable();
+
+    fixture.componentInstance.restore({
+      name: 'Flag Factory',
+      category: 'WEB',
+      points: 100,
+      estimateHours: 2,
+    });
+
+    expect(field('name').value).toBe('');
+  });
+
   it('reports a new event with its dates as ISO strings', () => {
     let added: unknown;
     fixture.componentInstance.eventAdded.subscribe((details) => (added = details));

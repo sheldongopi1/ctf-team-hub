@@ -568,6 +568,42 @@ describe('App', () => {
       );
     });
 
+    it('keeps what was typed when the server refuses a new challenge', async () => {
+      const field = (name: string) =>
+        el.querySelector<HTMLInputElement>(`app-admin-panel [name=${name}]`)!;
+      field('link').value = 'ftp://ctf.example.org/x';
+      submitForm('Flag Factory');
+      expect(field('name').value).toBe('');
+
+      http
+        .expectOne('/api/events/1/challenges')
+        .flush(
+          { detail: 'Link must start with http:// or https://.' },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      await fixture.whenStable();
+
+      expect(field('name').value).toBe('Flag Factory');
+      expect(field('link').value).toBe('ftp://ctf.example.org/x');
+      expect(el.querySelector('[role=alert] span')?.textContent).toBe(
+        'Could not add Flag Factory: Link must start with http:// or https://.',
+      );
+    });
+
+    it('names the card when the server refuses an edit', async () => {
+      el.querySelector<HTMLButtonElement>('article[data-id="3"] .edit')!.click();
+      await fixture.whenStable();
+      submitForm('Renamed');
+      http
+        .expectOne('/api/challenges/3/details')
+        .flush('broken', { status: 500, statusText: 'Error' });
+      await fixture.whenStable();
+
+      expect(el.querySelector('[role=alert] span')?.textContent).toBe(
+        'Could not save Stack Smash: the server did not save it',
+      );
+    });
+
     it('adds an event, switches to it, and shows the reason when the server refuses', async () => {
       const submitEvent = (start: string, end: string) => {
         const form = el.querySelector<HTMLFormElement>('app-admin-panel .event-form')!;
@@ -2134,6 +2170,23 @@ describe('the pinned message on the page', () => {
     expect(announced()).toBe('Pinned message changed.');
   });
 
+  it('shows a changed message in a notice that stays until it is dismissed', async () => {
+    const notice = () => el.querySelector('app-page-notice');
+    await open('Old');
+    expect(notice()).toBeNull();
+
+    await refresh(answerWith('New'));
+    // The next refresh empties the hidden region; the notice is for reading, so it stays.
+    await refresh(answerWith('New'));
+    expect(notice()?.textContent).toContain('Pinned message changed.');
+    // Among the notices under the header, so it cannot lie on the banners; the undo bar is not.
+    expect(notice()!.parentElement?.classList).toContain('notices');
+
+    notice()!.querySelector('button')!.click();
+    await fixture.whenStable();
+    expect(notice()).toBeNull();
+  });
+
   it('keeps the message and says nothing when it cannot be loaded', async () => {
     await open('Keep me');
 
@@ -2174,5 +2227,98 @@ describe('the pinned message on the page', () => {
     await fixture.whenStable();
     expect(shown()).toBeUndefined();
     expect(announced()).toBe('Pin removed.');
+  });
+});
+
+describe('warnings that must be seen, and "I am" before the players are known', () => {
+  let fixture: ComponentFixture<App>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  const notice = () => el.querySelector<HTMLElement>('app-page-notice');
+  const event = (id: number) => ({
+    id,
+    name: `CTF ${id}`,
+    start: '2027-01-16T09:00:00Z',
+    end: '2027-01-17T09:00:00Z',
+  });
+  const flushBoard = (id: number) => {
+    http.expectOne(`/api/events/${id}/challenges`).flush([challenge(3, 'Stack Smash', {})]);
+    http.expectOne(`/api/events/${id}/capacity`).flush(capacity);
+    http.expectOne(`/api/events/${id}/progress`).flush(progress(0));
+    http.expectOne(`/api/events/${id}/game`).flush(game);
+    http.expectOne(`/api/events/${id}/notes`).flush({});
+    http.expectOne(`/api/events/${id}/activity`).flush([]);
+    http.expectOne(`/api/events/${id}/attention`).flush([]);
+    http.expectOne(`/api/events/${id}/plan`).flush(noPlan);
+  };
+  const flushPlayers = () =>
+    http.expectOne('/api/players').flush([{ name: 'Maya', availableHours: 8 }]);
+  const open = async () => {
+    fixture = TestBed.createComponent(App);
+    el = fixture.nativeElement as HTMLElement;
+    http.expectOne('/api/events').flush([event(1), event(2)]);
+    flushBoard(1);
+    await fixture.whenStable();
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [provideHttpClient(withInterceptors([nothingPinned])), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    // One successful save ends the in-memory fallback of the timers.
+    startTimer(3, Date.now());
+    dropTimer(3);
+    localStorage.clear();
+    http.verify();
+  });
+
+  it('gives the assistant the stored name only once it is a known player', async () => {
+    localStorage.setItem('ctfhub.me', 'Maya');
+    await open();
+    const line = () => el.querySelector('app-assistant-panel .asking')?.textContent?.trim();
+    expect(line()).toBe('Set "I am" to ask about your own work.');
+
+    flushPlayers();
+    await fixture.whenStable();
+
+    expect(line()).toBe('Asking as Maya.');
+  });
+
+  it('shows that a timer cannot be saved, until the event is switched', async () => {
+    await open();
+    flushPlayers();
+    expect(notice()).toBeNull();
+
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('refused');
+      },
+      removeItem: () => {},
+    });
+    el.querySelector<HTMLButtonElement>('.timer-toggle')!.click();
+    await fixture.whenStable();
+
+    const warning = 'a running timer is lost when you reload';
+    expect(notice()?.textContent).toContain(warning);
+    expect(el.querySelector('[aria-live=polite]')?.textContent).toContain(warning);
+    // Read out once: by the hidden region, not by the notice as well.
+    expect(notice()!.closest('[aria-live], [role=alert], [role=status]')).toBeNull();
+    expect(notice()!.querySelector('[aria-live], [role]')).toBeNull();
+
+    const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
+    picker.value = '2';
+    picker.dispatchEvent(new Event('change'));
+    flushBoard(2);
+    await fixture.whenStable();
+
+    expect(notice()).toBeNull();
   });
 });

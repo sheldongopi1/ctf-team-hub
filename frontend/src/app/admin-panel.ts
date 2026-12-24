@@ -3,6 +3,7 @@ import {
   ElementRef,
   computed,
   effect,
+  inject,
   input,
   linkedSignal,
   output,
@@ -69,6 +70,7 @@ export class AdminPanel {
   protected readonly toLocalInput = toLocalInput;
   private readonly addEventForm = viewChild<ElementRef<HTMLFormElement>>('addEventForm');
   private shownEventId: number | undefined;
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
   constructor() {
     // After a successful add the page switches to the new event; that is the moment to
@@ -159,6 +161,20 @@ export class AdminPanel {
       form.querySelector<HTMLInputElement>('[name=link]')!.value = '';
       this.linkDraft.set('');
     }
+  }
+
+  /**
+   * Puts back what a refused add had cleared, so it can be corrected. Not over newer typing,
+   * and not into the form of a challenge that was opened for editing meanwhile.
+   */
+  restore({ name, link }: ChallengeDetails): void {
+    const field = (key: string) => this.host.querySelector<HTMLInputElement>(`form [name=${key}]`)!;
+    if (this.editing() || field('name').value || field('link').value) {
+      return;
+    }
+    field('name').value = name;
+    field('link').value = link ?? '';
+    this.linkDraft.set(link ?? '');
   }
 
   protected async onStateFile(event: Event): Promise<void> {

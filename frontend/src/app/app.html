@@ -75,6 +75,9 @@
         <button type="button" class="dismiss" (click)="error.set('')">Dismiss</button>
       </p>
     }
+    @if (notice(); as text) {
+      <app-page-notice [text]="text" (dismiss)="notice.set('')" />
+    }
   </div>
   <!-- A solve is announced in words too, for people who do not see the animation. -->
   <p class="visually-hidden" aria-live="polite">{{ announcement() }}</p>
@@ -259,7 +262,7 @@
     }
     @if (selectedEventId(); as eventId) {
       <app-panel-section key="assistant" title="Assistant">
-        <app-assistant-panel [eventId]="eventId" [asker]="me()" />
+        <app-assistant-panel [eventId]="eventId" [asker]="knownMe()" />
       </app-panel-section>
     }
     @if (admin() && !unreachable()) {
