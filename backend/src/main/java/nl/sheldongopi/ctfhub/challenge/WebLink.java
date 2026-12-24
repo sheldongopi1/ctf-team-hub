@@ -45,7 +45,9 @@ public @interface WebLink {
                 URI uri = new URI(value);
                 String scheme = uri.getScheme();
                 return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-                        && uri.getHost() != null;
+                        && uri.getHost() != null
+                        // "https://ctf.example.org@other.example" looks like one site and opens another.
+                        && uri.getUserInfo() == null;
             } catch (URISyntaxException e) {
                 return false;
             }

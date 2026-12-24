@@ -75,7 +75,8 @@ class ChallengeLinkTest {
             "//ctf.example.org/x", "ftp://ctf.example.org", "ctf.example.org", "/challenges/1", "http:ctf.example.org",
             "https:///path", "https://", "http://ctf.example.org/a b", " https://ctf.example.org",
             "https://ctf.example.org\n", "https://ctf.example.org/\u0000", "https://ctf.example.org/\u00a0",
-            "https://ctf.example.org/\u202e" })
+            "https://ctf.example.org/\u202e", "https://ctf.example.org@other.example/x",
+            "https://user:secret@ctf.example.org/x" })
     void anythingElseIsRefused(String link) throws Exception {
         add(link).andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value(REFUSAL));
     }
