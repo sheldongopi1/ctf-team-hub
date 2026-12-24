@@ -56,7 +56,8 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
             Map.entry("player.name", "A player name has at most 40 characters."),
             Map.entry("activity.challengeName", "The log entry is too long."),
             Map.entry("activity.player", "The log entry is too long."),
-            Map.entry("activity.text", "The log entry is too long."));
+            Map.entry("activity.text", "The log entry is too long."),
+            Map.entry("activity.actor", "The log entry is too long."));
 
     static final String TOO_LARGE = "This is too large: send at most 1 MB.";
 

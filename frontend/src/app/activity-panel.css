@@ -87,6 +87,12 @@ time {
   vertical-align: text-bottom;
 }
 
+/* Who made the change, when that is not the player in the sentence. */
+.actor {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;

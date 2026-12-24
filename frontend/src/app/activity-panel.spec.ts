@@ -61,6 +61,26 @@ describe('ActivityPanel', () => {
     expect(el.querySelector('button')).toBeNull();
   });
 
+  it('names who made a change when the entry does not', async () => {
+    const note = entry(5, 'NOTE_CHANGED', 'Note on c changed by Jax');
+    await show([
+      { ...note, actor: 'Jax' },
+      { ...entry(4, 'STUCK', 'Maya is stuck on c'), actor: 'Jax' },
+      { ...entry(3, 'STUCK', 'Maya is stuck on c'), actor: 'Maya' },
+      { ...entry(2, 'STUCK', 'Maya is stuck on c'), actor: null },
+      { ...entry(1, 'ADDED', 'c was added'), player: null, actor: 'Jax' },
+    ]);
+
+    expect(texts().map((text) => text?.replace(/\s+/g, ' '))).toEqual([
+      'Note on c changed by Jax',
+      'Maya is stuck on c · by Jax',
+      'Maya is stuck on c',
+      'Maya is stuck on c',
+      'c was added · by Jax',
+    ]);
+    expect(el.querySelector('.actor')?.textContent).toBe('· by Jax');
+  });
+
   it('shows six entries first and the rest on request', async () => {
     await show(Array.from({ length: 9 }, (_, i) => entry(9 - i, 'STARTED', `Change ${9 - i}`)));
     const button = el.querySelector<HTMLButtonElement>('button')!;

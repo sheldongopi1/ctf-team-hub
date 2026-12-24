@@ -28,6 +28,12 @@ p {
   font-size: 0.75rem;
 }
 
+/* Who made the change, when that is not the player in the sentence. */
+.actor {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 time {
   margin-right: 0.25rem;
   font-variant-numeric: tabular-nums;

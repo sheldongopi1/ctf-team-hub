@@ -65,6 +65,14 @@ class AssistantApiTest {
     }
 
     @Test
+    void theTimeZoneOfTheReaderIsUsed() throws Exception {
+        mvc.perform(post("/api/events/1/assistant").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\": \"What happened on Sanity Check?\", \"timeZone\": \"Europe/Amsterdam\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.text", containsString("(Europe/Amsterdam)")));
+    }
+
+    @Test
     void anAskerWhoIsNotAPlayerIsRefused() throws Exception {
         mvc.perform(post("/api/events/1/assistant").contentType(MediaType.APPLICATION_JSON)
                         .content(question("What is on my plate?", "\"Bob\"")))

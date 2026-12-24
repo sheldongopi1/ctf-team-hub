@@ -76,6 +76,22 @@ describe('CardHistory', () => {
     expect(items(el)).toEqual(['Thu 14:05 Entry 2', 'Wed 23 Dec 14:05 Entry 1']);
   });
 
+  it('names who made a change when that is not the player of the entry', async () => {
+    const list = [
+      { ...entry(3), player: 'Maya', actor: 'Jax' },
+      { ...entry(2), player: 'Maya', actor: 'Maya' },
+      { ...entry(1), player: 'Maya', actor: null },
+    ];
+    const el = await render({ entries: list, older: false });
+
+    expect(items(el)).toEqual([
+      'Thu 14:05 Entry 3 · by Jax',
+      'Thu 14:05 Entry 2',
+      'Thu 14:05 Entry 1',
+    ]);
+    expect(el.querySelector('.actor')?.textContent).toBe('· by Jax');
+  });
+
   it('shows 8 entries until all are asked for', async () => {
     const el = await render({ entries: entries(14), older: false });
     expect(items(el)).toHaveLength(8);

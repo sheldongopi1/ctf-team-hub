@@ -152,7 +152,8 @@ export class AssistantPanel {
       this.change(eventId, (list) => list.map((e) => (e === exchange ? { ...e, ...change } : e)));
       this.waiting.set(false);
     };
-    this.hub.askAssistant(eventId, question, this.asker()).subscribe({
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    this.hub.askAssistant(eventId, question, this.asker(), timeZone).subscribe({
       next: (answer) => finish({ answer, time: new Date().toISOString() }),
       error: () => finish({ failed: true }),
     });

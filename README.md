@@ -136,7 +136,7 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | GET | `/api/challenges/{id}/activity` | all changes of one challenge that the log still has |
 | GET | `/api/events/{id}/attention` | what needs attention now |
 | GET | `/api/events/{id}/plan` | suggested plan; changes nothing |
-| POST | `/api/events/{id}/assistant` | ask a question (at most 500 characters, optional `asker`) |
+| POST | `/api/events/{id}/assistant` | ask a question (at most 500 characters, optional `asker`, and `timeZone` such as `Europe/Amsterdam` for the times in the answer; UTC when it is missing or unknown) |
 | GET | `/api/events/{id}/notes` | notes per challenge id |
 | GET | `/api/events/{id}/notes/details` | notes with who wrote each one and when |
 | GET | `/api/events/{id}/pin` | the pinned message; 204 when there is none |
@@ -164,6 +164,8 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | GET | `/actuator/health` | whether the backend is up (Spring Boot Actuator) |
 
 The board saves a card with the PATCH, so teammates who change different fields of one card at the same time do not undo each other; for the same field the last one wins.
+
+A changing request can say who makes the change in the header `X-Hub-Player`: a player name as percent-encoded UTF-8 (`Ren%C3%A9`). The page sends the "I am" name. The activity log keeps it as `actor`; a name that is not on the team counts as unknown (`null`) and never fails the request. This is not a login: it is a label that anybody can set to any player.
 
 ## Keyboard shortcuts
 

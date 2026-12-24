@@ -138,6 +138,14 @@ export interface Activity {
   challengeName: string;
   player: string | null;
   text: string;
+  /** Who made the change; null or absent when not known. */
+  actor?: string | null;
+}
+
+/** Who made the change, when the entry does not say so yet: not its player, nor a note's writer. */
+export function otherActor({ actor, player, kind, text }: Activity): string | null {
+  const note = kind === 'NOTE_CHANGED' || kind === 'NOTE_CLEARED';
+  return !actor || actor === player || (note && text.endsWith(` by ${actor}`)) ? null : actor;
 }
 
 /** A note with who wrote it last and when; the last two are null when unknown. */
@@ -334,8 +342,14 @@ export class HubService {
     return this.http.get<Plan>(`/api/events/${eventId}/plan`);
   }
 
-  askAssistant(eventId: number, question: string, asker = ''): Observable<Answer> {
-    const body = { question, asker: asker || undefined };
+  /** The time zone is for the times in the answer; without one they are in UTC. */
+  askAssistant(
+    eventId: number,
+    question: string,
+    asker = '',
+    timeZone?: string,
+  ): Observable<Answer> {
+    const body = { question, asker: asker || undefined, timeZone };
     return this.http.post<Answer>(`/api/events/${eventId}/assistant`, body);
   }
 

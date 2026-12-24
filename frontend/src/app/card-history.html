@@ -14,6 +14,9 @@
         <li>
           <time [attr.datetime]="entry.time">{{ entry.label }}</time>
           {{ entry.text }}
+          @if (entry.by) {
+            <span class="actor">· by {{ entry.by }}</span>
+          }
         </li>
       }
     </ol>

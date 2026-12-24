@@ -36,6 +36,7 @@ import jakarta.validation.Validator;
 import nl.sheldongopi.ctfhub.ApiErrors;
 import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.activity.Activity.Kind;
+import nl.sheldongopi.ctfhub.activity.ActorHeader;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
@@ -845,8 +846,8 @@ public class EventStore {
 
     /**
      * Gives a player another name, everywhere the old one is a reference. The sentences in the
-     * activity log stay as they were written; only the player they belong to follows, because the
-     * badges are worked out from that.
+     * activity log stay as they were written; only the player and actor of an entry follow, because
+     * the badges and the assistant go by those.
      *
      * @return the renamed player, or empty when nobody has this name
      * @throws IllegalArgumentException when the new name belongs to another player, now or in the history
@@ -857,7 +858,8 @@ public class EventStore {
         }
         checkNameIsFree(to, from);
         // Otherwise the renamed player would silently get the solves and badges of the removed one.
-        Stream<String> logged = activities.values().stream().flatMap(Set::stream).map(Activity::player)
+        Stream<String> logged = activities.values().stream().flatMap(Set::stream)
+                .flatMap(a -> Stream.of(a.player(), a.actor()))
                 .filter(name -> name != null && !isPlayer(name));
         if (Stream.concat(formerPlayers().stream(), logged).anyMatch(gone -> nameKey(gone).equals(nameKey(to)))) {
             throw new IllegalArgumentException(
@@ -872,10 +874,9 @@ public class EventStore {
         noteStamps.replaceAll((id, s) -> from.equals(s.author()) ? new NoteStamp(to, s.updatedAt()) : s);
         pins.replaceAll((id, p) -> from.equals(p.author()) ? new Pin(p.text(), to, p.updatedAt()) : p);
         activities.replaceAll((id, log) -> log.stream()
-                .map(a -> from.equals(a.player())
-                        ? new Activity(a.id(), a.eventId(), a.time(), a.kind(), a.challengeId(), a.challengeName(),
-                                to, a.text())
-                        : a)
+                .map(a -> new Activity(a.id(), a.eventId(), a.time(), a.kind(), a.challengeId(), a.challengeName(),
+                        from.equals(a.player()) ? to : a.player(), a.text(),
+                        from.equals(a.actor()) ? to : a.actor()))
                 .collect(Collectors.toCollection(() -> new TreeSet<>(NEWEST_FIRST))));
         changed();
         return players.stream().filter(p -> p.name().equals(to)).findFirst();
@@ -897,7 +898,6 @@ public class EventStore {
         if (players.stream().allMatch(p -> p.name().equals(name))) {
             throw new IllegalArgumentException("The last player cannot be removed. Add or rename a player instead.");
         }
-        players.removeIf(p -> p.name().equals(name));
         int running = timers.size();
         timers.values().removeIf(t -> name.equals(t.player()));
         Instant now = clock.instant();
@@ -910,6 +910,8 @@ public class EventStore {
             challenges.put(c.id(), freed);
             logChanges(c, freed, now);
         }
+        // Last, so somebody who removes themselves is still known as the one who did it.
+        players.removeIf(p -> p.name().equals(name));
         changed();
         return Optional.of(new PlayerRemoval(unfinished.size(), running - timers.size()));
     }
@@ -1005,10 +1007,18 @@ public class EventStore {
         }
         TreeSet<Activity> ofEvent = activities.computeIfAbsent(c.eventId(), id -> new TreeSet<>(NEWEST_FIRST));
         ofEvent.add(new Activity(++lastActivityId, c.eventId(), time, kind, c.id(), c.name(), player,
-                sentence(kind, c, player, author)));
+                sentence(kind, c, player, author), actor()));
         if (ofEvent.size() > ACTIVITY_LIMIT) {
             ofEvent.pollLast();
         }
+    }
+
+    /** @return who sent the request that is being handled, or null when that is not a player of the team */
+    private String actor() {
+        String sent = ActorHeader.read();
+        return sent == null ? null
+                : players.stream().map(Player::name).filter(name -> nameKey(name).equals(nameKey(sent)))
+                        .findFirst().orElse(null);
     }
 
     /** Log ids only put entries in order, so when a loaded file used them up they start again at 1. */
@@ -1018,7 +1028,7 @@ public class EventStore {
             TreeSet<Activity> renumbered = new TreeSet<>(NEWEST_FIRST);
             for (Activity a : log.descendingSet()) {
                 renumbered.add(new Activity(++lastActivityId, a.eventId(), a.time(), a.kind(), a.challengeId(),
-                        a.challengeName(), a.player(), a.text()));
+                        a.challengeName(), a.player(), a.text(), a.actor()));
             }
             return renumbered;
         });

@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.ZoneId;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -90,6 +91,17 @@ class OllamaAssistantTest {
 
         assistant.ask(LIVE_EVENT_ID, "What should I do next?");
         assertThat(received.get()).doesNotContain("The person asking");
+    }
+
+    @Test
+    void theTimeZoneReachesTheModelAndTheFallback() throws Exception {
+        var assistant = assistantAnswering(500, "{}");
+        ZoneId zone = ZoneId.of("Europe/Amsterdam");
+
+        assertThat(assistant.ask(LIVE_EVENT_ID, "What happened today?", null, zone).text())
+                .contains("(Europe/Amsterdam)");
+        assertThat(json.readTree(received.get()).path("messages").get(1).path("content").asString())
+                .contains("tell them in time zone Europe/Amsterdam.\nQuestion: ");
     }
 
     @Test

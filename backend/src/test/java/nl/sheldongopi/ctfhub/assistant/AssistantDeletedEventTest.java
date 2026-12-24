@@ -16,11 +16,11 @@ import nl.sheldongopi.ctfhub.event.EventStore;
 class AssistantDeletedEventTest {
 
     private final EventStore store = new EventStore(Clock.systemUTC());
-    private final AssistantController.Question question = new AssistantController.Question("Score?", null);
+    private final AssistantController.Question question = new AssistantController.Question("Score?", null, null);
 
     @Test
     void anEventDeletedWhileAnsweringGivesA404() {
-        AssistantController controller = new AssistantController((id, text, asker) -> {
+        AssistantController controller = new AssistantController((id, text, asker, zone) -> {
             store.deleteEvent(id);
             throw new NoSuchElementException();
         }, store);
@@ -34,7 +34,7 @@ class AssistantDeletedEventTest {
 
     @Test
     void anotherFailureStaysWhatItIs() {
-        AssistantController controller = new AssistantController((id, text, asker) -> {
+        AssistantController controller = new AssistantController((id, text, asker, zone) -> {
             throw new NoSuchElementException();
         }, store);
 

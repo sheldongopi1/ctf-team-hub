@@ -7,6 +7,8 @@ describe('AssistantPanel', () => {
   let fixture: ComponentFixture<AssistantPanel>;
   let http: HttpTestingController;
   let el: HTMLElement;
+  // Not known in most tests, so what they expect in the request does not depend on this computer.
+  let timeZone: string | undefined;
 
   const typeAndSubmit = (text: string) => {
     el.querySelector<HTMLInputElement>('input')!.value = text;
@@ -34,6 +36,13 @@ describe('AssistantPanel', () => {
 
   beforeEach(async () => {
     sessionStorage.clear();
+    timeZone = undefined;
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (
+      this: Intl.DateTimeFormat,
+    ) {
+      return { ...real.call(this), timeZone: timeZone as string };
+    });
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
@@ -44,7 +53,10 @@ describe('AssistantPanel', () => {
     await fixture.whenStable();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    http.verify();
+  });
 
   it('lets a long name without spaces wrap', async () => {
     expect(getComputedStyle(el.querySelector('aside')!).overflowWrap).toBe('anywhere');
@@ -136,6 +148,18 @@ describe('AssistantPanel', () => {
     const withName = http.expectOne('/api/events/1/assistant');
     expect(withName.request.body).toEqual({ question: 'q', asker: 'Maya' });
     withName.flush(answer('ok'));
+  });
+
+  it('sends the time zone of the browser, for the times in the answer', () => {
+    timeZone = 'Europe/Amsterdam';
+    typeAndSubmit('What happened today?');
+
+    const request = http.expectOne('/api/events/1/assistant');
+    expect(request.request.body).toEqual({
+      question: 'What happened today?',
+      timeZone: 'Europe/Amsterdam',
+    });
+    request.flush(answer('ok'));
   });
 
   it('offers a first-person example once "I am" is set', async () => {

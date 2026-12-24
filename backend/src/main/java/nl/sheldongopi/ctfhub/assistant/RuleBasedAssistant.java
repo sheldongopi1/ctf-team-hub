@@ -140,12 +140,13 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     @Override
-    public Answer ask(long eventId, String question, String asker) {
+    public Answer ask(long eventId, String question, String asker, ZoneId zone) {
+        ZoneId local = zone == null ? clock.getZone() : zone;
         Session data = api.forEvent(eventId);
         // Lower case with only letters, digits and single spaces, padded so " next " matches whole words.
         String q = " " + question.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim() + " ";
         // Timers first: they say what happens now, where the rules below only know who is assigned.
-        return fromLog(eventId, q, asker, data)
+        return fromLog(eventId, q, asker, local, data)
                 .or(() -> fromTimers(eventId, q, asker, data))
                 .or(() -> asker == null ? Optional.empty() : aboutAsker(q, asker, data))
                 .or(() -> answer(eventId, q, data))
@@ -160,36 +161,37 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     /** An answer about the past from the activity log, or nothing when the question is not about that. */
-    private Optional<String> fromLog(long eventId, String q, String asker, Session data) {
+    private Optional<String> fromLog(long eventId, String q, String asker, ZoneId zone, Session data) {
         String asked = q.trim();
         if (AWAY.matcher(asked).matches()) {
-            return Optional.of(asker == null ? SAY_WHO_YOU_ARE : missed(asker, data.getActivityLog()));
+            return Optional.of(asker == null ? SAY_WHO_YOU_ARE : missed(asker, zone, data.getActivityLog()));
         }
         Matcher period = IN_PERIOD.matcher(asked);
         if (period.matches()) {
             if (period.group(2) == null) {
-                return Optional.of(newest(today(data.getActivityLog()), "Today", "Nothing is logged today."));
+                return Optional.of(newest(today(data.getActivityLog(), zone), zone, "Today",
+                        "Nothing is logged today."));
             }
             long amount = period.group(1) == null ? 1 : Long.parseLong(period.group(1));
             String unit = period.group(2);
             Duration length = unit.equals("hour") ? Duration.ofHours(amount) : Duration.ofMinutes(amount);
             String words = "the last " + (amount == 1 ? unit : amount + " " + unit + "s");
-            return Optional.of(newest(within(length, data.getActivityLog()), "In " + words,
+            return Optional.of(newest(within(length, data.getActivityLog()), zone, "In " + words,
                     "Nothing is logged in " + words + "."));
         }
         Matcher history = HISTORY.matcher(asked);
         if (history.matches()) {
-            return history(eventId, q, history.group(1), data);
+            return history(eventId, q, history.group(1), zone, data);
         }
         Matcher did = DID.matcher(asked);
         if (did.matches()) {
-            return didWhat(eventId, q, did.group(1) != null ? did.group(1) : did.group(2), asker, data);
+            return didWhat(eventId, q, did.group(1) != null ? did.group(1) : did.group(2), asker, zone, data);
         }
         return Optional.empty();
     }
 
     /** The story of one challenge, oldest first. */
-    private Optional<String> history(long eventId, String q, String asked, Session data) {
+    private Optional<String> history(long eventId, String q, String asked, ZoneId zone, Session data) {
         // Looked up outside the answer's session, so an unknown name lists no sources.
         Optional<Challenge> found = api.forEvent(eventId).getChallenges().stream()
                 .filter(c -> normalise(c.name()).equals(asked)).findFirst();
@@ -205,15 +207,15 @@ public class RuleBasedAssistant implements Assistant {
         List<Activity> log = data.getChallengeActivity(found.get().id()).reversed();
         boolean today = q.endsWith(" today ");
         if (today) {
-            log = today(log);
+            log = today(log, zone);
         }
         if (log.isEmpty()) {
             return Optional.of("The log has nothing about " + name + (today ? " today." : "."));
         }
         int left = Math.max(0, log.size() - LOG_LINES);
-        String text = "%s, oldest first (%s):\n".formatted(name, zoneName())
+        String text = "%s, oldest first (%s):\n".formatted(name, zoneName(zone))
                 + (left == 0 ? "" : "%d earlier %s left out.\n".formatted(left, left == 1 ? "entry" : "entries"))
-                + logLines(log.subList(left, log.size()));
+                + logLines(log.subList(left, log.size()), zone);
         if (!q.startsWith(" who ")) {
             return Optional.of(text);
         }
@@ -227,7 +229,8 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     /** What one player's log entries say, newest first. */
-    private Optional<String> didWhat(long eventId, String q, String asked, String asker, Session data) {
+    private Optional<String> didWhat(long eventId, String q, String asked, String asker, ZoneId zone,
+            Session data) {
         boolean me = asked.equals("i");
         if (me && asker == null) {
             return Optional.of(SAY_WHO_YOU_ARE);
@@ -241,8 +244,8 @@ public class RuleBasedAssistant implements Assistant {
         }
         String name = player.get();
         boolean today = q.endsWith(" today ");
-        List<Activity> log = data.getActivityLog().stream().filter(a -> name.equals(a.player())).toList();
-        return Optional.of(newest(today ? today(log) : log, name + (today ? " today" : ""),
+        List<Activity> log = data.getActivityLog().stream().filter(a -> name.equals(a.madeBy())).toList();
+        return Optional.of(newest(today ? today(log, zone) : log, zone, name + (today ? " today" : ""),
                 "Nothing is logged for " + name + (today ? " today." : ".")));
     }
 
@@ -250,28 +253,29 @@ public class RuleBasedAssistant implements Assistant {
      * What others did since the asker's own latest entry. The log has no "last seen", so that
      * entry is the best sign of when they were active.
      */
-    private String missed(String asker, List<Activity> log) {
+    private String missed(String asker, ZoneId zone, List<Activity> log) {
         int own = 0;
-        while (own < log.size() && !asker.equals(log.get(own).player())) {
+        while (own < log.size() && !asker.equals(log.get(own).madeBy())) {
             own++;
         }
         if (own == log.size()) {
             return "The hub cannot tell when you were last active, so this is about the last hour.\n"
-                    + newest(within(Duration.ofHours(1), log), "In the last hour", "Nothing is logged in the last hour.");
+                    + newest(within(Duration.ofHours(1), log), zone, "In the last hour",
+                            "Nothing is logged in the last hour.");
         }
-        String since = time(log.get(own));
-        return newest(log.subList(0, own), "Since your last entry on " + since,
-                "Nothing is logged by others since your last entry on " + since + " (" + zoneName() + ").");
+        String since = time(log.get(own), zone);
+        return newest(log.subList(0, own), zone, "Since your last entry on " + since,
+                "Nothing is logged by others since your last entry on " + since + " (" + zoneName(zone) + ").");
     }
 
     /** @param log newest first */
-    private String newest(List<Activity> log, String heading, String nothing) {
+    private String newest(List<Activity> log, ZoneId zone, String heading, String nothing) {
         if (log.isEmpty()) {
             return nothing;
         }
         int left = log.size() - LOG_LINES;
-        String text = "%s, newest first (%s):\n".formatted(heading, zoneName())
-                + logLines(log.stream().limit(LOG_LINES).toList());
+        String text = "%s, newest first (%s):\n".formatted(heading, zoneName(zone))
+                + logLines(log.stream().limit(LOG_LINES).toList(), zone);
         return left <= 0 ? text : text + "\n%d older %s left out.".formatted(left, left == 1 ? "entry" : "entries");
     }
 
@@ -280,23 +284,29 @@ public class RuleBasedAssistant implements Assistant {
         return log.stream().filter(a -> !a.time().isBefore(from)).toList();
     }
 
-    private List<Activity> today(List<Activity> log) {
-        ZoneId zone = clock.getZone();
+    private List<Activity> today(List<Activity> log, ZoneId zone) {
         LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
         return log.stream().filter(a -> LocalDate.ofInstant(a.time(), zone).equals(today)).toList();
     }
 
-    private String logLines(List<Activity> log) {
-        return log.stream().map(a -> time(a) + " " + a.text()).collect(Collectors.joining("\n"));
+    private static String logLines(List<Activity> log, ZoneId zone) {
+        return log.stream().map(a -> time(a, zone) + " " + a.text() + byOther(a)).collect(Collectors.joining("\n"));
     }
 
-    private String time(Activity entry) {
-        return LOG_TIME.withZone(clock.getZone()).format(entry.time());
+    /** Names who made the change when the sentence does not; the same rule as otherActor on the page. */
+    private static String byOther(Activity a) {
+        boolean note = a.kind() == Activity.Kind.NOTE_CHANGED || a.kind() == Activity.Kind.NOTE_CLEARED;
+        boolean told = a.actor() == null || a.actor().equals(a.player())
+                || note && a.text().endsWith(" by " + a.actor());
+        return told ? "" : " (by " + a.actor() + ")";
     }
 
-    /** Named in the answer, because the page shows its own times in the reader's zone. */
-    private String zoneName() {
-        ZoneId zone = clock.getZone();
+    private static String time(Activity entry, ZoneId zone) {
+        return LOG_TIME.withZone(zone).format(entry.time());
+    }
+
+    /** Named in the answer, because a question without a zone gets the times of the server. */
+    private static String zoneName(ZoneId zone) {
         return zone.normalized().equals(ZoneOffset.UTC) ? "UTC" : zone.getId();
     }
 

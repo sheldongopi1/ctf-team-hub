@@ -37,6 +37,9 @@
               <img src="art/first-blood.png" alt="" width="18" height="18" />
             }
             {{ activity.text }}
+            @if (otherActor(activity); as actor) {
+              <span class="actor">· by {{ actor }}</span>
+            }
           </span>
         </li>
       }

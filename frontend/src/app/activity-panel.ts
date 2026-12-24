@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { ActivitySeen } from './activity-seen';
-import { Activity } from './hub.service';
+import { Activity, otherActor } from './hub.service';
 
 /** How many entries show before the visitor asks for all of them. */
 const SHORT_LIST = 6;
@@ -27,6 +27,7 @@ export class ActivityPanel {
   /** Newest first, as the backend sends them. */
   readonly activities = input.required<Activity[]>();
 
+  protected readonly otherActor = otherActor;
   protected readonly filters: Filter[] = ['All', 'Solves', 'Board changes', 'Notes'];
   protected readonly filter = signal<Filter>('All');
   protected readonly showAll = signal(false);

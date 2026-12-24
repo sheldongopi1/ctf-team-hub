@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
-import { Activity, HubService } from './hub.service';
+import { Activity, HubService, otherActor } from './hub.service';
 
 /** The activity endpoint returns only this many entries per event (EventStore.FEED_SIZE). */
 const FEED_SIZE = 50;
@@ -98,7 +98,11 @@ export class CardHistory {
   protected readonly visible = computed(() => {
     const entries = this.entries();
     const shown = this.showAll() ? entries : entries.slice(0, SHORT_LIST);
-    return shown.map(({ id, time, text }) => ({ id, time, text, label: formatEntryTime(time) }));
+    return shown.map((entry) => ({
+      ...entry,
+      label: formatEntryTime(entry.time),
+      by: otherActor(entry),
+    }));
   });
 
   constructor() {
