@@ -297,16 +297,28 @@ Round seven is built, browser-checked and pushed. What to know:
 
 ### Q18. Round eight (24 Dec 2026)
 
-- **A "My work" panel** (R31, building) for the player picked at "I am": what is on their
+- **A "My work" panel** (R31, built) for the player picked at "I am": what is on their
   plate, their free hours, what the plan suggests for them. Pick: build; the page is
   team-wide and a player wants their own slice first. Case against: it repeats other panels.
-- **Add several challenges at once** (R32, building): an admin pastes one challenge per line.
+- **Add several challenges at once** (R32, built): an admin pastes one challenge per line.
   All or nothing, with the line number in a refusal. Pick: build; typing twenty challenges
   one by one at the start of a CTF is the slowest part of using the hub.
   Case against: a second way to do the same thing, with its own parser to maintain.
-- **Undo the last change to a card** (R33, building): a bar with Undo for 15 seconds, and the
+- **Undo the last change to a card** (R33, built): a bar with Undo for 15 seconds, and the
   key `z`. Pick: build; every change is saved at once, so a slip needs a way back.
   Case against: it undoes only the last change, and only card changes.
+
+Round eight is built, browser-checked and pushed. What to know:
+
+- **Duplicate names are refused only in the bulk form**, ignoring letter case. The single
+  "Add a challenge" form still allows a second "Baby RSA". My pick: leave it; say so if the
+  single form should refuse too.
+- **Undo covers the last card change only** (status, assignee, hours, first blood), not notes
+  or admin edits. Undoing a solve does not restart a work timer that was running.
+- **The undo bar sticks to the bottom of the screen** and can sit over a control for up to
+  15 seconds while you scroll; Dismiss removes it.
+- **Card changes are now announced to screen readers** (before, only solves and first bloods).
+- **"My work" clears the board filter** when you click a challenge that the filter hides.
 
 ## Answered
 

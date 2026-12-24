@@ -195,9 +195,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R28 | Assistant answers from the plan and the attention list (Q17) | `assistant/**`, `tests/ai_eval/questions.json` | done |
 | R29 | Activity log covers every board change, with a filter (Q17) | `activity/**`, `EventStore` logging, `activity-panel.*` | done |
 | R30 | Docker image with a writable volume for the state file (Q17) | `Dockerfile`, `README.md` | done |
-| R31 | "My work" panel for the player at "I am" (Q18) | new `my-work-panel.*`, `app.*` | builder |
-| R32 | Add several challenges at once (Q18) | `EventController`, `EventStore`, `admin-panel.*`, new `bulk-challenges.*` | builder |
-| R33 | Undo the last change to a card (Q18) | new `undo-bar.*`, `app.*` | builder |
+| R31 | "My work" panel for the player at "I am" (Q18) | new `my-work-panel.*`, `app.*` | done |
+| R32 | Add several challenges at once (Q18) | `EventController`, `EventStore`, `admin-panel.*`, new `bulk-challenges.*` | done |
+| R33 | Undo the last change to a card (Q18) | new `undo-bar.*`, `app.*` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

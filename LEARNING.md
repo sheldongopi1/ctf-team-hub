@@ -248,3 +248,10 @@
 - Bij Docker leek het standbestand eerst niet te werken. De oorzaak zat niet in de app maar in mijn opdracht: Git Bash had het pad /data omgezet naar een Windows-pad. Het logboek van de container liet dat in één regel zien.
 - Voor de inklapbare panelen moest één bestaande test anders kijken, omdat er nu een sectie om het paneel heen zit. De test controleert nog steeds hetzelfde, en ik heb de wijziging apart vastgelegd.
 - Volgende keer lees ik bij een onverwachte uitkomst eerst het logboek, voordat ik in de code ga zoeken.
+
+## Ronde acht: mijn werk, meerdere challenges tegelijk en ongedaan maken (24 december 2026)
+
+- Ik heb een paneel Mijn werk gebouwd, een formulier om een lijst challenges in één keer toe te voegen, en een balk om de laatste wijziging op een kaart terug te draaien.
+- Het toevoegen van een lijst is alles of niets. De server controleert eerst elke regel en noemt het regelnummer bij een fout, zodat er nooit een halve lijst op het bord staat.
+- Ongedaan maken bewaart de vier waarden van voor de wijziging en stuurt die terug via dezelfde weg als een gewone wijziging. Zo kloppen de uren en het voorstel daarna vanzelf weer.
+- Drie bouwers werkten tegelijk in hetzelfde bestand. Dat ging goed omdat elke opdracht zei hoe klein de wijziging daar moest blijven. Volgende keer laat ik zo'n gedeeld bestand door één bouwer doen.
