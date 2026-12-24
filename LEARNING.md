@@ -310,3 +310,11 @@
 - De assistent valt terug op wie aan iets is toegewezen als er geen timer loopt. Zo krijgt een team dat geen timers gebruikt toch een bruikbaar antwoord.
 - De muurweergave heb ik gemeten op 1280 bij 720 met zes timers en een lange vastgezette melding. Schatten uit de stijlregels was niet genoeg om het zeker te weten.
 - Volgende keer bedenk ik bij een nieuw gegeven meteen wie het allemaal moet lezen, in plaats van dat een ronde later te ontdekken.
+
+## Ronde zestien: veilig bewaren, lege toestanden en de timer af (24 december 2026)
+
+- Het statusbestand wordt nu echt naar schijf geschreven en de vorige versie blijft als reservekopie staan. Elk paneel zegt in één zin wat er ontbreekt, en de timer raakt geen tijd meer kwijt als opslaan mislukt.
+- Een reservekopie van één generatie is genoeg: het gaat erom dat één mislukte schrijfactie nooit beide bestanden kan raken.
+- Een kapot bestand bij het starten wordt met rust gelaten en opslaan staat dan uit. Zo kan de hub nooit demodata over het werk van het team schrijven.
+- De controle van de panelen vond de fout op de kaart niet, omdat de kaart buiten de opdracht viel. Ik vond hem pas door zelf een lange naam in te voeren op telefoonbreedte.
+- Volgende keer test ik lange namen en lege lijsten op het moment dat ik een scherm bouw, niet zestien rondes later.

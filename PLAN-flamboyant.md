@@ -220,6 +220,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R53 | Solve counts the server's timer; page opens on the running event (Q26) | `app.ts`, new `pick-event.ts` | done |
 | R54 | Assistant and attention list know running timers (Q26) | `assistant/**`, `attention/**` | done |
 | R55 | Wall shows who is working now (Q26) | `wall-view.*` | done |
+| R56 | State file: flushed writes, one backup, status endpoint (Q27) | `StateFile`, new `StateStatus` | done |
+| R57 | Timer: no lost time on a failed save, `t` shortcut (Q27) | `app.ts`, `shortcuts.ts` | done |
+| R58 | Honest empty states and long names in every panel (Q27) | panel components | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

@@ -539,6 +539,38 @@ Built, checked in the browser and pushed: R53 to R55.
   move old browser timers), so anyone can back-date a timer through the API. There is no
   login anyway; noted, not changed.
 
+### Q27. Round sixteen (24 Dec 2026)
+
+Built, checked and pushed: R56 to R58.
+
+- **State file safety (R56).** Each save now flushes to disk, and the previous version is
+  kept as `<name>.bak`. A file that cannot be read at start is left alone and saving stays
+  off (this was already so; the builder kept it instead of moving the file aside, because an
+  existing test expects the file to stay put). New: `GET /api/state/status`.
+  Tried in the Docker image: the `.bak` held the previous pin, and after I corrupted the
+  file and restarted, a change did not overwrite it and the status said why.
+  **Not solved:** nobody sees that status unless they ask the API. Next round puts it on the page.
+  Every change writes the whole file twice (backup and file), inside the store lock. Fine at
+  this size; not measured.
+- **Timer follow-ups (R57).** Stop re-reads the board before adding hours. If the save after
+  a stop fails, the timer is started again with its old start time; if that cannot be done
+  the page says how many minutes to add by hand. New shortcut `t` on a focused card.
+  **Known limit:** if the server saved the hours but its answer got lost, the page thinks the
+  save failed and restarts the timer, so that time can count twice on a plain stop. Rare;
+  not fixed.
+- **Empty states (R58).** The audit found most panels already fine. Fixed: capacity without
+  players or hours, leaderboard and wall without players, progress before the start, wall
+  without challenges, and long names in seven panels. I found one more by using it: a
+  challenge name of 80 letters without a space made the whole page 1330 px wide on a phone,
+  because of the card heading. Fixed; the page stays 375 px wide now.
+  **Not fixed because an existing test pins the text:** "My work" with no challenges says
+  "Pick something from the plan."; the plan says "No open challenges to plan." also before
+  the start and after the end; an empty wall column shows only its heading with "(0)".
+- **Found while checking:** there is no way to add, rename or remove a player. The four demo
+  players are all a team can use. That is the biggest gap for real use; next round builds it.
+- **The page now opens on the running event that ends first.** I noticed it when my own
+  empty test event (ending sooner) became the default. That is the rule from Q26 doing its job.
+
 ## Answered
 
 (none yet)
