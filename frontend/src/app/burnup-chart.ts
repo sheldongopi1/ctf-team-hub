@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, input, signal } from '@angular/core';
+import { forecast } from './burnup-forecast';
 import { Category, Milestone, Progress } from './hub.service';
 
 /** The drawing area in SVG units. The SVG scales with its container. */
@@ -119,6 +120,39 @@ export class BurnupChart {
             y: this.y(milestone.points, Math.max(this.target(), 1) * 1.1),
           })),
   );
+
+  /** The forecast for what is shown, with everything the chart, sentence and table need. */
+  protected readonly forecast = computed(() => {
+    const progress = this.progress();
+    const last = this.last();
+    const target = this.target();
+    // The same rules for one category: hand over its points and its total.
+    const result =
+      last &&
+      forecast({
+        ...progress,
+        totalPoints: target,
+        points: [{ time: last.time, solvedPoints: last.value, solvedByCategory: {} }],
+      });
+    if (!result) {
+      return null;
+    }
+    const x = (hour: number) => LEFT + (hour / result.endHour) * (WIDTH - LEFT - RIGHT);
+    const y = this.y(result.points, Math.max(target, 1) * 1.1);
+    const { fullHour, endHour } = result;
+    // Keep the slope equal to the pace: once all is solved, the line runs flat to the end.
+    const corner = fullHour === null ? '' : ` L${x(fullHour).toFixed(1)},${y.toFixed(1)}`;
+    return {
+      pace: Math.round(result.pace),
+      points: Math.round(result.points),
+      full: fullHour !== null,
+      hours: fullHour ?? endHour,
+      hoursToSpare: fullHour === null ? 0 : Math.round(endHour - fullHour),
+      path: `M${last.x.toFixed(1)},${last.y.toFixed(1)}${corner} L${x(endHour).toFixed(1)},${y.toFixed(1)}`,
+      // Above the line end, unless the label of the target line is already there.
+      labelY: y - this.targetY() < 16 ? y + 16 : y - 6,
+    };
+  });
 
   /** True for an event without any points, whatever category is picked. */
   protected readonly empty = computed(() => this.progress().totalPoints === 0);

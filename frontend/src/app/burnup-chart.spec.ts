@@ -112,4 +112,35 @@ describe('BurnupChart', () => {
 
     expect(el.querySelector('.tooltip')).toBeNull();
   });
+  it('draws the forecast, names it and puts it in words and in the table', () => {
+    // 300 points in two of four hours, so 600 of 800 at the end.
+    expect(el.querySelector('.forecast')?.getAttribute('d')).toMatch(/^M322\.0,\S+ L596\.0,/);
+    expect(el.querySelector('.forecast-label')?.textContent?.trim()).toBe('forecast 600');
+    expect(el.querySelector('.legend')?.textContent).toContain('Forecast at this pace');
+    expect(el.querySelector('.forecast-text')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'At this pace (150 points per hour) the team ends on about 600 of 800 points.',
+    );
+    expect(el.querySelector('.forecast-row')?.textContent).toContain('Forecast at the end');
+    expect(el.querySelector('.forecast-row')?.lastElementChild?.textContent?.trim()).toBe('600');
+  });
+
+  it('says when all is solved and moves the label under the target line', async () => {
+    fixture.componentRef.setInput('progress', { ...progress, totalPoints: 450 });
+    await fixture.whenStable();
+
+    expect(el.querySelector('.forecast-text')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'At this pace the team solves everything about 1 h before the end.',
+    );
+    const labelY = (selector: string) => Number(el.querySelector(selector)?.getAttribute('y'));
+    expect(labelY('.forecast-label')).toBeGreaterThan(labelY('.target-label') + 14);
+  });
+
+  it('shows no forecast once the event has ended', async () => {
+    fixture.componentRef.setInput('progress', { ...progress, end: '2027-01-16T11:00:00Z' });
+    await fixture.whenStable();
+
+    for (const selector of ['.forecast', '.legend', '.forecast-text', '.forecast-row']) {
+      expect(el.querySelector(selector)).toBeNull();
+    }
+  });
 });

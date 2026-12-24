@@ -109,6 +109,18 @@
 
         <path class="line" [attr.d]="linePath()" />
 
+        @if (forecast(); as forecast) {
+          <path class="forecast" [attr.d]="forecast.path" />
+          <text
+            class="axis forecast-label"
+            [attr.x]="plot.right"
+            [attr.y]="forecast.labelY"
+            text-anchor="end"
+          >
+            forecast {{ forecast.points }}
+          </text>
+        }
+
         @if (activeSample(); as sample) {
           <line
             class="crosshair"
@@ -138,6 +150,27 @@
       }
     </div>
 
+    @if (forecast(); as forecast) {
+      <p class="hint legend">
+        <span><i class="key" aria-hidden="true"></i>Solved</span>
+        <span><i class="key dashed" aria-hidden="true"></i>Forecast at this pace</span>
+      </p>
+      <p class="hint forecast-text">
+        @if (!forecast.full) {
+          At this pace ({{ forecast.pace }} points per hour) the team ends on about
+          {{ forecast.points }} of {{ target() }} points.
+        } @else {
+          At this pace the team solves
+          {{ selected() === 'ALL' ? 'everything' : 'all ' + selected() + ' points' }}
+          {{
+            forecast.hoursToSpare > 0
+              ? 'about ' + forecast.hoursToSpare + ' h before the end.'
+              : 'just before the end.'
+          }}
+        }
+      </p>
+    }
+
     <details>
       <summary>Data table</summary>
       <table>
@@ -162,6 +195,15 @@
             <th scope="row" colspan="2">Available</th>
             <td>{{ target() }}</td>
           </tr>
+          @if (forecast(); as forecast) {
+            <tr class="forecast-row">
+              <th scope="row">
+                {{ forecast.full ? 'Forecast: all solved' : 'Forecast at the end' }}
+              </th>
+              <td>{{ forecast.hours | number: '1.0-1' }}</td>
+              <td>{{ forecast.points }}</td>
+            </tr>
+          }
         </tfoot>
       </table>
     </details>

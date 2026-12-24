@@ -75,6 +75,32 @@ svg {
   stroke-linecap: round;
 }
 
+/* Same series color as the solved line; the dashes say it has not happened yet. */
+.forecast {
+  fill: none;
+  stroke: var(--chart-series);
+  stroke-width: 2;
+  stroke-dasharray: 3 4;
+}
+
+.legend {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.key {
+  display: inline-block;
+  width: 1rem;
+  margin-right: 0.25rem;
+  border-top: 2px solid var(--chart-series);
+  vertical-align: middle;
+}
+
+.key.dashed {
+  border-top-style: dashed;
+}
+
 /* The ring in the surface color keeps the dot readable where it sits on the line. */
 .dot {
   fill: var(--chart-series);
