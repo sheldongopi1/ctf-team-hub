@@ -4,9 +4,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
+import nl.sheldongopi.ctfhub.attention.AttentionService;
 import nl.sheldongopi.ctfhub.capacity.CapacityService;
 import nl.sheldongopi.ctfhub.event.EventStore;
 import nl.sheldongopi.ctfhub.game.GameService;
+import nl.sheldongopi.ctfhub.plan.PlanService;
 import nl.sheldongopi.ctfhub.progress.ProgressService;
 
 /** The demo data at a fixed moment, wired by hand so assistant tests need no Spring. */
@@ -17,7 +19,8 @@ final class TestHub {
 
     final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     final EventStore store = new EventStore(clock);
-    final HubReadApi api = new HubReadApi(store, new CapacityService(store), new ProgressService(store, clock),
-            new GameService(store));
+    private final CapacityService capacity = new CapacityService(store);
+    final HubReadApi api = new HubReadApi(store, capacity, new ProgressService(store, clock), new GameService(store),
+            new AttentionService(store, capacity, clock), new PlanService(store, capacity, clock));
     final RuleBasedAssistant ruleBased = new RuleBasedAssistant(api, clock);
 }

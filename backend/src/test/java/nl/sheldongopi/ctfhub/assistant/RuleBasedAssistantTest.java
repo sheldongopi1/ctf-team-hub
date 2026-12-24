@@ -220,6 +220,79 @@ class RuleBasedAssistantTest {
     }
 
     @Test
+    void attentionListsTheItems() {
+        Answer answer = ask("What needs attention?");
+
+        assertThat(answer.text().lines()).allMatch(line -> line.startsWith("- "))
+                .contains("- Jax is 2.5 h over capacity.",
+                        "- Lattice Lunch is open: 450 points for an estimated 6 h.");
+        assertThat(answer.sources()).containsExactly("getAttention");
+        assertThat(ask("What should we look at?").text()).isEqualTo(answer.text());
+        assertThat(ask("Any problems?").text()).isEqualTo(answer.text());
+    }
+
+    @Test
+    void attentionSaysSoWhenThereIsNothing() {
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "What needs attention?").text())
+                .isEqualTo("Nothing needs attention right now.");
+    }
+
+    @Test
+    void thePlanListsSuggestionsAndThenTheLeftOvers() {
+        Answer answer = ask("What is the plan?");
+
+        assertThat(answer.text()).isEqualTo("""
+                Lattice Lunch -> Sheldon: Sheldon has the most time free (6 h).
+                Crackme 1 -> Maya: Maya has the most time free (5.5 h).
+                Stack Smash: Needs 5 h; nobody has that much free.""");
+        assertThat(answer.sources()).containsExactly("getPlan");
+        assertThat(ask("Who should do what?").text()).isEqualTo(answer.text());
+        assertThat(ask("Suggest a plan").text()).isEqualTo(answer.text());
+    }
+
+    @Test
+    void anEmptyPlanSaysSo() {
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "What is the plan?").text())
+                .isEqualTo("There are no open challenges to plan.");
+    }
+
+    @Test
+    void whoShouldTakeAnOpenChallenge() {
+        Answer answer = ask("Who should take Lattice Lunch?");
+
+        assertThat(answer.text()).isEqualTo("Lattice Lunch -> Sheldon: Sheldon has the most time free (6 h).");
+        assertThat(answer.sources()).containsExactly("getChallenges", "getPlan");
+        assertThat(ask("Who should pick up Crackme 1?").text())
+                .isEqualTo("Crackme 1 -> Maya: Maya has the most time free (5.5 h).");
+        assertThat(ask("Who should take Stack Smash?").text())
+                .isEqualTo("Stack Smash: Needs 5 h; nobody has that much free.");
+    }
+
+    @Test
+    void whoShouldTakeAChallengeThatIsNotFree() {
+        Answer taken = ask("Who should take Baby RSA?");
+
+        assertThat(taken.text()).isEqualTo("Baby RSA is already with Sheldon.");
+        assertThat(taken.sources()).containsExactly("getChallenges");
+        assertThat(ask("Who should take Sanity Check?").text()).isEqualTo("Sanity Check is solved.");
+        assertThat(ask("Who should take Quantum Cat?").text())
+                .startsWith("I do not know which challenge you mean.");
+    }
+
+    @Test
+    void whatAPlayerShouldDoNext() {
+        Answer answer = ask("What should Maya do next?");
+
+        assertThat(answer.text()).isEqualTo("Crackme 1 -> Maya: Maya has the most time free (5.5 h).");
+        assertThat(answer.sources()).containsExactly("getCapacity", "getPlan");
+        assertThat(ask("What should I give Noor?").text()).isEqualTo("The plan has nothing for Noor right now.");
+        assertThat(ask("What should Jax do next?").text())
+                .isEqualTo("The plan has nothing for Jax: no free hours left.");
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "What should Maya do next?").text())
+                .isEqualTo("The plan has nothing for Maya: there are no open challenges to plan.");
+    }
+
+    @Test
     void hoursAreShortButExact() {
         assertThat(RuleBasedAssistant.hours(6)).isEqualTo("6 h");
         assertThat(RuleBasedAssistant.hours(2.5)).isEqualTo("2.5 h");

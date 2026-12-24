@@ -68,5 +68,19 @@
   { "id": "summary-live", "eventId": 1, "question": "How did the event go?",
     "mustContain": ["600", "2800", "WEB", "Jax"] },
   { "id": "past-summary", "eventId": 2, "question": "Give me a summary",
-    "mustContain": ["350", "650", "Maya"] }
+    "mustContain": ["350", "650", "Maya"] },
+  { "id": "attention", "eventId": 1, "question": "What needs attention?",
+    "mustContain": ["Jax", "Lattice Lunch", "Padding Oracle"] },
+  { "id": "past-attention", "eventId": 2, "question": "Any problems?",
+    "mustContain": ["Nothing needs attention"] },
+  { "id": "plan-all", "eventId": 1, "question": "What is the plan?",
+    "mustContain": ["Lattice Lunch", "Crackme 1", "Stack Smash", "Sheldon", "Maya"] },
+  { "id": "plan-who-takes", "eventId": 1, "question": "Who should take Lattice Lunch?",
+    "mustContain": ["Sheldon"], "mustNotContain": ["Crackme 1"] },
+  { "id": "plan-taken", "eventId": 1, "question": "Who should pick up Baby RSA?",
+    "mustContain": ["already with Sheldon"] },
+  { "id": "plan-player", "eventId": 1, "question": "What should Maya do next?",
+    "mustContain": ["Crackme 1"], "mustNotContain": ["Lattice Lunch"] },
+  { "id": "past-plan", "eventId": 2, "question": "Who should do what?",
+    "mustContain": ["no open challenges"] }
 ]

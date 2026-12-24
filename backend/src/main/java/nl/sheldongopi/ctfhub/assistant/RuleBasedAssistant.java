@@ -12,11 +12,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
 
 import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.assistant.HubReadApi.Session;
+import nl.sheldongopi.ctfhub.attention.AttentionItem;
 import nl.sheldongopi.ctfhub.capacity.Capacity;
 import nl.sheldongopi.ctfhub.capacity.Capacity.Line;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
@@ -26,6 +28,7 @@ import nl.sheldongopi.ctfhub.game.Game;
 import nl.sheldongopi.ctfhub.game.Game.BadgeInfo;
 import nl.sheldongopi.ctfhub.game.Game.Milestone;
 import nl.sheldongopi.ctfhub.game.Game.PlayerScore;
+import nl.sheldongopi.ctfhub.plan.Plan;
 import nl.sheldongopi.ctfhub.progress.Progress;
 
 /**
@@ -45,6 +48,10 @@ public class RuleBasedAssistant implements Assistant {
             - Which crypto challenges are stuck?
             - Which challenges are open?
             - What should we pick next?
+            - What needs attention?
+            - What is the plan?
+            - Who should take Lattice Lunch?
+            - What should Maya do next?
             - Who is working on what?
             - How many points do we have?
             - Who is leading?
@@ -69,19 +76,23 @@ public class RuleBasedAssistant implements Assistant {
         Session data = api.forEvent(eventId);
         // Lower case with only letters, digits and single spaces, padded so " next " matches whole words.
         String q = " " + question.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim() + " ";
-        return answer(q, data)
+        return answer(eventId, q, data)
                 .map(text -> new Answer(text, data.used(), NAME))
                 // An unknown question is not based on any data, so it lists no sources.
                 .orElseGet(() -> new Answer(HELP, List.of(), NAME));
     }
 
     /** The first rule that matches wins, so the order below matters. */
-    private Optional<String> answer(String q, Session data) {
+    private Optional<String> answer(long eventId, String q, Session data) {
         Optional<Category> category = categoryIn(q);
 
         // First, so a note question about a challenge does not end up in the rule for that challenge.
         if (has(q, " note ", " notes ", "did we try", "have we tried")) {
             return Optional.of(notes(q, data.getChallenges(), data.getNotes(), category));
+        }
+        // Early, so "anything that needs attention before the end?" is not taken for a time question.
+        if (has(q, "attention", "should we look at", "should i look at", " any problem")) {
+            return Optional.of(attention(data.getAttention()));
         }
         if (has(q, "badge", "achievement")) {
             return Optional.of(badges(q, data.getGame()));
@@ -110,6 +121,27 @@ public class RuleBasedAssistant implements Assistant {
         if (has(q, "what happened", "activity", "what changed", "what has changed", "recent changes")
                 && !has(q, "happened to ")) {
             return Optional.of(recent(data.getActivity()));
+        }
+
+        // Before the rules below: "pick", "next" and "suggest" would otherwise end up in "pick next".
+        // Names are looked up outside this answer's session, so only data that the answer uses is listed as a source.
+        if (has(q, "what should", "what can")) {
+            Optional<String> player = api.forEvent(eventId).getCapacity().players().stream().map(Line::name)
+                    .filter(name -> q.contains(" " + normalise(name) + " ")).findFirst();
+            if (player.isPresent()) {
+                return Optional.of(planFor(player.get(), data.getCapacity(), data.getPlan()));
+            }
+        }
+        boolean wholePlan = has(q, " plan ", "who should do what", "who should take what", "who should work on what");
+        if (wholePlan || has(q, "who should take", "who should pick up", "who should do", "who should work on",
+                "who should solve")) {
+            Optional<Challenge> asked = named(q, api.forEvent(eventId).getChallenges());
+            if (asked.isPresent()) {
+                data.getChallenges();
+                return Optional.of(whoShouldTake(asked.get(), data));
+            }
+            return Optional.of(wholePlan ? plan(data.getPlan())
+                    : "I do not know which challenge you mean. Use its full name, or ask what the plan is.");
         }
 
         List<Challenge> challenges = data.getChallenges().stream()
@@ -234,6 +266,63 @@ public class RuleBasedAssistant implements Assistant {
                         + " of the points.";
         return next.map(m -> done + "\nNext: %d%% at %d points.".formatted(m.percent(), m.points()))
                 .orElse(done + "\nThat is every milestone.");
+    }
+
+    private static String attention(List<AttentionItem> items) {
+        return items.isEmpty() ? "Nothing needs attention right now."
+                : items.stream().map(item -> "- " + item.text()).collect(Collectors.joining("\n"));
+    }
+
+    private static String plan(Plan plan) {
+        if (plan.suggestions().isEmpty() && plan.leftOver().isEmpty()) {
+            return "There are no open challenges to plan.";
+        }
+        return Stream.concat(plan.suggestions().stream().map(RuleBasedAssistant::line),
+                        plan.leftOver().stream().map(RuleBasedAssistant::line))
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static String whoShouldTake(Challenge c, Session data) {
+        if (c.status() == SOLVED) {
+            return c.name() + " is solved.";
+        }
+        if (c.assignee() != null) {
+            return "%s is already with %s.".formatted(c.name(), c.assignee());
+        }
+        if (c.status() != OPEN) {
+            return "%s is %s, so it is not part of the plan.".formatted(c.name(), label(c.status()));
+        }
+        Plan plan = data.getPlan();
+        return plan.suggestions().stream().filter(s -> s.challengeId() == c.id()).map(RuleBasedAssistant::line)
+                .findFirst()
+                .or(() -> plan.leftOver().stream().filter(l -> l.challengeId() == c.id()).map(RuleBasedAssistant::line)
+                        .findFirst())
+                // An open challenge is in neither list only when the event is not running.
+                .orElse("The plan has nothing for %s: the event is not running.".formatted(c.name()));
+    }
+
+    private static String planFor(String player, Capacity capacity, Plan plan) {
+        String suggested = plan.suggestions().stream().filter(s -> s.player().equals(player))
+                .map(RuleBasedAssistant::line)
+                .collect(Collectors.joining("\n"));
+        if (!suggested.isEmpty()) {
+            return suggested;
+        }
+        String nothing = "The plan has nothing for " + player;
+        if (plan.suggestions().isEmpty() && plan.leftOver().isEmpty()) {
+            return nothing + ": there are no open challenges to plan.";
+        }
+        boolean busy = capacity.players().stream()
+                .anyMatch(l -> l.name().equals(player) && freeHours(l) <= 0);
+        return nothing + (busy ? ": no free hours left." : " right now.");
+    }
+
+    private static String line(Plan.Suggestion s) {
+        return "%s -> %s: %s".formatted(s.challenge(), s.player(), s.reason());
+    }
+
+    private static String line(Plan.LeftOver l) {
+        return "%s: %s".formatted(l.challenge(), l.reason());
     }
 
     private static String overloaded(Capacity capacity) {

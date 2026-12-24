@@ -56,7 +56,7 @@ class OllamaAssistantTest {
         assertThat(answer.text()).isEqualTo("Jax is overloaded.");
         assertThat(answer.adapter()).isEqualTo("ollama (test-model)");
         assertThat(answer.sources()).containsExactly("getChallenges", "getCapacity", "getProgress", "getGame",
-                "getActivity", "getNotes");
+                "getActivity", "getNotes", "getAttention", "getPlan");
 
         JsonNode request = json.readTree(received.get());
         assertThat(request.path("model").asString()).isEqualTo("test-model");
