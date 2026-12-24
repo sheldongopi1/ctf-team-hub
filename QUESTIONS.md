@@ -376,6 +376,19 @@ Round ten is built, browser-checked and pushed. What to know:
   rules match set phrasings only; "How busy is Maya?" still gets the help text.
 - The eval set has 53 questions now; all pass with the rule-based assistant.
 
+### Q21. Round eleven (24 Dec 2026)
+
+- **The assistant knows who is asking** (R40, building): the page sends the "I am" name, so
+  "What should I do next?" answers for you. Pick: build. Case against: "I am" is not a
+  login, so anybody can ask as anybody; the assistant only reads, so that costs nothing.
+- **The page survives a browser that refuses storage** (R41, building): one small helper for
+  every read and write. Pick: build; it was a known gap from round ten.
+  Case against: a wide, dull change across many files.
+- **A challenge can carry a link** to its page on the organisers' site (R42, building), only
+  `http://` or `https://`, checked on the server and again in the browser.
+  Pick: build. Case against: a link field is a classic way to smuggle in a script, hence
+  the double check and the tests on the attack forms.
+
 ## Answered
 
 (none yet)
