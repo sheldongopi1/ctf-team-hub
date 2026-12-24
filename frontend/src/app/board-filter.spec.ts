@@ -6,6 +6,7 @@ import {
   isFiltering,
   matches,
   sorted,
+  usableFilter,
 } from './board-filter';
 import { Challenge } from './hub.service';
 
@@ -55,6 +56,51 @@ describe('matches', () => {
 
     expect(matches(challenge({}), filter, 'Sheldon')).toBe(true);
     expect(matches(challenge({ category: 'WEB' }), filter, 'Sheldon')).toBe(false);
+  });
+});
+
+describe('matches on assignee and solved', () => {
+  it('filters on a player or on nobody', () => {
+    expect(matches(challenge({}), { ...NO_FILTER, assignee: 'Sheldon' }, '')).toBe(true);
+    expect(matches(challenge({}), { ...NO_FILTER, assignee: 'Maya' }, '')).toBe(false);
+    expect(matches(challenge({}), { ...NO_FILTER, assignee: null }, '')).toBe(false);
+    expect(matches(challenge({ assignee: null }), { ...NO_FILTER, assignee: null }, '')).toBe(true);
+    expect(isFiltering({ ...NO_FILTER, assignee: null })).toBe(true);
+  });
+
+  it('lets "only mine" win over the assignee choice', () => {
+    const filter = { ...NO_FILTER, onlyMine: true, assignee: 'Maya' };
+
+    expect(matches(challenge({}), filter, 'Sheldon')).toBe(true);
+  });
+
+  it('hides solved challenges, also combined with the other parts', () => {
+    const filter = { ...NO_FILTER, hideSolved: true };
+
+    expect(matches(challenge({ status: 'SOLVED' }), filter, '')).toBe(false);
+    expect(matches(challenge({}), filter, '')).toBe(true);
+    expect(matches(challenge({}), { ...filter, assignee: 'Sheldon' }, '')).toBe(true);
+    expect(matches(challenge({}), { ...filter, assignee: null }, '')).toBe(false);
+    expect(isFiltering(filter)).toBe(true);
+  });
+});
+
+describe('usableFilter', () => {
+  const players = [{ name: 'Maya', availableHours: 8 }];
+
+  it('drops a player who no longer exists, once the players are known', () => {
+    const filter = { ...NO_FILTER, assignee: 'Ghost' };
+
+    expect(usableFilter(filter, players, '')).toEqual(NO_FILTER);
+    expect(usableFilter(filter, [], '')).toEqual(filter);
+    expect(usableFilter({ ...NO_FILTER, assignee: null }, players, '').assignee).toBeNull();
+  });
+
+  it('drops "only mine" while "I am" is not set', () => {
+    const filter = { ...NO_FILTER, onlyMine: true };
+
+    expect(usableFilter(filter, players, '').onlyMine).toBe(false);
+    expect(usableFilter(filter, players, 'Maya').onlyMine).toBe(true);
   });
 });
 
@@ -131,6 +177,57 @@ describe('BoardFilterBar', () => {
     await fixture.whenStable();
 
     expect(el.querySelector('.count')?.textContent).toBe('Showing 2 of 12');
+    el.querySelector<HTMLButtonElement>('.clear')!.click();
+    expect(changes).toEqual([NO_FILTER]);
+  });
+
+  it('offers everybody, nobody and each player as assignee', async () => {
+    fixture.componentRef.setInput('players', [{ name: 'Maya', availableHours: 8 }]);
+    await fixture.whenStable();
+    const select = el.querySelector<HTMLSelectElement>('.assignee')!;
+    expect([...select.options].map((o) => o.textContent?.trim())).toEqual([
+      'All',
+      'Nobody',
+      'Maya',
+    ]);
+
+    for (const value of ['NOBODY', '=Maya']) {
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    }
+    fixture.componentRef.setInput('filter', { ...NO_FILTER, assignee: 'Maya' });
+    await fixture.whenStable();
+    expect(select.value).toBe('=Maya');
+    select.value = 'ALL';
+    select.dispatchEvent(new Event('change'));
+
+    expect(changes.map((c) => c.assignee)).toEqual([null, 'Maya', undefined]);
+  });
+
+  it('disables the assignee under "only mine" and shows who I am', async () => {
+    fixture.componentRef.setInput('players', [
+      { name: 'Maya', availableHours: 8 },
+      { name: 'Sheldon', availableHours: 10 },
+    ]);
+    fixture.componentRef.setInput('hasMe', true);
+    fixture.componentRef.setInput('me', 'Sheldon');
+    fixture.componentRef.setInput('filter', { ...NO_FILTER, onlyMine: true, assignee: 'Maya' });
+    await fixture.whenStable();
+    const select = el.querySelector<HTMLSelectElement>('.assignee')!;
+
+    expect(select.disabled).toBe(true);
+    expect(select.value).toBe('=Sheldon');
+  });
+
+  it('says how many challenges are left and clears every part', async () => {
+    const status = el.querySelector('[role=status]')!;
+    expect(status.textContent?.trim()).toBe('');
+
+    fixture.componentRef.setInput('filter', { ...NO_FILTER, hideSolved: true });
+    fixture.componentRef.setInput('shown', 5);
+    await fixture.whenStable();
+
+    expect(status.textContent?.trim()).toBe('Showing 5 of 12 challenges.');
     el.querySelector<HTMLButtonElement>('.clear')!.click();
     expect(changes).toEqual([NO_FILTER]);
   });

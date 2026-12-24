@@ -24,7 +24,9 @@ import {
   isFiltering,
   matches,
   sorted,
+  usableFilter,
 } from './board-filter';
+import { readView, writeView } from './board-filter-store';
 import { BurnupChart } from './burnup-chart';
 import { CapacityPanel } from './capacity-panel';
 import { Celebration, ChallengeCard, NoteChange, STATUSES, formatNoteTime } from './challenge-card';
@@ -144,8 +146,11 @@ export class App {
   /** Read out by screen readers, so the celebration is not only visual. */
   protected readonly announcement = signal('');
   /** XP, levels, badges and milestones of the selected event; null until loaded. */
-  /** What the visitor wants to see on the board; it is not saved, so a reload shows everything. */
-  protected readonly filter = signal<BoardFilter>(NO_FILTER);
+  /** What the visitor asked to see on the board, remembered per event. */
+  private readonly chosenFilter = signal<BoardFilter>(NO_FILTER);
+  protected readonly filter = computed(() =>
+    usableFilter(this.chosenFilter(), this.players(), this.me()),
+  );
   protected readonly filtering = computed(() => isFiltering(this.filter()));
   protected readonly sort = signal<BoardSort>('BOARD');
   protected readonly shown = computed(() =>
@@ -635,6 +640,32 @@ export class App {
     return over && this.challenges() !== null ? event : null;
   }
 
+  protected setFilter(filter: BoardFilter): void {
+    this.chosenFilter.set(filter);
+    this.rememberView();
+  }
+
+  protected setSort(sort: BoardSort): void {
+    this.sort.set(sort);
+    this.rememberView();
+  }
+
+  private rememberView(): void {
+    const eventId = this.selectedEventId();
+    if (eventId !== null) {
+      writeView(eventId, { filter: this.chosenFilter(), sort: this.sort() });
+    }
+  }
+
+  /** The number in a column heading; hidden solves are still counted, so they are not "gone". */
+  protected countIn(status: Status): string {
+    if (status === 'SOLVED' && this.filter().hideSolved) {
+      const solved = (this.challenges() ?? []).filter((c) => c.status === status).length;
+      return `0 of ${solved} shown`;
+    }
+    return String(this.inColumn(status).length);
+  }
+
   protected inColumn(status: Status): Challenge[] {
     return this.shown().filter((c) => c.status === status);
   }
@@ -739,7 +770,7 @@ export class App {
   protected openCard(id: number): void {
     // A card the filter hides is not on the board, so show everything first.
     if (!this.card(id)) {
-      this.filter.set(NO_FILTER);
+      this.setFilter(NO_FILTER);
     }
     setTimeout(() => {
       this.card(id)?.scrollIntoView?.({ block: 'center' });
@@ -885,6 +916,9 @@ export class App {
 
   private selectEvent(eventId: number): void {
     this.selectedEventId.set(eventId);
+    const view = readView(eventId);
+    this.chosenFilter.set(view.filter);
+    this.sort.set(view.sort);
     this.challenges.set(null);
     this.capacity.set(null);
     this.progress.set(null);

@@ -33,8 +33,20 @@ input[type='search'] {
   font-size: 0.75rem;
 }
 
-.count {
-  color: var(--text);
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  font-size: 0.875rem;
+}
+
+.result.active {
+  margin-bottom: 0.75rem;
+}
+
+p {
+  margin: 0;
   font-weight: 600;
 }
 

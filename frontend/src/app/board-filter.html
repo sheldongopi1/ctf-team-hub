@@ -20,6 +20,18 @@
       }
     </select>
   </label>
+  <label>
+    Assignee
+    <select class="assignee" [disabled]="filter().onlyMine" (change)="setAssignee(value($event))">
+      <option value="ALL" [selected]="assigneeValue() === 'ALL'">All</option>
+      <option value="NOBODY" [selected]="assigneeValue() === 'NOBODY'">Nobody</option>
+      @for (player of players(); track player.name) {
+        <option [value]="'=' + player.name" [selected]="assigneeValue() === '=' + player.name">
+          {{ player.name }}
+        </option>
+      }
+    </select>
+  </label>
   <label class="check" [class.disabled]="!hasMe()">
     <input
       class="mine"
@@ -33,6 +45,15 @@
       <span class="why">(set "I am" first)</span>
     }
   </label>
+  <label class="check">
+    <input
+      class="hide-solved"
+      type="checkbox"
+      [checked]="filter().hideSolved"
+      (change)="set({ hideSolved: checked($event) })"
+    />
+    Hide solved
+  </label>
   <label>
     Sort
     <select class="sort" (change)="sortChanged.emit($any(value($event)))">
@@ -41,9 +62,15 @@
       <option value="VALUE" [selected]="sort() === 'VALUE'">Most points per hour</option>
     </select>
   </label>
+</div>
+<div class="result" [class.active]="isFiltering(filter())">
+  <!-- Always in the page, so role="status" reads the count out, also the first time. -->
+  <p role="status">
+    @if (isFiltering(filter())) {
+      <span class="count">Showing {{ shown() }} of {{ total() }}</span> challenges.
+    }
+  </p>
   @if (isFiltering(filter())) {
-    <!-- role="status" reads the new count out after each change of the filter. -->
-    <span class="count" role="status">Showing {{ shown() }} of {{ total() }}</span>
-    <button type="button" class="clear" (click)="clear()">Clear filter</button>
+    <button type="button" class="clear" (click)="clear()">Clear filters</button>
   }
 </div>

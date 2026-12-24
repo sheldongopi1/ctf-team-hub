@@ -106,6 +106,9 @@ const noPlan: Plan = { suggestions: [], leftOver: [] };
 /** Padding Oracle (id 4) has a note; the other cards have none. */
 const notes: Record<number, string> = { 4: 'Server rate limits after 50 requests.' };
 
+// The board filter is remembered in sessionStorage; no test may inherit another's choice.
+beforeEach(() => sessionStorage.clear());
+
 describe('App', () => {
   let fixture: ComponentFixture<App>;
   let http: HttpTestingController;
@@ -928,6 +931,80 @@ describe('App', () => {
     await fixture.whenStable();
     expect(titles()).toEqual(['Padding Oracle']);
     localStorage.removeItem('ctfhub.me');
+  });
+
+  describe('a remembered filter', () => {
+    const titles = (root: HTMLElement) =>
+      [...root.querySelectorAll('article h3')].map((h) => h.textContent);
+    const pick = async (selector: string, value: string) => {
+      change(selector, value);
+      await fixture.whenStable();
+    };
+    const tick = async (selector: string) => {
+      el.querySelector<HTMLInputElement>(selector)!.click();
+      await fixture.whenStable();
+    };
+    const flushEvent = (id: number, list: Challenge[]) => {
+      http.expectOne(`/api/events/${id}/challenges`).flush(list);
+      http.expectOne(`/api/events/${id}/capacity`).flush(capacity);
+      http.expectOne(`/api/events/${id}/progress`).flush(progress(100));
+      http.expectOne(`/api/events/${id}/game`).flush(game);
+      http.expectOne(`/api/events/${id}/notes`).flush(notes);
+      http.expectOne(`/api/events/${id}/activity`).flush(activities);
+      http.expectOne(`/api/events/${id}/attention`).flush([]);
+      http.expectOne(`/api/events/${id}/plan`).flush(noPlan);
+    };
+
+    it('hides the solved cards and says so in the column heading', async () => {
+      await tick('app-board-filter .hide-solved');
+
+      expect(titles(el)).not.toContain('Cookie Monster');
+      expect(el.querySelector('section[data-status=SOLVED] h2')?.textContent?.trim()).toBe(
+        'Solved (0 of 1 shown)',
+      );
+    });
+
+    it('restores the filter and the sort after a reload', async () => {
+      await pick('app-board-filter .assignee', '=Maya');
+      await pick('app-board-filter .sort', 'POINTS');
+
+      const again = TestBed.createComponent(App);
+      const page = again.nativeElement as HTMLElement;
+      http.expectOne('/api/events').flush([
+        {
+          id: 1,
+          name: 'Nebula Nights CTF',
+          start: '2027-01-16T09:00:00Z',
+          end: '2027-01-17T09:00:00Z',
+        },
+      ]);
+      http.expectOne('/api/players').flush([{ name: 'Maya', availableHours: 8 }]);
+      flushEvent(1, [
+        challenge(2, 'Baby RSA', {}),
+        challenge(4, 'Padding Oracle', { assignee: 'Maya' }),
+      ]);
+      await again.whenStable();
+
+      expect(titles(page)).toEqual(['Padding Oracle']);
+      expect(page.querySelector<HTMLSelectElement>('.assignee')!.value).toBe('=Maya');
+      expect(page.querySelector<HTMLSelectElement>('.sort')!.value).toBe('POINTS');
+    });
+
+    it('keeps a filter of its own for each event', async () => {
+      await pick('app-board-filter .category', 'WEB');
+
+      await pick('.event-picker', '2');
+      flushEvent(2, [challenge(9, 'Hello Flag', { eventId: 2 })]);
+      await fixture.whenStable();
+      expect(titles(el)).toEqual(['Hello Flag']);
+      await pick('app-board-filter .assignee', 'NOBODY');
+
+      await pick('.event-picker', '1');
+      flushEvent(1, [challenge(2, 'Baby RSA', {})]);
+      await fixture.whenStable();
+      expect(el.querySelector<HTMLSelectElement>('app-board-filter .category')!.value).toBe('WEB');
+      expect(el.querySelector<HTMLSelectElement>('app-board-filter .assignee')!.value).toBe('ALL');
+    });
   });
 
   it('shows how much time the event has left', () => {

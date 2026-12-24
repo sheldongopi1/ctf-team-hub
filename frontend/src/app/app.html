@@ -96,16 +96,18 @@
     <app-board-filter
       [filter]="filter()"
       [sort]="sort()"
-      (sortChanged)="sort.set($event)"
+      (sortChanged)="setSort($event)"
       [hasMe]="me() !== ''"
+      [me]="me()"
+      [players]="players()"
       [shown]="shown().length"
       [total]="challenges()?.length ?? 0"
-      (changed)="filter.set($event)"
+      (changed)="setFilter($event)"
     />
     <div class="board">
       @for (column of columns; track column.status) {
         <section [attr.data-status]="column.status">
-          <h2>{{ column.title }} ({{ inColumn(column.status).length }})</h2>
+          <h2>{{ column.title }} ({{ countIn(column.status) }})</h2>
           @for (challenge of inColumn(column.status); track challenge.id) {
             <app-challenge-card
               [challenge]="challenge"
