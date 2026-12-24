@@ -318,3 +318,11 @@
 - Een kapot bestand bij het starten wordt met rust gelaten en opslaan staat dan uit. Zo kan de hub nooit demodata over het werk van het team schrijven.
 - De controle van de panelen vond de fout op de kaart niet, omdat de kaart buiten de opdracht viel. Ik vond hem pas door zelf een lange naam in te voeren op telefoonbreedte.
 - Volgende keer test ik lange namen en lege lijsten op het moment dat ik een scherm bouw, niet zestien rondes later.
+
+## Ronde zeventien: spelers beheren en zien of er bewaard wordt (24 december 2026)
+
+- Een admin kan nu spelers toevoegen, hernoemen en verwijderen. De pagina waarschuwt iedereen als wijzigingen niet naar schijf gaan.
+- De naam van een speler is overal de verwijzing. Daarom doet hernoemen alles in één stap binnen het slot van de opslag, en bewijst een test dat de cijfers per speler daarna gelijk zijn.
+- Een verwijderde speler blijft als naam staan op wat al opgelost is. Anders zou de teamscore veranderen of de geschiedenis niet meer kloppen.
+- Mijn opdracht zei dat er niets nieuws in het statusbestand mocht komen. Dat bleek niet te kunnen, en de bouwer legde uit waarom. Dat was beter dan mijn regel volgen en een bestand maken dat niet meer laadt.
+- Volgende keer geef ik elk ding een eigen nummer als verwijzing in plaats van de naam. Dan is hernoemen één regel.

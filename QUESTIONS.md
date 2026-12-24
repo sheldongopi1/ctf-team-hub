@@ -571,6 +571,35 @@ Built, checked and pushed: R56 to R58.
 - **The page now opens on the running event that ends first.** I noticed it when my own
   empty test event (ending sooner) became the default. That is the rule from Q26 doing its job.
 
+### Q28. Round seventeen (24 Dec 2026)
+
+Built, checked in the browser and in the Docker image, pushed: R59 and R60.
+
+- **Players (R59): an admin can add, rename and remove players.** Used in the browser:
+  added Priya, a second "priya" was refused and the form kept the text, renamed Maya (the
+  "I am" picker followed), removed her (the question said "1 challenge becomes unassigned
+  and 0 timers stop"), and her solved challenge kept her name as "Maya K (removed)" with the
+  team score unchanged. In Docker the hub restarted from its own state file afterwards.
+  The builder made four choices beyond my brief; I accepted all four, each can be reversed:
+  1. On removal, work "In progress" goes back to "Open" (the board does not allow in
+     progress without an assignee). Stuck stays stuck, hours are kept.
+  2. The state file has one new optional field, `formerPlayers`, so a file that still names
+     a removed player on a solve, note or pin loads again. Old files load as before; an
+     older hub version may refuse a new file that uses it.
+  3. The last player cannot be removed (a file without players does not load).
+  4. Names with a slash, or only dots, are refused because the name is part of the address.
+  Also: a rename changes who an activity entry belongs to, but not the sentence that was
+  written at the time ("Maya solved ..." stays). Renaming to the name of a removed player
+  who is still in the history is refused; adding that exact name again gives the solves back.
+  **Known limit:** another open tab keeps the old player list until it is reloaded; its
+  saves under an old name are refused with "Unknown player".
+- **Save status (R60).** When a state file is set but saving does not work, everyone sees a
+  warning that cannot be dismissed while it lasts. Seen in Docker with a broken state file.
+  Without a state file nothing is shown (the Admin panel already says so).
+- **Board without challenges** now says so in one sentence, with the next step.
+- **Not changed:** the plan panel still shows for an ended event; existing tests expect it.
+- Smoke script: 53 checks pass against the Docker image.
+
 ## Answered
 
 (none yet)

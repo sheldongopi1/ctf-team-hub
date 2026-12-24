@@ -223,6 +223,8 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R56 | State file: flushed writes, one backup, status endpoint (Q27) | `StateFile`, new `StateStatus` | done |
 | R57 | Timer: no lost time on a failed save, `t` shortcut (Q27) | `app.ts`, `shortcuts.ts` | done |
 | R58 | Honest empty states and long names in every panel (Q27) | panel components | done |
+| R59 | Admin can add, rename and remove players (Q28) | `EventStore`, `admin-panel.*`, `app.ts` | done |
+| R60 | Page warns when changes are not saved; empty board sentence (Q28) | new `save-status.*`, `app.html` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.
