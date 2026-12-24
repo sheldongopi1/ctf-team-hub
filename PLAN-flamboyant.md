@@ -235,6 +235,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R68 | A card save sends only what changed (Q31) | `ChallengePatch`, `app.ts` | done |
 | R69 | Assistant says what happened (Q31) | `assistant/**` | done |
 | R70 | Frontend test cache off: no false green (Q31) | `angular.json` | done |
+| R71 | Log records who made a change; assistant in local time (Q32) | `Activity`, `ActorHeader`, `actor-interceptor.ts` | done |
+| R72 | Open page follows the event list (Q32) | `app.ts` | done |
+| R73 | Review of the components: fourteen defects fixed (Q32) | `admin-panel.*` and others | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

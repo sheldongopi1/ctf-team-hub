@@ -350,3 +350,11 @@
 - Tijd van een timer stuur ik als "tel dit erbij op" in plaats van een nieuw totaal. Dan kan een oud totaal het werk van een teamgenoot niet meer wissen.
 - De testcache keek alleen naar het testbestand, niet naar de code die getest werd. Ik heb zelf een bestand stukgemaakt om te zien dat de tests nu wel rood worden.
 - Volgende keer bewijs ik bij een nieuwe testopzet meteen dat een kapotte regel een rode test geeft, voordat ik op groen vertrouw.
+
+## Ronde eenentwintig: wie deed wat (24 december 2026)
+
+- Het logboek onthoudt nu wie een wijziging deed, een open pagina volgt de lijst met events, en een review van de losse onderdelen herstelde veertien fouten.
+- De naam reist mee in een header en de server negeert hem als hij niet klopt. Zo kan een verkeerde naam nooit een opslag laten mislukken. Het is een etiket en geen login, en dat staat er ook zo.
+- Het formulier voor een challenge toonde soms de waarde van de vorige challenge. Een veld dat zijn eigen kopie bijhoudt moet opnieuw beginnen als het onderwerp wisselt, ook als de nieuwe waarde toevallig gelijk is aan de oude.
+- Een verwijderd event gaf elke tien seconden de melding dat de backend weg was. De echte oorzaak tonen is beter dan een algemene foutmelding.
+- Volgende keer laat ik een review meteen na het bouwen van een onderdeel doen, niet twintig rondes later.

@@ -715,6 +715,42 @@ Built, checked and pushed: R68 to R70.
   so the current state is sound; what cannot be reconstructed is whether some earlier
   intermediate run was a false green.
 
+### Q32. Round twenty-one (24 Dec 2026)
+
+Built, checked and pushed: R71 to R73.
+
+- **The log knows who made a change (R71).** The page sends "I am" with every change in a
+  header (`X-Hub-Player`); the server stores it as `actor` on the log entry when it is a
+  current player and ignores it otherwise. **This is a label, not a login:** anybody can
+  set it. Activity and card History show "· by Jax" when somebody other than the card's
+  player made the change; the assistant uses the actor for "What did X do" and "What did I
+  miss". The assistant also gets the browser's time zone, so its times match the page.
+  Seen in the browser: as Jax I moved Noor's card; panel and History said
+  "Noor got Padding Oracle moving again · by Jax", and the assistant listed it under Jax
+  at the local time.
+  Limits: "I am" is shared between tabs of one browser, so a tab can send a name another
+  tab picked; hours-only changes, timers and pins write no log entry at all, as before.
+- **An open page follows the event list (R72).** My pick for the open question from Q30:
+  when the event you are on is deleted elsewhere, the page moves to the event it would
+  pick at start and says "X was deleted. You are now on Y." Renames, new times and new
+  events show within 10 seconds. Seen in the browser for add, rename and delete.
+  Left: a hub with no events at all shows "Loading challenges…" forever (older than this
+  change; needs a real empty state).
+- **Review of the components (R73).** Fourteen defects fixed with 16 new tests, no existing
+  expectation changed. The one that stored wrong data: add a challenge with 300 points,
+  then click Edit on another one: the form could still show 300 and save it. Seen fixed in
+  the browser. Also: the event form no longer rewrites untouched dates, a half-typed new
+  event survives an event switch, names like `__free_hook` no longer turn bold in the
+  write-up, and `?` works while a checkbox has focus.
+  **Reported, not changed; your decision:**
+  1. The challenge edit form is a snapshot: saving it overwrites what a teammate changed
+     in the same challenge's details meanwhile.
+  2. A half-typed pinned message is replaced when a teammate pins something else (an
+     existing test pins this).
+  3. Letter shortcuts do nothing with Caps Lock on.
+  Two small reported defects are handed to the next round: a note that fails to save can be
+  lost, and "Overloaded by 0 h" from a rounding error.
+
 ## Answered
 
 (none yet)
