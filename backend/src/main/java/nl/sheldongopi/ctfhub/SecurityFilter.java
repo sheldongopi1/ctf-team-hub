@@ -34,9 +34,9 @@ public class SecurityFilter implements Filter {
     static final String CONTENT_SECURITY_POLICY = String.join("; ",
             // Everything not named below (images, fonts, API calls) only from the hub itself.
             "default-src 'self'",
-            // The hash allows the one inline script the Angular build adds to load the stylesheet.
-            // It changes if that script changes; then the page shows with only part of its styling.
-            "script-src 'self' 'sha256-LMY6wYoFV9I4wWzxaq1N/dTpl4iurQktw706UCHK3vM='",
+            // Scripts only from the hub's own files. The Angular build is set to add no inline script
+            // (inlineCritical is off in angular.json), so no hash or 'unsafe-inline' is needed.
+            "script-src 'self'",
             // Angular adds component styles as <style> elements, and the build inlines one too.
             "style-src 'self' 'unsafe-inline'",
             // No plugins.

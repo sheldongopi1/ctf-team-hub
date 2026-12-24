@@ -63,7 +63,7 @@ class SecurityFilterTest {
                 .andExpect(header().string("Referrer-Policy", "no-referrer"))
                 .andExpect(header().string("Permissions-Policy", "camera=(), microphone=(), geolocation=()"))
                 .andExpect(header().string("Content-Security-Policy", "default-src 'self'; "
-                        + "script-src 'self' 'sha256-LMY6wYoFV9I4wWzxaq1N/dTpl4iurQktw706UCHK3vM='; "
+                        + "script-src 'self'; "
                         + "style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; "
                         + "form-action 'self'; frame-ancestors 'none'"));
     }
