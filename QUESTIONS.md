@@ -407,6 +407,18 @@ Round eleven is built, browser-checked and pushed. What to know:
   so nothing that worked changed.
 - The eval set has 61 questions now; all pass with the rule-based assistant.
 
+### Q22. Round twelve (24 Dec 2026)
+
+- **A read-only wall view** at `?view=wall` (R43, building) for a second screen in the team
+  room: score, countdown, the four columns, latest activity, top three. Pick: build, as its
+  own root view so the normal page is untouched. Case against: a second view to keep in step.
+- **Warnings become visible, and four small fixes** (R44, building): the timer warning and
+  "Pinned message changed." were heard by screen readers only; the add form lost your typing
+  when the server refused. Pick: build; all found by using the page.
+- **The README is rewritten from the code** (R45, building): it was patched line by line for
+  eleven rounds. Pick: do it. Case against: a rewrite can drop a true detail; the brief says
+  to keep every fact that still holds.
+
 ## Answered
 
 (none yet)

@@ -30,7 +30,7 @@ running and next.
   `flamboyant` (allowed now); never merge to `main`, deploy, or spend money. No long test
   runs; GitHub CI is out of minutes, local checks decide.
 - Round three R15 to R17 (Q13) is done, browser-checked and pushed. Round four R18 to R20
-  (Q14) too. Round five R21 to R23 (Q15) too. Round six R24 to R26 (Q16) too. Round seven R27 to R30 (Q17) too. Round eight R31 to R33 (Q18) too. Round nine R34 to R36 (Q19) too. Round ten R37 to R39 (Q20) too. Round eleven R40 to R42 (Q21) too; no builder is running. The page tests' shared setup answers the pin request (interceptor `nothingPinned` in `app.spec.ts`).
+  (Q14) too. Round five R21 to R23 (Q15) too. Round six R24 to R26 (Q16) too. Round seven R27 to R30 (Q17) too. Round eight R31 to R33 (Q18) too. Round nine R34 to R36 (Q19) too. Round ten R37 to R39 (Q20) too. Round eleven R40 to R42 (Q21) too. Round twelve R43 to R45 (Q22) is with three builders. The page tests' shared setup answers the pin request (interceptor `nothingPinned` in `app.spec.ts`).
   Docker from Git Bash: prefix `MSYS_NO_PATHCONV=1`, or a `/data` path becomes a Windows path.
   In the browser pane a scripted `focus()` does not fire the focus event; dispatch it yourself. Note: `preview_start backend` moves
   the browser tab to port 8081, so navigate back to 4200 afterwards. For builders:

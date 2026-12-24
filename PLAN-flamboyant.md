@@ -207,6 +207,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R40 | Assistant knows who is asking (Q21) | `assistant/**`, `assistant-panel.*` | done |
 | R41 | Page survives a browser that refuses storage (Q21) | new `browser-storage.*`, storage users | done |
 | R42 | Challenge can carry a link (Q21) | `challenge/**`, `EventStore`, `challenge-card.*`, `admin-panel.*` | done |
+| R43 | Read-only wall view at `?view=wall` (Q22) | new `wall-view.*`, `main.ts` | builder |
+| R44 | Visible notices and four small fixes (Q22) | new `page-notice.*`, `app.*`, `admin-panel.*` | builder |
+| R45 | README rewritten from the code (Q22) | `README.md` | builder |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.
