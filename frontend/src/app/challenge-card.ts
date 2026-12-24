@@ -99,7 +99,12 @@ export class ChallengeCard implements OnInit {
     const select = event.target as HTMLSelectElement;
     const status = select.value as Status;
     select.value = this.challenge().status;
-    this.changed.emit({ status });
+    // Solving ends the work, so a running timer is counted in the same save. The timer itself
+    // is dropped when the solved card appears; if the save is refused it keeps running.
+    const start = status === 'SOLVED' ? readTimers()[this.challenge().id] : undefined;
+    const total =
+      start === undefined ? null : addElapsed(this.challenge().hoursSpent, start, Date.now());
+    this.changed.emit(total === null ? { status } : { status, hoursSpent: total });
   }
 
   protected onAssignee(event: Event): void {

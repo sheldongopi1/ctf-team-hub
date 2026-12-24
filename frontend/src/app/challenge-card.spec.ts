@@ -89,6 +89,20 @@ describe('ChallengeCard work timer', () => {
     expect(changes).toEqual([]);
   });
 
+  it('counts a running timer when the card is set to solved', async () => {
+    await create();
+    await click();
+    vi.setSystemTime(30 * 60_000);
+
+    const select = find('select.status') as HTMLSelectElement;
+    select.value = 'SOLVED';
+    select.dispatchEvent(new Event('change'));
+
+    expect(changes).toEqual([{ status: 'SOLVED', hoursSpent: 1.5 }]);
+    // Still stored: it is dropped when the solved card appears, not when the save might fail.
+    expect(readTimers()).toEqual({ 7: 0 });
+  });
+
   it('has no timer on a solved card and drops the stored one', async () => {
     startTimer(7, 0);
     await create({ status: 'SOLVED' });
