@@ -188,6 +188,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R21 | Strict JSON; range checks on a loaded state (Q15) | Jackson config, `EventStore.importState`, tests | done |
 | R22 | Page recovers when the backend comes back (Q15) | `app.*` | done |
 | R23 | Assistant panel: examples, clear, keep the log (Q15) | `assistant-panel.*` | done |
+| R24 | Suggested plan: who takes which open challenge (Q16) | new `plan` package, `plan-panel.*`, `app.*`, `hub.service.ts` | builder |
+| R25 | Forecast on the progress chart (Q16) | `burnup-chart.*` | builder |
+| R26 | A note shows who changed it last and when (Q16) | `challenge/Note*`, `EventStore` notes, `HubState`, `challenge-card.*`, `app.*` | builder |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.
