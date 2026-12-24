@@ -44,7 +44,14 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
             Map.entry("noteText.text", "A note must be text of at most 2000 characters."),
             Map.entry("pinText.text", "A pinned message must be text of at most 280 characters."),
             Map.entry("question.question", "Ask a question of at most 500 characters."),
-            Map.entry("question.asker", "Pick a player of the team as \"I am\", or leave it empty."));
+            Map.entry("question.asker", "Pick a player of the team as \"I am\", or leave it empty."),
+            // Only a loaded file can bring these in.
+            Map.entry("player.name", "A player name has at most 40 characters."),
+            Map.entry("activity.challengeName", "The log entry is too long."),
+            Map.entry("activity.player", "The log entry is too long."),
+            Map.entry("activity.text", "The log entry is too long."));
+
+    static final String TOO_LARGE = "This is too large: send at most 1 MB.";
 
     /** Also for a value that does not arrive as a request of its own, such as one from a loaded file. */
     public static String fieldText(String body, String field) {

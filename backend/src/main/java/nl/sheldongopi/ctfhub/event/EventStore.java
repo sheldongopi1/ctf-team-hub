@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -60,6 +61,10 @@ public class EventStore {
     static final Duration MAX_EVENT_LENGTH = Duration.ofDays(7);
     // Far above any real event, but stops a typo from wrecking the capacity numbers.
     static final double MAX_HOURS_SPENT = 1000;
+    // A loaded file cannot hold more players; the team is only changed by loading one.
+    static final int MAX_PLAYERS = 100;
+    // New ids count up from the highest loaded one, so a huge one would wrap around.
+    static final long MAX_ID = 1_000_000_000;
     // Checks a loaded file against the same annotations as the request bodies.
     private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
@@ -192,6 +197,9 @@ public class EventStore {
         if (state.players() == null || state.players().isEmpty()) {
             throw new IllegalArgumentException("The file must contain at least one player.");
         }
+        if (state.players().size() > MAX_PLAYERS) {
+            throw new IllegalArgumentException("The file can hold at most %d players.".formatted(MAX_PLAYERS));
+        }
         // copyOf also refuses null entries, which would otherwise fail halfway through the load.
         List<CtfEvent> newEvents = List.copyOf(state.events());
         List<Player> newPlayers = List.copyOf(state.players());
@@ -241,6 +249,10 @@ public class EventStore {
             throw new IllegalArgumentException("The file is damaged: an entry misses a field.");
         }
         checkValues(newEvents, newPlayers, newChallenges, newNotes, newStamps);
+        checkLog(newActivities);
+        checkIds(Stream.of(newEvents.stream().map(CtfEvent::id), newChallenges.stream().map(Challenge::id),
+                newActivities.stream().map(Activity::id), newActivities.stream().map(Activity::challengeId))
+                .flatMap(ids -> ids));
         newPins.keySet().retainAll(eventIds);
         checkPins(newEvents, newPlayers, newPins);
 
@@ -284,8 +296,10 @@ public class EventStore {
             });
         }
         for (Player p : newPlayers) {
-            checkEntry("Player", p.name(), p.name(),
-                    () -> checkFields("playerHours", new PlayerHours(p.availableHours())));
+            checkEntry("Player", p.name(), p.name(), () -> {
+                checkFields("player", p);
+                checkFields("playerHours", new PlayerHours(p.availableHours()));
+            });
         }
         for (Challenge c : newChallenges) {
             checkEntry("Challenge", c.id(), c.name(), () -> {
@@ -306,6 +320,19 @@ public class EventStore {
                     checkPlayer(author, newPlayers);
                 }
             });
+        }
+    }
+
+    private static void checkLog(List<Activity> newActivities) {
+        for (Activity a : newActivities) {
+            // Named by its id: the text that is too long would not help.
+            checkEntry("Log entry", a.id(), "", () -> checkFields("activity", a));
+        }
+    }
+
+    private static void checkIds(Stream<Long> ids) {
+        if (ids.anyMatch(id -> id > MAX_ID)) {
+            throw new IllegalArgumentException("The file contains an id above %d.".formatted(MAX_ID));
         }
     }
 

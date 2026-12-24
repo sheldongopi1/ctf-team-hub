@@ -151,6 +151,8 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 ## Known limits
 
 - No login. Admin mode is a view, not security: anyone who can reach the API can change or replace everything. Do not put this on a public server as it is.
+- Security headers and input limits (including 1 MB per request) are in place; they do not replace a login, and there is no rate limit or HTTPS of its own.
+- A state file above 1 MB cannot be loaded through the page or API (about twenty events with a full activity log); the file read at startup has no such limit.
 - Data lives in memory unless the state file is set.
 - Run one backend instance: each instance has its own data.
 - The assistant is rule-based by default and only understands the question types it knows.
