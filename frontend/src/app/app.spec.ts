@@ -709,7 +709,9 @@ describe('App', () => {
   it('shows what needs attention as the first panel', () => {
     const first = el.querySelector('.insights')!.firstElementChild!;
 
-    expect(first.tagName).toBe('APP-ATTENTION-PANEL');
+    // The panels are wrapped in a collapsible section now, so the first child is that section.
+    expect(first.querySelector('app-attention-panel')).not.toBeNull();
+    expect(first.id).toBe('panel-attention');
     expect(first.textContent).toContain('Maya is 2 h over capacity.');
   });
 
