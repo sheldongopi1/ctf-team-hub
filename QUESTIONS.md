@@ -438,6 +438,37 @@ Round twelve is built, browser-checked and pushed. What to know:
 - `frontend/README.md` is still the Angular starter text. My pick: replace it with one line
   pointing to the main README, next round.
 
+### Q23. Round thirteen (24 Dec 2026)
+
+Built, checked and pushed: security headers and input limits (R46), an accessibility pass
+over the whole page (R47).
+
+- **Content security policy:** scripts only from the hub's own files, no inline script. The
+  builder proposed a hash for the one inline script the Angular build adds; I turned that
+  inline script off in `angular.json` instead (`inlineCritical: false`), because a hash
+  breaks silently when the build tool changes. Cost: the stylesheet loads as a normal link,
+  a few milliseconds later. Checked in the Docker image in a real browser: no console
+  errors, both themes, the wall, the assistant and the state download all work.
+- **Styles still allow inline** (`style-src 'unsafe-inline'`): Angular adds component styles
+  at run time. Tightening that needs nonces; not worth it here.
+- **Request bodies are capped at 1 MB.** A state export of roughly twenty full events would
+  be refused on import through the page (the state file read at startup is not capped).
+  My pick: keep 1 MB; it is one constant, `SecurityFilter.MAX_BODY_BYTES`.
+- **New limits on a state file:** player name 40, at most 100 players, log texts 80/40/300.
+  A file on disk that breaks them makes the hub start with demo data and leave the file alone.
+- **Still no login.** The headers protect the page, not the data: anyone who can reach the
+  hub can change it. That stays your call, as before.
+- **Accessibility, fixed:** every card control is named after its challenge ("Status of
+  Stack Smash"), repeated buttons have distinct names, focus goes somewhere sensible after
+  dismiss, undo, delete, assign and a status move, the shortcuts dialog traps Tab, small
+  controls are at least 24 px high.
+- **Accessibility, not fixed, each needs a decision:** the header sits inside `main` (no
+  banner landmark; moving it is layout work); the "→" in the plan is read as a symbol (a
+  test pins the text); `?` cannot be switched off; required fields have no visible mark; a
+  teammate's change on refresh can still move the focused card.
+- **Never checked with a screen reader or a contrast tool.** Everything above is from
+  reading the code and from focus checks in the browser. That is the honest limit.
+
 ## Answered
 
 (none yet)

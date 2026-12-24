@@ -285,3 +285,11 @@
 - De muurweergave is een eigen startpunt dat in main.ts gekozen wordt aan de hand van het adres. Daardoor hoefde de gewone pagina niet te veranderen en konden twee bouwers tegelijk werken.
 - De README was elf rondes lang regel voor regel bijgewerkt en klopte op één punt niet meer. Opnieuw schrijven vanuit de code vond die fout en nog vier kleine dingen in de code zelf.
 - Volgende keer laat ik de README na elke paar rondes tegen de code controleren, in plaats van één keer aan het eind.
+
+## Ronde dertien: beveiligingsheaders, grenzen op invoer en toegankelijkheid (24 december 2026)
+
+- De backend stuurt nu beveiligingsheaders mee en elke invoer heeft een grens. De hele pagina is nagelopen op toegankelijkheid en op veel plekken hersteld.
+- Het beleid voor scripts had eerst een hash nodig voor één stukje script dat de build zelf toevoegt. Ik heb dat stukje uitgezet in de build, zodat het beleid simpel blijft en niet stil kapot gaat bij een update.
+- Zo'n beleid werkt alleen in het Docker image, niet op de ontwikkelserver. Daarom heb ik het image gebouwd en de pagina daar in de browser bekeken.
+- Bij toegankelijkheid kan lezen van de code veel vinden, maar niet alles. Contrast en wat een schermlezer echt voorleest heb ik niet kunnen controleren, en dat staat er eerlijk bij.
+- Volgende keer zet ik de headers er vanaf het begin in, dan valt meteen op wat de pagina nodig heeft.
