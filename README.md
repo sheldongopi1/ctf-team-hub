@@ -6,7 +6,7 @@ Jira for CTFs: a hub for a team playing a capture the flag event. It has a board
 
 ## Run it
 
-You need Java 25 and Node.js 24.15 or newer. Start the two parts in separate terminals.
+You need Java 25 and Node.js 24.15 or newer (Node 25 is not supported). Start the two parts in separate terminals.
 
 ```sh
 # API on http://localhost:8081
@@ -49,7 +49,7 @@ sh scripts/smoke.sh                          # the dev backend on http://localho
 sh scripts/smoke.sh http://localhost:8090    # the Docker image, including the page
 ```
 
-It creates its own event named `smoke test <time>`, does all its writing inside it and deletes that event at the end, also when a check fails or you stop it.
+It creates its own event named `smoke test <time>` and a player named `smoke player <time>`, writes nothing outside those two and removes both at the end, also when a check fails or you stop it. It needs `curl`.
 
 ### Docker
 
@@ -84,26 +84,27 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - Two demo events: one that is running now and one that is over. Every challenge is a card that is open, in progress, stuck or solved, with category, points, assignee, hours spent, an optional link and first blood.
 - Team score, a countdown to the start or end, and a pinned message for the team.
 - Filter by name, category, assignee, "only mine" or "hide solved"; sort by points or points per hour. Remembered per event.
-- The board reloads every 10 seconds and says so when the backend is away.
+- The board reloads every 10 seconds (not while you are in a field) and says so when the backend is away.
+- The page opens on the event that is running, else the next one to start, else the last one that ended.
 
 **Working on a challenge**
 - Pick "I am" to get **My work**: your cards, suggestions for you and what you solved.
-- A work timer per card, kept on the server, so the team sees who is working on what and for how long. Anyone can stop it; stopping adds the time to the hours spent.
+- A work timer per card, kept on the server, so the team sees who is working on what and for how long. Anyone can stop it; stopping adds the time to the hours spent. `t` starts or stops it on the focused card.
 - A note per card, with who changed it last. The page asks before you overwrite a teammate's newer note.
 - The last change to a card can be undone for 15 seconds.
-- A getting started card, a light theme and keyboard shortcuts.
+- A getting started card, a light theme, a skip link to the board and keyboard shortcuts, listed under `?`.
 
 **Under the board** (each panel folds away)
 - Needs attention: long stuck challenges, overloaded players, forgotten work timers (over 4 hours), valuable open challenges and unfinished work near the end.
 - Suggested plan: who could take which open challenge, and what nobody has time for.
-- Capacity per player, a burn-up chart with a forecast, a leaderboard with XP, levels and badges, and an activity feed.
-- After an event ends: a summary per category and per player, estimates against reality, and a Markdown download.
-- A read-only wall view for a second screen at `?view=wall` (add `&event=<id>` for one event): score, countdown, the four columns, the latest changes and the top three.
+- Capacity per player, a burn-up chart with a forecast, a leaderboard with XP, levels and badges, and an activity feed that marks what is new since your last visit in this browser.
+- After an event ends: a summary per category and per player, estimates against reality, a Markdown download and a write-up starter with a section per solved challenge and its note.
+- A read-only wall view for a second screen at `?view=wall` (add `&event=<id>` for one event): score, countdown, the four columns, the latest changes, who is working now (running timers) and the top three.
 
 **Admin mode** (a switch at the top of the page)
-- Add, edit and delete challenges, also up to 50 at once, one `name, category, points, estimate hours, link` per line.
+- Add, edit and delete challenges, also up to 50 at once, one `name, category, points, estimate hours, link` per line (the link is optional).
 - Add, edit and delete events, pin a message.
-- Add, rename and remove players, and set their available hours. Solves of a removed player keep the name and the points.
+- Add, rename and remove players, and set their available hours. Removing a player unassigns their unfinished challenges and stops their timers; solves keep the name and the points.
 - Save the whole state to a file and load it back.
 
 **Assistant**
@@ -114,11 +115,11 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 **State file**
 - Without `HUB_STATE_FILE` every start gives fresh demo data. With it (for example `hub-state.json`, forward slashes also on Windows), the hub loads the file at start and writes it after every change. A file that cannot be read is left alone, and saving stays off until it is repaired or removed and the hub is restarted.
 - The file is replaced in one step, so a crash or a full disk does not leave half a file. The version before the last save is kept as `<name>.bak`; to go back to it, stop the hub and copy it over the file. When the hub starts with a `.bak` but without the file, it renames the backup to `<name>.bak-<time>` so it is not overwritten.
-- `GET /api/state/status` shows whether saving works: `file` (a state file is set), `lastSaved` (last write since the start) and `lastError`. A failed write keeps the change in memory and the next change tries again, so look at this before you restart.
+- `GET /api/state/status` shows whether saving works: `file` (a state file is set), `lastSaved` (last write since the start) and `lastError`. A failed write keeps the change in memory and the next change tries again, so look at this before you restart. While saving fails, the page shows a warning to everybody.
 
 ## API
 
-Errors come back as a ProblemDetail whose `detail` says in plain English what to change: 400 for a wrong request, 404 for something that does not exist. Endpoints marked "admin" are the ones admin mode uses; the server does not protect them.
+Errors come back as a ProblemDetail whose `detail` says in plain English what to change: 400 for a wrong request, 404 for something that does not exist, 413 for a body over 1 MB. Endpoints marked "admin" are the ones admin mode uses; the server does not protect them.
 
 | Method | Path | What |
 |---|---|---|
@@ -138,7 +139,7 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | PUT | `/api/events/{id}/pin` | pin a message (at most 280 characters, optional `author`); a blank text removes it and gives 204 |
 | PUT | `/api/challenges/{id}` | change status, assignee, hours spent and first blood |
 | GET | `/api/events/{id}/timers` | running work timers per challenge id |
-| PUT | `/api/challenges/{id}/timer` | start the timer (optional `player`); a running one is kept and returned |
+| PUT | `/api/challenges/{id}/timer` | start the timer (a JSON body, `{}` will do; optional `player` and `startedAt`); a running one is kept and returned; a solved challenge is refused |
 | DELETE | `/api/challenges/{id}/timer` | stop it and return it, 204 when none ran; adds no hours itself |
 | PUT | `/api/challenges/{id}/notes` | set or clear a note (at most 2000 characters, optional `author`) |
 | POST | `/api/events` | admin: add an event of at most 7 days; 201 |
@@ -148,13 +149,14 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | POST | `/api/events/{id}/challenges/bulk` | admin: add 1 to 50 challenges, all or nothing; a refusal names the line; 201 |
 | PUT | `/api/challenges/{id}/details` | admin: change name, category, points, estimate and link |
 | DELETE | `/api/challenges/{id}` | admin: delete a challenge; 204 |
-| PUT | `/api/players/{name}` | admin: set available hours |
+| PUT | `/api/players/{name}` | admin: set available hours (0 to 48) |
 | POST | `/api/players` | admin: add a player (`name` of at most 40 characters, `availableHours`), at most 100; 201 |
-| POST | `/api/players/{name}/rename` | admin: give a player another `name`, everywhere it is used; sentences already in the activity log stay as written |
+| POST | `/api/players/{name}/rename` | admin: give a player another `name`, everywhere it is used; sentences already in the activity log stay as written, and the name of a removed player who is still in the history is refused |
 | DELETE | `/api/players/{name}` | admin: remove a player, except the last one; unfinished challenges become unassigned (in progress goes back to open), timers stop without adding hours, and solves, notes and the log keep the name; returns `unassigned` and `timersStopped` |
 | GET | `/api/state` | admin: the whole state as one JSON object |
 | PUT | `/api/state` | admin: replace the whole state, all or nothing; 204 |
 | GET | `/api/state/status` | whether the state file is set and saving works: `file`, `lastSaved`, `lastError` |
+| GET | `/actuator/health` | whether the backend is up (Spring Boot Actuator) |
 
 ## Keyboard shortcuts
 
@@ -164,6 +166,7 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | `o` `p` `x` `s` | set the focused card to open, in progress, stuck or solved |
 | `m` | assign the focused card to me (pick "I am" first) |
 | `b` | toggle first blood on a solved card |
+| `t` | start or stop the timer of the focused card |
 | `z` | undo the last change to a card |
 | `/` | go to the assistant question box |
 | `?` | show or hide the help, where shortcuts can also be switched off |
@@ -178,5 +181,7 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 - Run one backend instance: each instance has its own data.
 - The assistant is rule-based by default and only understands the question types it knows.
 - The check before overwriting a note happens in the page; the API keeps the last write.
+- An open page reads the players and the events only when it loads: reload it to see what somebody else added, renamed or removed there.
+- The API accepts a timer start up to 8 hours in the past, and it cannot tell whether that time was really worked.
 
 Not built yet: importing events from CTFtime, claiming a challenge so two people do not work on the same one, a writeup per challenge, team accounts, and deployment to AWS and Kubernetes.
