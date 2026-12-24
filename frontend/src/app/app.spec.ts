@@ -195,6 +195,29 @@ describe('App', () => {
 
   afterEach(() => http.verify());
 
+  it('opens a fresh page on the live event, even when it is listed second', () => {
+    const past = {
+      id: 1,
+      name: 'Past',
+      start: '2000-01-01T00:00:00Z',
+      end: '2000-01-02T00:00:00Z',
+    };
+    const live = {
+      id: 2,
+      name: 'Live',
+      start: '2000-01-01T00:00:00Z',
+      end: '2999-01-01T00:00:00Z',
+    };
+    const second = TestBed.createComponent(App);
+    http.expectOne('/api/events').flush([past, live]);
+    http.expectOne('/api/players').flush([]);
+
+    http.expectOne('/api/events/2/challenges').flush([]);
+    // The rest of the board does not matter here.
+    http.match(() => true);
+    second.destroy();
+  });
+
   it('puts challenges in their column and counts only solved points', () => {
     expect(columns()[0]).toContain('Stack Smash');
     expect(columns()[0]).toContain('nobody yet');
@@ -2510,6 +2533,8 @@ describe('work timers on the server', () => {
     await open({ 2: ago(30 * 60_000) });
     press('s');
 
+    http.expectOne(URL).flush(ago(30 * 60_000));
+    http.expectOne('/api/events/1/challenges').flush([baby()]);
     flushSave(1.5, 'SOLVED');
   });
 
@@ -2519,7 +2544,82 @@ describe('work timers on the server', () => {
     press('s');
 
     http.expectOne(URL).flush(ago(48_000_000));
+    http.expectOne('/api/events/1/challenges').flush([baby()]);
     flushSave(1, 'SOLVED');
+  });
+
+  /** Sets the card to solved; the server stops the timer and then sends the board. */
+  const solve = async (stopped: object | null, hoursOnServer: number) => {
+    const select = card().querySelector<HTMLSelectElement>('select.status')!;
+    select.value = 'SOLVED';
+    select.dispatchEvent(new Event('change'));
+    const request = http.expectOne(URL);
+    expect(request.request.method).toBe('DELETE');
+    if (stopped) {
+      request.flush(stopped);
+    } else {
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    }
+    http.expectOne('/api/events/1/challenges').flush([baby({ hoursSpent: hoursOnServer })]);
+    await fixture.whenStable();
+  };
+
+  it("keeps the server's hours when a teammate stopped the timer before the solve", async () => {
+    await open({ 2: ago(3_600_000) });
+    await solve(null, 2);
+
+    flushSave(2, 'SOLVED');
+  });
+
+  it('counts the time from the start the server returns, on top of its hours', async () => {
+    await open({ 2: ago(3_600_000) });
+    // A teammate restarted the timer and changed the hours since the last refresh.
+    await solve(ago(30 * 60_000), 3);
+
+    flushSave(3.5, 'SOLVED');
+  });
+
+  it('asks about a long timer that only the server knows, and adds nothing after Cancel', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await open({ 2: ago(60_000) });
+    await solve(ago(48_000_000), 1);
+
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(question);
+    flushSave(1, 'SOLVED');
+  });
+
+  it('does not solve when the timer cannot be stopped', async () => {
+    await open({ 2: ago(60_000) });
+    press('s');
+    // A second try while the first waits sends nothing.
+    press('s');
+    http.expectOne(URL).flush({}, { status: 500, statusText: 'Error' });
+    await fixture.whenStable();
+
+    expect(alert()).toContain('Baby RSA: could not save the change');
+    expect(running()).toBe('Maya · running 1 min');
+    expect(card().querySelector<HTMLSelectElement>('select.status')!.value).toBe('IN_PROGRESS');
+  });
+
+  it('takes the timer hours back with an undo of the solve', async () => {
+    await open({ 2: ago(30 * 60_000) });
+    await solve(ago(30 * 60_000), 2);
+    flushSave(2.5, 'SOLVED');
+    await fixture.whenStable();
+
+    el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
+
+    const undo = http.expectOne('/api/challenges/2');
+    expect(undo.request.body).toEqual({
+      status: 'IN_PROGRESS',
+      assignee: 'Sheldon',
+      hoursSpent: 2,
+      firstBlood: false,
+    });
+    undo.flush(baby({ hoursSpent: 2 }));
+    for (const request of http.match((r) => r.method === 'GET')) {
+      request.flush(request.request.url.endsWith('/plan') ? noPlan : null);
+    }
   });
 
   it('says why a timer could not be started or stopped, and keeps the card as it was', async () => {

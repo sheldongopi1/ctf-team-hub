@@ -1,4 +1,4 @@
-import { Observable, finalize } from 'rxjs';
+import { Observable, finalize, map, switchMap } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -61,6 +61,7 @@ import { PageNotice } from './page-notice';
 import { PanelFailure } from './panel-failure';
 import { PanelNav } from './panel-nav';
 import { PanelSection } from './panel-section';
+import { pickEvent } from './pick-event';
 import { PinnedMessage } from './pinned-message';
 import { PlanPanel } from './plan-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
@@ -287,7 +288,7 @@ export class App {
     this.notice.set('');
   }
 
-  /** Asks for the players and the events, and shows the first event. */
+  /** Asks for the players and the events, and shows one event. */
   protected loadEvents(): void {
     this.hub.getPlayers().subscribe({
       next: (players) => {
@@ -311,7 +312,9 @@ export class App {
         this.unreachable.set(false);
         this.events.set(events);
         if (events.length > 0) {
-          this.selectEvent(events[0].id);
+          // Only a fresh page looks for the live event; a loaded file starts at its first.
+          const fresh = this.selectedEventId() === null;
+          this.selectEvent((fresh ? pickEvent(events, Date.now())! : events[0]).id);
         }
       },
       error: (response: HttpErrorResponse) => {
@@ -526,15 +529,6 @@ export class App {
           this.save(current, { hoursSpent });
         }
       },
-      error: (response: HttpErrorResponse) =>
-        this.saveFailed(response, challenge.name, 'could not stop the timer'),
-    });
-  }
-
-  /** Stops a timer without counting it. */
-  protected discardTimer(challenge: Challenge): void {
-    this.hub.stopTimer(challenge.id).subscribe({
-      next: () => this.setTimer(challenge.id, null),
       error: (response: HttpErrorResponse) =>
         this.saveFailed(response, challenge.name, 'could not stop the timer'),
     });
@@ -852,6 +846,10 @@ export class App {
     refocus = false,
     undoing = false,
   ): void {
+    if (change.status === 'SOLVED' && !undoing && this.timers()[challenge.id]) {
+      this.solveTimed(challenge, refocus);
+      return;
+    }
     this.error.set('');
     this.hub.updateChallenge(challenge.id, nextUpdate(challenge, change)).subscribe({
       next: (saved) => {
@@ -877,6 +875,47 @@ export class App {
       error: (response: HttpErrorResponse) =>
         this.saveFailed(response, challenge.name, 'could not save the change'),
     });
+  }
+
+  /** Challenges whose solve waits for the server, so a second try cannot overtake it. */
+  private readonly solving = new Set<number>();
+
+  /**
+   * Solving ends the work. The timer on screen can be old, so the server stops it first and only
+   * the one it returns is counted. The board is read again too: a teammate who stopped the timer
+   * just before has already added the time, and the save must not put the older hours back.
+   */
+  private solveTimed(challenge: Challenge, refocus: boolean): void {
+    const { id, eventId } = challenge;
+    if (this.solving.has(id)) {
+      return;
+    }
+    this.solving.add(id);
+    this.error.set('');
+    this.hub
+      .stopTimer(id)
+      .pipe(
+        switchMap((stopped) =>
+          this.hub.getChallenges(eventId).pipe(map((list) => ({ stopped, list }))),
+        ),
+        finalize(() => this.solving.delete(id)),
+      )
+      .subscribe({
+        next: ({ stopped, list }) => {
+          // Gone first, or the save below would stop it again.
+          this.setTimer(id, null);
+          const current = list.find((c) => c.id === id) ?? challenge;
+          const start = stopped ? Date.parse(stopped.startedAt) : null;
+          // The timer is stopped already, so refused hours need nothing more.
+          this.save(
+            current,
+            solvedChange(current, start, Date.now(), () => {}),
+            refocus,
+          );
+        },
+        error: (response: HttpErrorResponse) =>
+          this.saveFailed(response, challenge.name, 'could not save the change'),
+      });
   }
 
   /** A new status rebuilds the card in another column: go back to the same control there. */
@@ -1100,10 +1139,7 @@ export class App {
       return;
     }
     if (shortcut.kind === 'status') {
-      // The shortcut skips the card, so a running timer has to be counted here.
-      const change =
-        shortcut.status === 'SOLVED' ? this.solveByKey(challenge) : { status: shortcut.status };
-      this.save(challenge, change, true);
+      this.save(challenge, { status: shortcut.status }, true);
     } else if (shortcut.kind === 'assignMe') {
       if (this.me()) {
         this.save(challenge, { assignee: this.me() }, true);
@@ -1113,12 +1149,6 @@ export class App {
     } else if (shortcut.kind === 'firstBlood' && challenge.status === 'SOLVED') {
       this.save(challenge, { firstBlood: !challenge.firstBlood }, true);
     }
-  }
-
-  private solveByKey(challenge: Challenge): Partial<ChallengeUpdate> {
-    const timer = this.timers()[challenge.id];
-    const start = timer ? Date.parse(timer.startedAt) : null;
-    return solvedChange(challenge, start, Date.now(), () => this.discardTimer(challenge));
   }
 
   /** A collapsed panel cannot take the focus, so open it first. */

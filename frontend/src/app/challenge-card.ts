@@ -87,6 +87,8 @@ export class ChallengeCard {
   readonly timerStopped = output<void>();
   /** The hours of a very long timer were refused on a solve; it goes without being counted. */
   readonly timerDiscarded = output<void>();
+  /** False when the parent counts the timer itself, from the server: the one shown can be old. */
+  readonly countsTimer = input(true);
   private readonly now = signal(Date.now());
   private readonly start = computed(() => {
     const timer = this.timer();
@@ -124,7 +126,7 @@ export class ChallengeCard {
     const select = event.target as HTMLSelectElement;
     const status = select.value as Status;
     select.value = this.challenge().status;
-    if (status !== 'SOLVED') {
+    if (status !== 'SOLVED' || !this.countsTimer()) {
       this.changed.emit({ status });
       return;
     }
