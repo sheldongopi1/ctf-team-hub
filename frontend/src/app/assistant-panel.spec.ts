@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { AssistantPanel } from './assistant-panel';
+import { AssistantPanel, readLogs, writeLogs } from './assistant-panel';
 
 describe('AssistantPanel', () => {
   let fixture: ComponentFixture<AssistantPanel>;
@@ -13,7 +13,27 @@ describe('AssistantPanel', () => {
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
   };
 
+  const answer = (text: string, sources: string[] = []) => ({ text, sources, adapter: 'x' });
+  const ask = async (question: string, text = 'ok', sources: string[] = []) => {
+    typeAndSubmit(question);
+    http.expectOne((r) => r.url.endsWith('/assistant')).flush(answer(text, sources));
+    await fixture.whenStable();
+  };
+  const questions = () => [...el.querySelectorAll('.question')].map((q) => q.textContent);
+  const reload = async () => {
+    fixture.destroy();
+    fixture = TestBed.createComponent(AssistantPanel);
+    fixture.componentRef.setInput('eventId', 1);
+    el = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+  };
+  const switchTo = async (eventId: number) => {
+    fixture.componentRef.setInput('eventId', eventId);
+    await fixture.whenStable();
+  };
+
   beforeEach(async () => {
+    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
@@ -80,5 +100,132 @@ describe('AssistantPanel', () => {
 
     expect(el.querySelector('.failed')?.textContent).toContain('could not be reached');
     expect(el.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(false);
+  });
+
+  it('offers six example questions', () => {
+    const examples = [...el.querySelectorAll('.examples button')].map((b) => b.textContent?.trim());
+    expect(examples).toHaveLength(6);
+    expect(examples.slice(3)).toEqual([
+      'Which challenges have notes?',
+      'How did the event go?',
+      'Who is leading?',
+    ]);
+  });
+
+  it('lists the sources as separate items', async () => {
+    await ask('q', 'ok', ['getChallenges', 'getNotes']);
+
+    const items = [...el.querySelectorAll('.sources li')].map((li) => li.textContent?.trim());
+    expect(items).toEqual(['getChallenges', 'getNotes']);
+  });
+
+  it('keeps the log per event over a reload, with the time of each answer', async () => {
+    await ask('for one');
+    await switchTo(2);
+    expect(questions()).toEqual([]);
+    await ask('for two');
+
+    await reload();
+
+    expect(questions()).toEqual(['for one']);
+    expect(el.querySelector('time')?.textContent).toMatch(/^\d\d:\d\d$/);
+    await switchTo(2);
+    expect(questions()).toEqual(['for two']);
+  });
+
+  it('shows another event in a new live region, so its old answers are not read out', async () => {
+    await ask('for one');
+    const log = el.querySelector('.log');
+
+    await switchTo(2);
+
+    expect(el.querySelector('.log')).not.toBe(log);
+  });
+
+  it('puts a late answer in the log of the event it was asked in', async () => {
+    typeAndSubmit('slow');
+    await switchTo(2);
+    http.expectOne('/api/events/1/assistant').flush(answer('late'));
+    await fixture.whenStable();
+    expect(questions()).toEqual([]);
+
+    await switchTo(1);
+    expect(el.querySelector('.answer')?.textContent).toContain('late');
+  });
+
+  it('does not store an exchange that is still waiting', async () => {
+    typeAndSubmit('slow');
+    await reload();
+
+    expect(questions()).toEqual([]);
+    http.expectOne('/api/events/1/assistant');
+  });
+
+  it('clears the log and moves focus to the question field', async () => {
+    document.body.appendChild(el);
+    expect(el.querySelector('.clear')).toBeNull();
+    await ask('q');
+
+    el.querySelector<HTMLButtonElement>('.clear')!.click();
+    await fixture.whenStable();
+
+    expect(questions()).toEqual([]);
+    expect(el.querySelector('.clear')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('input'));
+    expect(readLogs()['1']).toEqual([]);
+    el.remove();
+  });
+
+  it('moves focus to the field when the question is blank', () => {
+    document.body.appendChild(el);
+    el.querySelector<HTMLButtonElement>('button[type=submit]')!.focus();
+
+    typeAndSubmit('   ');
+
+    expect(document.activeElement).toBe(el.querySelector('input'));
+    el.remove();
+  });
+
+  it('collapses an answer of more than 12 lines until asked to show all', async () => {
+    await ask('short', Array(12).fill('line').join('\n'));
+    expect(el.querySelector('.more')).toBeNull();
+
+    await ask('long', Array(13).fill('line').join('\n'));
+    const button = el.querySelector<HTMLButtonElement>('.more')!;
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelectorAll('.collapsed')).toHaveLength(1);
+
+    button.click();
+    await fixture.whenStable();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('.collapsed')).toBeNull();
+  });
+});
+
+describe('assistant log storage', () => {
+  const exchange = (question: string) => ({
+    question,
+    answer: { text: 'ok', sources: [], adapter: 'x' },
+    failed: false,
+    time: '2026-01-01T10:00:00.000Z',
+  });
+
+  beforeEach(() => sessionStorage.clear());
+
+  it('keeps the last 20 answered exchanges of an event', () => {
+    const list = Array.from({ length: 25 }, (_, i) => exchange(`q${i}`));
+
+    writeLogs({ 1: [...list, { question: 'waiting', answer: null, failed: false }] });
+
+    expect(readLogs()['1']).toEqual(list.slice(5));
+  });
+
+  it('counts unreadable storage as empty', () => {
+    for (const broken of ['not json', 'null', '5']) {
+      sessionStorage.setItem('ctfhub.assistant', broken);
+      expect(readLogs()).toEqual({});
+    }
+    sessionStorage.setItem('ctfhub.assistant', '{"1":[null,{"question":"q"}],"2":"x"}');
+    expect(readLogs()).toEqual({ 1: [], 2: [] });
   });
 });

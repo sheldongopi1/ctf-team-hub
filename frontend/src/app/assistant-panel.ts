@@ -1,4 +1,5 @@
-import { Component, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
 import { Answer, HubService } from './hub.service';
 
 interface Exchange {
@@ -6,6 +7,60 @@ interface Exchange {
   /** null while waiting for the answer. */
   answer: Answer | null;
   failed: boolean;
+  /** When the answer arrived, as an ISO string. */
+  time?: string;
+}
+
+/** The exchanges per event id. */
+type Logs = Record<string, Exchange[]>;
+
+const LOG_KEY = 'ctfhub.assistant';
+const KEPT_EXCHANGES = 20;
+export const COLLAPSED_LINES = 12;
+
+function isAnswered(value: unknown): value is Exchange & { answer: Answer; time: string } {
+  const exchange = value as Exchange | null;
+  const answer = exchange?.answer;
+  return (
+    typeof exchange?.question === 'string' &&
+    typeof exchange.time === 'string' &&
+    !Number.isNaN(Date.parse(exchange.time)) &&
+    typeof answer?.text === 'string' &&
+    typeof answer.adapter === 'string' &&
+    Array.isArray(answer.sources) &&
+    answer.sources.every((source) => typeof source === 'string')
+  );
+}
+
+/** Anything unreadable counts as empty: an old log is never worth an error. */
+export function readLogs(): Logs {
+  try {
+    const stored: unknown = JSON.parse(sessionStorage.getItem(LOG_KEY) ?? '{}');
+    return Object.fromEntries(
+      Object.entries(stored ?? {}).map(([eventId, list]) => [
+        eventId,
+        Array.isArray(list) ? list.filter(isAnswered).map((e) => ({ ...e, failed: false })) : [],
+      ]),
+    );
+  } catch {
+    return {};
+  }
+}
+
+/** Only answered exchanges are kept: a waiting one would never finish after a reload. */
+export function writeLogs(logs: Logs): void {
+  const kept = Object.entries(logs).map(([eventId, list]) => [
+    eventId,
+    list
+      .filter((e) => e.answer)
+      .slice(-KEPT_EXCHANGES)
+      .map(({ question, answer, time }) => ({ question, answer, time })),
+  ]);
+  try {
+    sessionStorage.setItem(LOG_KEY, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    // Storage full or blocked: the log still works, it just does not survive a reload.
+  }
 }
 
 /**
@@ -14,6 +69,7 @@ interface Exchange {
  */
 @Component({
   selector: 'app-assistant-panel',
+  imports: [DatePipe],
   styleUrl: './assistant-panel.css',
   templateUrl: './assistant-panel.html',
 })
@@ -26,8 +82,13 @@ export class AssistantPanel {
     'Who still has capacity?',
     'Which crypto challenges are stuck?',
     'What should we pick next?',
+    'Which challenges have notes?',
+    'How did the event go?',
+    'Who is leading?',
   ];
-  protected readonly exchanges = signal<Exchange[]>([]);
+  private readonly logs = signal<Logs>(readLogs());
+  protected readonly exchanges = computed(() => this.logs()[this.eventId()] ?? []);
+  private readonly expanded = signal<ReadonlySet<Exchange>>(new Set());
   protected readonly waiting = signal(false);
   private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');
 
@@ -36,9 +97,35 @@ export class AssistantPanel {
     this.box().nativeElement.focus();
   }
 
+  protected isLong(text: string): boolean {
+    return text.split('\n').length > COLLAPSED_LINES;
+  }
+
+  protected isExpanded(exchange: Exchange): boolean {
+    return this.expanded().has(exchange);
+  }
+
+  protected toggle(exchange: Exchange): void {
+    this.expanded.update((set) => {
+      const next = new Set(set);
+      if (!next.delete(exchange)) {
+        next.add(exchange);
+      }
+      return next;
+    });
+  }
+
+  protected clear(): void {
+    this.change(this.eventId(), () => []);
+    this.focus();
+  }
+
   protected submit(event: Event): void {
     event.preventDefault();
     const box = this.box().nativeElement;
+    if (!box.value.trim()) {
+      this.focus();
+    }
     this.ask(box.value);
     box.value = '';
   }
@@ -49,15 +136,22 @@ export class AssistantPanel {
       return;
     }
     const exchange: Exchange = { question, answer: null, failed: false };
-    this.exchanges.update((list) => [...list, exchange]);
+    // Kept by id, so an answer that arrives after switching events lands in the right log.
+    const eventId = this.eventId();
+    this.change(eventId, (list) => [...list, exchange]);
     this.waiting.set(true);
     const finish = (change: Partial<Exchange>) => {
-      this.exchanges.update((list) => list.map((e) => (e === exchange ? { ...e, ...change } : e)));
+      this.change(eventId, (list) => list.map((e) => (e === exchange ? { ...e, ...change } : e)));
       this.waiting.set(false);
     };
-    this.hub.askAssistant(this.eventId(), question).subscribe({
-      next: (answer) => finish({ answer }),
+    this.hub.askAssistant(eventId, question).subscribe({
+      next: (answer) => finish({ answer, time: new Date().toISOString() }),
       error: () => finish({ failed: true }),
     });
+  }
+
+  private change(eventId: number, update: (list: Exchange[]) => Exchange[]): void {
+    this.logs.update((logs) => ({ ...logs, [eventId]: update(logs[eventId] ?? []) }));
+    writeLogs(this.logs());
   }
 }

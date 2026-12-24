@@ -2,30 +2,59 @@
   <h2 id="assistant-title">Assistant</h2>
   <p class="hint">Ask about this event. Answers come only from the hub's own data.</p>
 
-  <!-- aria-live makes screen readers read a new answer when it arrives -->
-  <ol class="log" aria-live="polite">
-    @for (exchange of exchanges(); track $index) {
-      <li>
-        <p class="question">{{ exchange.question }}</p>
-        @if (exchange.answer; as answer) {
-          <p class="answer">{{ answer.text }}</p>
-          <p class="meta">
-            Based on:
-            @for (source of answer.sources; track source) {
-              <code>{{ source }}</code>
-            } @empty {
-              no hub data
+  <!-- aria-live makes screen readers read a new answer when it arrives. Each event gets its
+       own list: a list that appears already filled (reload, event switch) is not read out. -->
+  @for (id of [eventId()]; track id) {
+    <ol class="log" aria-live="polite">
+      @for (exchange of exchanges(); track $index) {
+        <li>
+          <p class="question">{{ exchange.question }}</p>
+          @if (exchange.answer; as answer) {
+            <p class="answer">
+              <span class="text" [class.collapsed]="isLong(answer.text) && !isExpanded(exchange)">{{
+                answer.text
+              }}</span>
+            </p>
+            @if (isLong(answer.text)) {
+              <button
+                type="button"
+                class="more"
+                [attr.aria-expanded]="isExpanded(exchange)"
+                (click)="toggle(exchange)"
+              >
+                {{ isExpanded(exchange) ? 'Show less' : 'Show all' }}
+              </button>
             }
-            · Answered by: {{ answer.adapter }}
-          </p>
-        } @else if (exchange.failed) {
-          <p class="answer failed">The assistant could not be reached. Is the backend running?</p>
-        } @else {
-          <p class="answer pending">Thinking…</p>
-        }
-      </li>
-    }
-  </ol>
+            <div class="meta">
+              Based on:
+              @if (answer.sources.length) {
+                <ul class="sources">
+                  @for (source of answer.sources; track source) {
+                    <li>
+                      <code>{{ source }}</code>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                no hub data
+              }
+              · Answered by: {{ answer.adapter }}
+              @if (exchange.time) {
+                · <time [attr.datetime]="exchange.time">{{ exchange.time | date: 'HH:mm' }}</time>
+              }
+            </div>
+          } @else if (exchange.failed) {
+            <p class="answer failed">The assistant could not be reached. Is the backend running?</p>
+          } @else {
+            <p class="answer pending">Thinking…</p>
+          }
+        </li>
+      }
+    </ol>
+  }
+  @if (exchanges().length) {
+    <button type="button" class="clear" (click)="clear()">Clear</button>
+  }
 
   <div class="examples">
     @for (example of examples; track example) {

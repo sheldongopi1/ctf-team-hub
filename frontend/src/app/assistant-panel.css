@@ -59,8 +59,32 @@ label {
   color: var(--danger-text);
 }
 
+.text {
+  display: block;
+}
+
+.text.collapsed {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 12;
+  line-clamp: 12;
+}
+
+.more {
+  margin-bottom: 0.25rem;
+}
+
+.sources {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 code {
-  margin-right: 0.25rem;
   padding: 0 0.25rem;
   border-radius: 3px;
   background: var(--hairline);
