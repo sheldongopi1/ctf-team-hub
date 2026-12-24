@@ -469,6 +469,20 @@ over the whole page (R47).
 - **Never checked with a screen reader or a contrast tool.** Everything above is from
   reading the code and from focus checks in the browser. That is the honest limit.
 
+### Q24. Round fourteen (24 Dec 2026)
+
+- **Running timers move to the server** (R48, building), so the team sees who is working on
+  what right now, and a second device knows your timer. Pick: build; the timer was the one
+  thing only you could see. Case against: this replaces a working feature, so its storage
+  tests are replaced too (hours arithmetic and the 8-hour question stay as they are), and
+  anybody can stop anybody's timer.
+- **The page stylesheet goes on a diet and the header becomes its own landmark** (R49,
+  building). `app.css` sat at its 4 kB limit for ten rounds. Pick: do it, with no visible
+  change. Case against: a tidy-up can move a pixel; I look at it in the browser afterwards.
+- **A smoke script for a running hub** (R50, building): `sh scripts/smoke.sh`, curl only. It
+  works inside its own event and removes it. Pick: build; GitHub CI is out of minutes and
+  nothing checked a real running hub from outside.
+
 ## Answered
 
 (none yet)

@@ -212,6 +212,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R45 | README rewritten from the code (Q22) | `README.md` | done |
 | R46 | Security headers, content security policy, input limits (Q23) | new `SecurityFilter`, `angular.json` | done |
 | R47 | Accessibility pass over the whole page (Q23) | templates, new `accessibility.spec.ts` | done |
+| R48 | Running timers on the server, visible to the team (Q24) | `EventStore`, `work-timer.*`, `challenge-card.*` | builder |
+| R49 | Page stylesheet diet, header as its own landmark, skip link (Q24) | `app.html`, `app.css`, `styles.css` | builder |
+| R50 | Smoke script for a running hub (Q24) | new `scripts/smoke.sh` | builder |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.
