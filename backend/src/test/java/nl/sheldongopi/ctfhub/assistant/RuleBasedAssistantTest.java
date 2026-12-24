@@ -293,6 +293,88 @@ class RuleBasedAssistantTest {
     }
 
     @Test
+    void onePlayersPlateIsTheirUnsolvedWork() {
+        Answer answer = ask("What is on Jax's plate?");
+
+        assertThat(answer.text()).isEqualTo("Jax is on:\n- Heap of Trouble (PWN, 400 points, stuck), Jax, 3 h spent");
+        assertThat(answer.sources()).containsExactly("getChallenges");
+        assertThat(ask("What is Jax working on?").text()).isEqualTo(answer.text());
+        assertThat(ask("Who is working on what?").text()).startsWith("3 challenges are in progress:");
+    }
+
+    @Test
+    void onePlayersHoursLeft() {
+        Answer answer = ask("How many hours does Noor have left?");
+
+        assertThat(answer.text()).isEqualTo("Noor has 4.5 h left and 1 h of work still planned, so 3.5 h free.");
+        assertThat(answer.sources()).containsExactly("getCapacity");
+        assertThat(ask("How much time does Jax have left?").text())
+                .isEqualTo("Jax has 0.5 h left and 3 h of work still planned, so 2.5 h too little.");
+        assertThat(ask("How much time is left?").text()).isEqualTo("The event ends in 13 h 30 min.");
+        assertThat(ask("Who has time left?").text()).startsWith("3 players still have capacity:");
+    }
+
+    @Test
+    void isOnePlayerOverloaded() {
+        Answer answer = ask("Is Noor overloaded?");
+
+        assertThat(answer.text()).isEqualTo("No, Noor is not overloaded: 1 h of planned work and 4.5 h left.");
+        assertThat(answer.sources()).containsExactly("getCapacity");
+        String jax = "Jax is overloaded: 3 h of planned work but only 0.5 h left.";
+        assertThat(ask("Is Jax overloaded?").text()).isEqualTo(jax);
+        assertThat(ask("Is anyone overloaded?").text()).isEqualTo(jax);
+    }
+
+    @Test
+    void whatOnePlayerSolved() {
+        Answer answer = ask("What did Sheldon solve?");
+
+        assertThat(answer.text()).isEqualTo("Sheldon solved 1 challenge for 100 points:\n- Cookie Monster (WEB, 100 points)");
+        assertThat(answer.sources()).containsExactly("getChallenges");
+        assertThat(ask("How many points did Maya score?").text())
+                .startsWith("Maya solved 1 challenge for 50 points:").contains("Sanity Check");
+        assertThat(ask("How many points do we have?").text()).startsWith("The team has 600 of 2800 points");
+        assertThat(ask("What have we solved?").text()).startsWith("4 challenges are solved:");
+    }
+
+    @Test
+    void anUnknownPlayerIsNotGuessed() {
+        for (String question : new String[] { "What is Bob working on?", "What is on Bob's plate?",
+                "How many hours does Bob have left?", "Is Bob overloaded?", "What did Bob solve?",
+                "How many points did Bob score?" }) {
+            Answer answer = ask(question);
+
+            assertThat(answer.text()).as(question).startsWith("I do not know which player you mean.");
+            assertThat(answer.sources()).as(question).isEmpty();
+        }
+    }
+
+    @Test
+    void anUnknownChallengeIsNotAnsweredWithAList() {
+        assertThat(ask("Who solved Warmup?").text()).startsWith("I do not know which challenge you mean.");
+        assertThat(ask("Who is working on Quantum Cat?").text())
+                .startsWith("I do not know which challenge you mean.");
+        assertThat(ask("Who is working on Padding Oracle?").text()).startsWith("Padding Oracle (CRYPTO");
+        assertThat(ask("Who is working on the web challenges?").text()).isEqualTo("No web challenges are in progress.");
+    }
+
+    @Test
+    void estimatesAreComparedWithTheHoursSpent() {
+        Answer answer = ask("Which challenges took longer than estimated?");
+
+        assertThat(answer.text()).isEqualTo("""
+                Solved challenges that took longer than estimated: 0 of 4 (6 h spent in total, 6.5 h estimated).
+                Not solved and already over estimate:
+                - Padding Oracle: 5 h spent, 4 h estimated""");
+        assertThat(answer.sources()).containsExactly("getChallenges");
+        assertThat(ask("How good were our estimates?").text()).isEqualTo(answer.text());
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "How good were our estimates?").text())
+                .startsWith("Solved challenges that took longer than estimated: 1 of 3")
+                .contains("- Login Bypass: 3 h spent, 2 h estimated", "- Tiny Overflow: 6 h spent, 4 h estimated");
+        assertThat(ask("Which challenges are stuck?").text()).startsWith("2 challenges are stuck:");
+    }
+
+    @Test
     void hoursAreShortButExact() {
         assertThat(RuleBasedAssistant.hours(6)).isEqualTo("6 h");
         assertThat(RuleBasedAssistant.hours(2.5)).isEqualTo("2.5 h");
