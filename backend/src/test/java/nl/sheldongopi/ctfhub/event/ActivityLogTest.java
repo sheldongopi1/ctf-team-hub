@@ -2,6 +2,7 @@ package nl.sheldongopi.ctfhub.event;
 
 import static nl.sheldongopi.ctfhub.challenge.Challenge.Status.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -87,7 +88,53 @@ class ActivityLogTest {
         update(BABY_RSA, IN_PROGRESS, "Noor", false);
 
         assertThat(recorded()).extracting(Activity::kind, Activity::text)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(Kind.ASSIGNED, "Noor picked up Baby RSA"));
+                .containsExactly(tuple(Kind.ASSIGNED, "Noor picked up Baby RSA"));
+    }
+
+    @Test
+    void takingTheAssigneeOffWithoutAStatusChangeIsRecorded() {
+        update(HEAP, STUCK, null, false);
+
+        assertThat(recorded()).extracting(Activity::kind, Activity::text, Activity::player)
+                .containsExactly(tuple(Kind.UNASSIGNED, "Heap of Trouble is no longer assigned", null));
+    }
+
+    @Test
+    void aChangedNoteIsRecordedWithTheAuthorWhenKnown() {
+        store.setNote(STACK, "Try ret2libc", "Maya");
+        store.setNote(STACK, "Canary is on");
+
+        assertThat(recorded()).extracting(Activity::kind).containsOnly(Kind.NOTE_CHANGED);
+        assertThat(recorded()).extracting(Activity::text)
+                .containsExactly("Note on Stack Smash changed", "Note on Stack Smash changed by Maya");
+        assertThat(recorded().getFirst()).extracting(Activity::time, Activity::challengeId)
+                .containsExactly(NOW, STACK);
+    }
+
+    @Test
+    void aClearedNoteIsRecorded() {
+        // 9 has a seeded note.
+        store.setNote(HEAP, " ", "Noor");
+
+        assertThat(recorded()).extracting(Activity::kind, Activity::text)
+                .containsExactly(tuple(Kind.NOTE_CLEARED, "Note on Heap of Trouble cleared by Noor"));
+    }
+
+    @Test
+    void savingTheSameNoteOrClearingNoNoteRecordsNothing() {
+        store.setNote(STACK, "", "Maya");
+        store.setNote(STACK, "seen", "Maya");
+        store.setNote(STACK, " seen ", "Jax");
+
+        assertThat(recorded()).extracting(Activity::text).containsExactly("Note on Stack Smash changed by Maya");
+    }
+
+    @Test
+    void startingAndAssigningInOneRequestIsOneEntry() {
+        update(STACK, IN_PROGRESS, "Maya", false);
+
+        assertThat(recorded()).extracting(Activity::kind, Activity::text)
+                .containsExactly(tuple(Kind.STARTED, "Maya started Stack Smash"));
     }
 
     @Test
@@ -120,6 +167,16 @@ class ActivityLogTest {
         }
 
         assertThat(store.activity(EventStore.PAST_EVENT_ID)).isEqualTo(past);
+    }
+
+    @Test
+    void noteChangesCountTowardsTheCapToo() {
+        for (int i = 0; i < 250; i++) {
+            store.setNote(STACK, "try " + i);
+        }
+
+        assertThat(live()).hasSize(EventStore.ACTIVITY_LIMIT)
+                .allSatisfy(a -> assertThat(a.kind()).isEqualTo(Kind.NOTE_CHANGED));
     }
 
     @Test

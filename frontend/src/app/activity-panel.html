@@ -8,6 +8,19 @@
       <p>Nothing has happened yet</p>
     </div>
   } @else {
+    <div class="filters" role="group" aria-label="Filter activity">
+      @for (option of filters; track option) {
+        <input
+          type="button"
+          [value]="option"
+          [attr.aria-pressed]="filter() === option"
+          (click)="select(option)"
+        />
+      }
+    </div>
+    @if (visible().length === 0) {
+      <p class="none">Nothing of this kind yet.</p>
+    }
     <ol>
       @for (activity of visible(); track activity.id) {
         <li [attr.data-kind]="activity.kind">

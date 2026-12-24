@@ -126,7 +126,10 @@ export interface Activity {
     | 'UNSTUCK'
     | 'SOLVED'
     | 'FIRST_BLOOD'
-    | 'REOPENED';
+    | 'REOPENED'
+    | 'UNASSIGNED'
+    | 'NOTE_CHANGED'
+    | 'NOTE_CLEARED';
   challengeId: number;
   challengeName: string;
   player: string | null;

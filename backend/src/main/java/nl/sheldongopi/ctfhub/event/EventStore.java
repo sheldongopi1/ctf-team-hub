@@ -375,12 +375,19 @@ public class EventStore {
         }
         checkPlayer(author, players);
         String stripped = text.strip();
+        Instant now = clock.instant();
+        String previous = notes.get(challengeId);
         if (stripped.isEmpty()) {
             notes.remove(challengeId);
             noteStamps.remove(challengeId);
         } else {
             notes.put(challengeId, stripped);
-            noteStamps.put(challengeId, new NoteStamp(author, clock.instant()));
+            noteStamps.put(challengeId, new NoteStamp(author, now));
+        }
+        // Saving the same text again is not news.
+        if (!Objects.equals(previous, notes.get(challengeId))) {
+            Kind kind = stripped.isEmpty() ? Kind.NOTE_CLEARED : Kind.NOTE_CHANGED;
+            log(kind, challenges.get(challengeId), now, author);
         }
         changed();
         return Optional.of(new Note(challengeId, stripped));
@@ -545,8 +552,9 @@ public class EventStore {
             } else if (to == Status.SOLVED) {
                 log(Kind.SOLVED, after, now);
             }
-        } else if (after.assignee() != null && !after.assignee().equals(before.assignee())) {
-            log(Kind.ASSIGNED, after, now);
+        } else if (!Objects.equals(after.assignee(), before.assignee())) {
+            // Only without a status change, or one request would give two entries.
+            log(after.assignee() == null ? Kind.UNASSIGNED : Kind.ASSIGNED, after, now);
         }
         if (after.firstBlood() && !before.firstBlood()) {
             log(Kind.FIRST_BLOOD, after, now);
@@ -554,18 +562,24 @@ public class EventStore {
     }
 
     private void log(Kind kind, Challenge c, Instant time) {
+        log(kind, c, time, null);
+    }
+
+    /** @param author who wrote the note, only used by the note kinds; null when unknown */
+    private void log(Kind kind, Challenge c, Instant time, String author) {
         // A deleted challenge has no assignee any more.
         String player = kind == Kind.DELETED ? null : c.assignee();
         TreeSet<Activity> ofEvent = activities.computeIfAbsent(c.eventId(), id -> new TreeSet<>(NEWEST_FIRST));
         ofEvent.add(new Activity(++lastActivityId, c.eventId(), time, kind, c.id(), c.name(), player,
-                sentence(kind, c, player)));
+                sentence(kind, c, player, author)));
         if (ofEvent.size() > ACTIVITY_LIMIT) {
             ofEvent.pollLast();
         }
     }
 
-    private static String sentence(Kind kind, Challenge c, String player) {
+    private static String sentence(Kind kind, Challenge c, String player, String author) {
         String name = c.name();
+        String byAuthor = author == null ? "" : " by " + author;
         return switch (kind) {
             case ADDED -> "%s was added (%d points)".formatted(name, c.points());
             case EDITED -> name + " was edited";
@@ -578,6 +592,9 @@ public class EventStore {
             case SOLVED -> "%s solved %s (+%d points)".formatted(player, name, c.points());
             case FIRST_BLOOD -> "First blood on " + name + " by " + player;
             case REOPENED -> name + " was reopened";
+            case UNASSIGNED -> name + " is no longer assigned";
+            case NOTE_CHANGED -> "Note on " + name + " changed" + byAuthor;
+            case NOTE_CLEARED -> "Note on " + name + " cleared" + byAuthor;
         };
     }
 }

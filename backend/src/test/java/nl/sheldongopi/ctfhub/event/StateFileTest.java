@@ -13,6 +13,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import nl.sheldongopi.ctfhub.activity.Activity;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
@@ -90,6 +91,28 @@ class StateFileTest {
 
         assertThat(storeOn(file()).noteDetails(5))
                 .containsExactly(Map.entry(20L, new NoteDetails("old note", null, null)));
+    }
+
+    @Test
+    void aStateFileWithAnOlderLogStillLoadsAndGrows() throws IOException {
+        Files.writeString(file(), """
+                {"version": 1,
+                 "events": [{"id": 5, "name": "Old", "start": "2027-01-16T09:00:00Z", "end": "2027-01-17T09:00:00Z"}],
+                 "players": [{"name": "Robin", "availableHours": 5}],
+                 "challenges": [{"id": 20, "eventId": 5, "name": "Loaded one", "category": "WEB", "points": 100,
+                     "status": "OPEN", "assignee": null, "estimateHours": 1, "hoursSpent": 0, "solvedAt": null,
+                     "firstBlood": false}],
+                 "activities": [{"id": 3, "eventId": 5, "time": "2027-01-16T10:00:00Z", "kind": "REOPENED",
+                     "challengeId": 20, "challengeName": "Loaded one", "player": null,
+                     "text": "Loaded one was reopened"}]}""");
+        EventStore store = storeOn(file());
+
+        store.setNote(20, "new note", "Robin");
+
+        assertThat(store.activity(5)).extracting(Activity::text)
+                .containsExactly("Note on Loaded one changed by Robin", "Loaded one was reopened");
+        // The new kind is written and read back too.
+        assertThat(storeOn(file()).activity(5)).isEqualTo(store.activity(5));
     }
 
     @Test

@@ -12,5 +12,7 @@ import java.time.Instant;
 public record Activity(long id, long eventId, Instant time, Kind kind, long challengeId, String challengeName,
         String player, String text) {
 
-    public enum Kind { ADDED, EDITED, DELETED, ASSIGNED, STARTED, STUCK, UNSTUCK, SOLVED, FIRST_BLOOD, REOPENED }
+    public enum Kind { ADDED, EDITED, DELETED, ASSIGNED, STARTED, STUCK, UNSTUCK, SOLVED, FIRST_BLOOD, REOPENED,
+        // Added later. New kinds go at the end, so older state files keep loading.
+        UNASSIGNED, NOTE_CHANGED, NOTE_CLEARED }
 }

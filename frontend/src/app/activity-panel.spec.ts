@@ -68,4 +68,62 @@ describe('ActivityPanel', () => {
     expect(button.textContent).toContain('Show fewer');
     expect(button.getAttribute('aria-expanded')).toBe('true');
   });
+
+  const filter = (name: string) => el.querySelector<HTMLInputElement>(`input[value="${name}"]`)!;
+  const pressed = () =>
+    [...el.querySelectorAll<HTMLInputElement>('input[aria-pressed=true]')].map((i) => i.value);
+
+  it('filters on solves, board changes and notes', async () => {
+    await show([
+      entry(4, 'NOTE_CLEARED', 'Note cleared'),
+      entry(3, 'UNASSIGNED', 'Unassigned'),
+      entry(2, 'FIRST_BLOOD', 'First blood'),
+      entry(1, 'NOTE_CHANGED', 'Note changed'),
+    ]);
+    expect(pressed()).toEqual(['All']);
+    expect(texts()).toHaveLength(4);
+
+    for (const [name, expected] of [
+      ['Solves', ['First blood']],
+      ['Board changes', ['Unassigned']],
+      ['Notes', ['Note cleared', 'Note changed']],
+    ] as const) {
+      filter(name).click();
+      await fixture.whenStable();
+
+      expect(pressed()).toEqual([name]);
+      expect(texts()).toEqual(expected);
+    }
+  });
+
+  it('says so when a filter leaves nothing', async () => {
+    await show([entry(1, 'STARTED', 'Started')]);
+
+    filter('Notes').click();
+    await fixture.whenStable();
+
+    expect(texts()).toEqual([]);
+    expect(el.textContent).toContain('Nothing of this kind yet.');
+    expect(el.querySelector('button')).toBeNull();
+  });
+
+  it('counts the hidden entries per filter and starts short after switching', async () => {
+    await show([
+      ...Array.from({ length: 8 }, (_, i) => entry(20 - i, 'STARTED', `Change ${i}`)),
+      ...Array.from({ length: 7 }, (_, i) => entry(8 - i, 'SOLVED', `Solve ${i}`)),
+    ]);
+    const more = () => el.querySelector<HTMLButtonElement>('button')!;
+    more().click();
+
+    filter('Solves').click();
+    await fixture.whenStable();
+
+    expect(texts()).toHaveLength(6);
+    expect(more().textContent).toContain('Show 1 more');
+
+    more().click();
+    await fixture.whenStable();
+
+    expect(texts()).toHaveLength(7);
+  });
 });

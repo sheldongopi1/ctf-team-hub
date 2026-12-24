@@ -43,6 +43,11 @@ li[data-kind='UNSTUCK'] {
   border-left-color: var(--good);
 }
 
+li[data-kind='NOTE_CHANGED'],
+li[data-kind='NOTE_CLEARED'] {
+  border-left-color: var(--accent);
+}
+
 li[data-kind='STUCK'],
 li[data-kind='FIRST_BLOOD'],
 li[data-kind='DELETED'] {
@@ -60,8 +65,36 @@ time {
   vertical-align: text-bottom;
 }
 
-button {
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.filters,
+.none {
   margin-top: 0.5rem;
+}
+
+.filters input {
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+/* Bold and a bar underneath, so the pressed one does not rely on colour. */
+.filters input[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+  font-weight: 700;
+}
+
+.none {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+button {
   padding: 0.25rem 0.625rem;
   border-radius: 999px;
   font-size: 0.8125rem;
