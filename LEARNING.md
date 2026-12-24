@@ -241,3 +241,10 @@
 - Het voorstel rekent met vrije uren: wat iemand nog over heeft min het werk dat al op zijn naam staat. Mijn eerste opdracht vergat dat laatste, en de bouwer zag dat je iemand zo kon overbelasten.
 - De gegevens over notities staan in een extra, optioneel veld in het standbestand. Daardoor laadt een ouder bestand nog gewoon en hoefde het versienummer niet omhoog.
 - Volgende keer reken ik een regel eerst met de hand door op de demodata voordat ik hem in een opdracht zet. Dan had ik de fout zelf gezien.
+
+## Ronde zeven: inklapbare panelen, een voller logboek en Docker met een volume (24 december 2026)
+
+- De panelen onder het bord zijn in te klappen en hebben een sprongbalk. Het logboek toont nu ook notities en het weghalen van een toewijzing. De assistent kent het voorstel en de aandachtslijst. Het Docker image bewaart zijn gegevens in een volume.
+- Bij Docker leek het standbestand eerst niet te werken. De oorzaak zat niet in de app maar in mijn opdracht: Git Bash had het pad /data omgezet naar een Windows-pad. Het logboek van de container liet dat in één regel zien.
+- Voor de inklapbare panelen moest één bestaande test anders kijken, omdat er nu een sectie om het paneel heen zit. De test controleert nog steeds hetzelfde, en ik heb de wijziging apart vastgelegd.
+- Volgende keer lees ik bij een onverwachte uitkomst eerst het logboek, voordat ik in de code ga zoeken.

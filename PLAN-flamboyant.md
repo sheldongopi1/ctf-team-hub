@@ -191,9 +191,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R24 | Suggested plan: who takes which open challenge (Q16) | new `plan` package, `plan-panel.*`, `app.*`, `hub.service.ts` | done |
 | R25 | Forecast on the progress chart (Q16) | `burnup-chart.*`, `burnup-forecast.*` | done |
 | R26 | A note shows who changed it last and when (Q16) | `challenge/Note*`, `EventStore` notes, `HubState`, `challenge-card.*`, `app.*` | done |
-| R27 | Collapsible panels and a jump bar (Q17) | new `panel-section.*`, `app.html` | builder |
-| R28 | Assistant answers from the plan and the attention list (Q17) | `assistant/**`, `tests/ai_eval/questions.json` | builder |
-| R29 | Activity log covers every board change, with a filter (Q17) | `activity/**`, `EventStore` logging, `activity-panel.*` | builder |
+| R27 | Collapsible panels and a jump bar (Q17) | new `panel-section.*`, `panel-nav.*`, `app.html` | done |
+| R28 | Assistant answers from the plan and the attention list (Q17) | `assistant/**`, `tests/ai_eval/questions.json` | done |
+| R29 | Activity log covers every board change, with a filter (Q17) | `activity/**`, `EventStore` logging, `activity-panel.*` | done |
 | R30 | Docker image with a writable volume for the state file (Q17) | `Dockerfile`, `README.md` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in

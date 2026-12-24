@@ -268,15 +268,32 @@ Round six is built, browser-checked and pushed. What to know:
 
 ### Q17. Round seven (24 Dec 2026)
 
-- **Collapsible panels with a jump bar** (R27, building): nine panels under the board is a
+- **Collapsible panels with a jump bar** (R27, built): nine panels under the board is a
   long scroll. Pick: build, everything expanded by default. Case against: one more thing to
   click, and a collapsed panel can hide something that needs attention.
-- **The assistant answers from the plan and the attention list** (R28, building). Pick: build,
+- **The assistant answers from the plan and the attention list** (R28, built). Pick: build,
   so the assistant knows what the panels know. Case against: more rules to keep in order.
-- **The activity log covers every board change, with a filter** (R29, building); hours are
+- **The activity log covers every board change, with a filter** (R29, built); hours are
   not logged, on purpose, or the timer would flood it. Pick: build.
   Case against: a busy log pushes the solves out of sight, hence the filter.
-- **Docker image keeps its data** (R30, mine): a writable `/data` volume for the state file.
+- **Docker image keeps its data** (R30, built and checked): a writable `/data` volume for the state file.
+
+Round seven is built, browser-checked and pushed. What to know:
+
+- **I changed one existing test expectation, and you should know which.** "shows what needs
+  attention as the first panel" checked that the first element under the board was the
+  attention panel itself. With the collapsible wrapper the first element is the section
+  around it, so the test now checks that the first section is `panel-attention` and contains
+  the attention panel. It tests the same thing (attention comes first), no weaker. If you
+  disagree, the wrapper is the thing to drop.
+- **Activity sentences keep their old wording** ("X started Y", not my "X started on Y"),
+  because saved state files and the eval set depend on the old texts. New: unassigned, note
+  changed, note cleared. Editing an event and changing player hours are not logged.
+- **A note entry shows in the activity panel at the next refresh** (within 10 seconds), not at
+  once. Cheap to change later.
+- **A busy log can push out an old "unstuck" entry** (cap of 200 per event), and with it that
+  badge. My pick: accept for now; counting badges apart from the log is the real fix.
+- The eval set has 42 questions now; all pass with the rule-based assistant.
 
 ## Answered
 
