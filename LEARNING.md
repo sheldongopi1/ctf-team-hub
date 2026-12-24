@@ -262,3 +262,11 @@
 - Eerst liet één mislukt verzoek een melding bovenaan zien alsof de hele backend weg was. Nu houdt de pagina per paneel bij of het laden mislukte, zodat de rest gewoon blijft werken.
 - In de browser heb ik de fout nagebootst door één verzoek naar een adres te sturen dat niet bestaat. Zo zag ik de melding, de oude cijfers bij een mislukte verversing en het herstel.
 - Volgende keer bedenk ik de foutmeldingen tegelijk met het paneel, in plaats van ze er later bij te bouwen.
+
+## Ronde tien: vastgezet bericht, een kaart Aan de slag en vragen over één speler (24 december 2026)
+
+- Een admin kan nu één bericht voor het team vastzetten. Een nieuwe bezoeker ziet een korte kaart met stappen. De assistent beantwoordt vragen over één speler en over schattingen.
+- Het vastgezette bericht zit als optioneel veld in het standbestand. Daardoor laden oude bestanden nog gewoon, zonder dat het versienummer omhoog moest.
+- Een nieuw verzoek bij het laden van de pagina liet veel strenge paginatests struikelen. De gezamenlijke opzet van die tests beantwoordt dat ene verzoek nu, en nieuwe tests controleren het echte verzoek apart.
+- Bij de assistent heb ik eerst laten uitzoeken welke vragen vandaag al goed gaan. Zo kwamen er alleen regels bij waar het antwoord fout of vaag was.
+- Volgende keer bedenk ik vooraf wat een extra verzoek bij het laden betekent voor de bestaande tests.

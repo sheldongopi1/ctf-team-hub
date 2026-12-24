@@ -201,9 +201,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R34 | A panel that fails to load says so itself (Q19) | `app.*`, `panel-section.*`, new `panel-failure.*` | done |
 | R35 | Summary: estimates against reality, per player, per category (Q19) | `event-summary.*` | done |
 | R36 | Board filter by assignee and hide solved, remembered (Q19) | `board-filter.*`, `app.*` | done |
-| R37 | Pinned team message per event (Q20) | `event/**`, new `pinned-message.*`, `admin-panel.*` | builder |
-| R38 | "Getting started" card on a first visit, two text fixes (Q20) | new `getting-started.*`, `app.*` | builder |
-| R39 | Assistant answers about one player and about estimates (Q20) | `assistant/**`, `tests/ai_eval/` | builder |
+| R37 | Pinned team message per event (Q20) | `event/**`, new `pinned-message.*`, `admin-panel.*` | done |
+| R38 | "Getting started" card on a first visit, two text fixes (Q20) | new `getting-started.*`, `app.*` | done |
+| R39 | Assistant answers about one player and about estimates (Q20) | `assistant/**`, `tests/ai_eval/` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

@@ -347,15 +347,34 @@ Round nine is built, browser-checked and pushed. What to know:
 
 ### Q20. Round ten (24 Dec 2026)
 
-- **A pinned team message per event** (R37, building), set by an admin: the flag format, where
+- **A pinned team message per event** (R37, built), set by an admin: the flag format, where
   to submit. Pick: build; every CTF has one line everybody must see.
   Case against: one more thing in the saved state, and one more request per refresh.
-- **A "Getting started" card on a first visit** (R38, building), dismissible, with the steps
+- **A "Getting started" card on a first visit** (R38, built), dismissible, with the steps
   that matter and their state. Pick: build; the page has grown and explains nothing.
   Case against: it takes room above the board until dismissed.
-- **The assistant answers about one player and about estimates** (R39, building).
+- **The assistant answers about one player and about estimates** (R39, built).
   Pick: build, only where today's answer is wrong or vague. Case against: more rules to keep
   in order; the eval set guards that.
+
+Round ten is built, browser-checked and pushed. What to know:
+
+- **I accepted a change to the setup of the page tests, and you should know which.** The
+  pinned message adds a request on every page load. The page tests are strict about
+  unexpected requests, so their shared setup now answers that one request with "nothing
+  pinned". No assertion changed, but the existing tests no longer see the pin request; new
+  tests without that setup cover it. If you disagree, the alternative is listing the request
+  in each of the older tests.
+- **Pinning is not in the activity log:** a log entry needs a challenge.
+- **The getting-started card is about 260 px tall on a phone** (aim was 220), and collapses
+  to one line once you set "I am" and have a challenge in progress.
+- **Storage that throws for every key still breaks the page** (older reads of "I am", theme
+  and admin mode are unprotected). My pick: fix next round.
+- **"What should I do next?" stays a team answer:** the assistant request does not carry
+  the "I am" player. My pick: add it next round, so the assistant can answer for the asker.
+- **Assistant, per player:** "points" means points of solved challenges, not XP. The new
+  rules match set phrasings only; "How busy is Maya?" still gets the help text.
+- The eval set has 53 questions now; all pass with the rule-based assistant.
 
 ## Answered
 
