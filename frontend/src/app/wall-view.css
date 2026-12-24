@@ -72,8 +72,9 @@ section {
   gap: 0.75em;
 }
 
-.latest {
-  grid-column: span 3;
+/* The three lower blocks share one row: there is no height to spare for another. */
+.lower {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr);
 }
 
 .columns li {
@@ -138,9 +139,5 @@ footer a {
   .columns,
   .lower {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .latest {
-    grid-column: auto;
   }
 }

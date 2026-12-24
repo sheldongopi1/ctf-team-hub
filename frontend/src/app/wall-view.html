@@ -58,6 +58,26 @@
           }
         </ul>
       </section>
+      <section class="working">
+        <h2>Working now</h2>
+        @if (!board.timers) {
+          <p class="muted">Could not load who is working.</p>
+        } @else {
+          <ul>
+            @for (timer of working().shown; track timer.id) {
+              <li>
+                {{ timer.player ?? 'Somebody' }} · <span class="name">{{ timer.name }}</span> ·
+                {{ timer.time }}
+              </li>
+            } @empty {
+              <li class="muted">No timer is running.</li>
+            }
+          </ul>
+          @if (working().more > 0) {
+            <p class="muted">+{{ working().more }} more</p>
+          }
+        }
+      </section>
       <section class="top">
         <h2>Leaderboard</h2>
         <ol>

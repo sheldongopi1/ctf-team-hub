@@ -1,18 +1,21 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { Observable, Subscription, forkJoin, map, of, switchMap, timeout } from 'rxjs';
+import { Observable, Subscription, catchError, forkJoin, map, of, switchMap, timeout } from 'rxjs';
 import { readStored } from './browser-storage';
 import { STATUSES, formatNoteTime } from './challenge-card';
 import { timeLeft } from './event-countdown';
-import { Activity, Challenge, CtfEvent, Game, HubService, Pin } from './hub.service';
+import { Activity, Challenge, CtfEvent, Game, HubService, Pin, Timer } from './hub.service';
 import { rootFor, wallEvent } from './wall-route';
+import { formatRunning } from './work-timer';
 
 const REFRESH_MS = 10_000;
 /** A backend that hangs must not leave the wall looking current for ever. */
 const TIMEOUT_MS = 30_000;
 /** Older solves are only counted, so the wall fits one screen. */
 const SOLVED_SHOWN = 5;
+/** More running timers are only counted, for the same reason. */
+const WORKING_SHOWN = 6;
 
 /** Everything on screen, replaced as a whole so the parts never disagree. */
 interface Snapshot {
@@ -21,6 +24,8 @@ interface Snapshot {
   game: Game;
   activities: Activity[];
   pin: Pin | null;
+  /** null when they could not be loaded. */
+  timers: Record<number, Timer> | null;
   at: Date;
 }
 
@@ -62,6 +67,23 @@ export class WallView {
       return { status, title, count: all.length, shown, more: all.length - shown.length };
     }),
   );
+
+  /** Running timers, longest first. */
+  protected readonly working = computed(() => {
+    const { timers, challenges = [] } = this.board() ?? {};
+    const all = challenges
+      .flatMap(({ id, name }) => {
+        const timer = timers?.[id];
+        return timer
+          ? [{ id, name, player: timer.player, start: Date.parse(timer.startedAt) }]
+          : [];
+      })
+      .sort((a, b) => a.start - b.start);
+    const shown = all
+      .slice(0, WORKING_SHOWN)
+      .map((t) => ({ ...t, time: formatRunning(this.now() - t.start) }));
+    return { shown, more: all.length - shown.length };
+  });
 
   protected readonly points = computed(() => {
     const challenges = this.board()?.challenges ?? [];
@@ -135,6 +157,11 @@ export class WallView {
       game: this.hub.getGame(event.id),
       activities: this.hub.getActivity(event.id),
       pin: this.hub.getPin(event.id),
+      // An extra: when it fails or hangs, the rest of the wall must still come through.
+      timers: this.hub.getTimers(event.id).pipe(
+        timeout(REFRESH_MS),
+        catchError(() => of(null)),
+      ),
     }).pipe(map((parts) => ({ event, ...parts, at: new Date() })));
   }
 }
