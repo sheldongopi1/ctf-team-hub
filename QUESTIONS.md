@@ -244,15 +244,27 @@ never showed in development. A gateway answer now counts as offline too.
 
 ### Q16. Round six (24 Dec 2026)
 
-- **A suggested plan** (R24, building): who should take which open challenge, from points per
+- **A suggested plan** (R24, built): who should take which open challenge, from points per
   hour and the time people have left, with the reason in a sentence and an Assign button.
   Pick: build; it is the planning half of a planning board, and close to your internship
   topic. Case against: a greedy rule is not the best plan, and people may trust it too much.
-- **A forecast on the progress chart** (R25, building): where the team ends at this pace.
+- **A forecast on the progress chart** (R25, built): where the team ends at this pace.
   Pick: build. Case against: early in an event the pace says little.
-- **A note shows who changed it last and when** (R26, building), with a question before you
+- **A note shows who changed it last and when** (R26, built), with a question before you
   overwrite somebody else's newer text. Pick: build; it was a known limit. Old saved state
   files must keep loading. Case against: without a login the author is only what "I am" says.
+
+Round six is built, browser-checked and pushed. What to know:
+
+- **The plan counts work somebody already has.** My brief used "hours left", and the builder
+  pointed out that accepting two suggestions could overbook a player. The rule now uses free
+  hours (hours left minus their own unsolved work). On the demo event: Lattice Lunch to
+  Sheldon (6 h free), Crackme 1 to Maya (5.5 h free), Stack Smash left over.
+- **The overwrite question for notes is checked in the browser only.** Two saves in the same
+  second still overwrite, and a note a teammate cleared is not detected. My pick: accept; a
+  version check in the backend is the next step if it ever matters.
+- **A saved state gets an optional `noteDetails` map.** Version stays 1; older files load with
+  no author and no time.
 
 ## Answered
 

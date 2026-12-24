@@ -234,3 +234,10 @@
 - De controle van een geladen stand gebruikt dezelfde regels als de gewone verzoeken. Daardoor kan er geen verschil ontstaan tussen wat het formulier weigert en wat een bestand mag bevatten.
 - De offline-balk werkte in de tests maar niet in de browser. De ontwikkelserver geeft namelijk 502 terug in plaats van geen antwoord. Dat zag ik pas toen ik de backend echt uitzette.
 - Volgende keer zet ik bij zo'n onderdeel de backend al tijdens het bouwen een keer echt uit, in plaats van alleen op de nagebootste fout in de test te vertrouwen.
+
+## Ronde zes: een voorstel, een voorspelling en notities met een naam (24 december 2026)
+
+- De hub stelt nu voor wie welke open challenge oppakt, de grafiek voorspelt waar het team uitkomt, en een notitie laat zien wie hem het laatst wijzigde.
+- Het voorstel rekent met vrije uren: wat iemand nog over heeft min het werk dat al op zijn naam staat. Mijn eerste opdracht vergat dat laatste, en de bouwer zag dat je iemand zo kon overbelasten.
+- De gegevens over notities staan in een extra, optioneel veld in het standbestand. Daardoor laadt een ouder bestand nog gewoon en hoefde het versienummer niet omhoog.
+- Volgende keer reken ik een regel eerst met de hand door op de demodata voordat ik hem in een opdracht zet. Dan had ik de fout zelf gezien.
