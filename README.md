@@ -88,7 +88,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 
 **Working on a challenge**
 - Pick "I am" to get **My work**: your cards, suggestions for you and what you solved.
-- A work timer per card, kept in your own browser. Stopping it adds the time to the hours spent.
+- A work timer per card, kept on the server, so the team sees who is working on what and for how long. Anyone can stop it; stopping adds the time to the hours spent.
 - A note per card, with who changed it last. The page asks before you overwrite a teammate's newer note.
 - The last change to a card can be undone for 15 seconds.
 - A getting started card, a light theme and keyboard shortcuts.
@@ -134,6 +134,9 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | GET | `/api/events/{id}/pin` | the pinned message; 204 when there is none |
 | PUT | `/api/events/{id}/pin` | pin a message (at most 280 characters, optional `author`); a blank text removes it and gives 204 |
 | PUT | `/api/challenges/{id}` | change status, assignee, hours spent and first blood |
+| GET | `/api/events/{id}/timers` | running work timers per challenge id |
+| PUT | `/api/challenges/{id}/timer` | start the timer (optional `player`); a running one is kept and returned |
+| DELETE | `/api/challenges/{id}/timer` | stop it and return it, 204 when none ran; adds no hours itself |
 | PUT | `/api/challenges/{id}/notes` | set or clear a note (at most 2000 characters, optional `author`) |
 | POST | `/api/events` | admin: add an event of at most 7 days; 201 |
 | PUT | `/api/events/{id}` | admin: change name and period |

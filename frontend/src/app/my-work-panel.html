@@ -25,6 +25,9 @@
             @if (notes()[item.id]) {
               · has a note
             }
+            @if (timers()[item.id]) {
+              · timer running
+            }
           </span>
         </li>
       }

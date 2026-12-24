@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ChallengeCard, webLink } from './challenge-card';
 import { Challenge, ChallengeUpdate } from './hub.service';
-import { readTimers, startTimer } from './work-timer';
 
 const challenge: Challenge = {
   id: 7,
@@ -20,24 +19,33 @@ const challenge: Challenge = {
 describe('ChallengeCard work timer', () => {
   let fixture: ComponentFixture<ChallengeCard>;
   let changes: Partial<ChallengeUpdate>[];
+  let events: string[];
 
-  const create = async (extra: Partial<Challenge> = {}) => {
+  const since = (ms: number, player: string | null = 'Maya') => ({
+    player,
+    startedAt: new Date(ms).toISOString(),
+  });
+  const create = async (inputs: Record<string, unknown> = {}, extra: Partial<Challenge> = {}) => {
     fixture = TestBed.createComponent(ChallengeCard);
     fixture.componentRef.setInput('challenge', { ...challenge, ...extra });
     fixture.componentRef.setInput('players', []);
+    for (const [name, value] of Object.entries(inputs)) {
+      fixture.componentRef.setInput(name, value);
+    }
     changes = [];
-    fixture.componentInstance.changed.subscribe((change) => changes.push(change));
+    events = [];
+    const card = fixture.componentInstance;
+    card.changed.subscribe((change) => changes.push(change));
+    card.timerStarted.subscribe(() => events.push('start'));
+    card.timerStopped.subscribe(() => events.push('stop'));
+    card.timerDiscarded.subscribe(() => events.push('discard'));
     await fixture.whenStable();
   };
   const find = (selector: string) =>
     (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(selector);
-  const click = async () => {
-    find('.timer-toggle')!.click();
-    await fixture.whenStable();
-  };
+  const button = () => find('.timer-toggle')!.textContent!.replace(/\s+/g, ' ').trim();
 
   beforeEach(() => {
-    localStorage.clear();
     // Only the clock and the tick are faked, so whenStable keeps working.
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(0);
@@ -52,9 +60,8 @@ describe('ChallengeCard work timer', () => {
   const FORGOTTEN_MS = 48_000_000;
   const question = 'This timer ran for 13 h 20 min. Add all of it to the hours spent?';
   const forget = async () => {
-    startTimer(7, 0);
     vi.setSystemTime(FORGOTTEN_MS);
-    await create();
+    await create({ timer: since(0) });
   };
   const solve = async () => {
     const select = find('select.status') as HTMLSelectElement;
@@ -63,101 +70,67 @@ describe('ChallengeCard work timer', () => {
     await fixture.whenStable();
   };
 
-  it('shows the running time and adds it to the hours on stop', async () => {
+  it('asks to start, and to stop once the server has a timer', async () => {
     await create();
-    await click();
-    expect(find('.timer-toggle')!.textContent).toContain('Stop timer');
-
-    vi.advanceTimersByTime(725_000);
-    await fixture.whenStable();
-    expect(find('.elapsed')!.textContent).toContain('Timer: 0:12:05');
-
-    await click();
-    expect(changes).toEqual([{ hoursSpent: 1.2 }]);
-    expect(readTimers()).toEqual({});
+    expect(button()).toBe('Start timer for Baby RSA');
     expect(find('.elapsed')).toBeNull();
-    expect(find('.timer-toggle')!.textContent).toContain('Start timer');
+    find('.timer-toggle')!.click();
+
+    fixture.componentRef.setInput('timer', since(0));
+    await fixture.whenStable();
+    find('.timer-toggle')!.click();
+
+    expect(events).toEqual(['start', 'stop']);
   });
 
-  it('saves nothing for less than 36 seconds', async () => {
-    await create();
-    await click();
-    vi.advanceTimersByTime(35_000);
-    await click();
+  it('says who runs the timer and for how long, and keeps counting', async () => {
+    vi.setSystemTime(42 * 60_000);
+    await create({ timer: since(0), me: 'Sheldon' });
+    expect(find('.elapsed')!.textContent).toBe('Maya · running 42 min');
+    expect(button()).toBe('Stop timer for Baby RSA, started by Maya');
 
-    expect(changes).toEqual([]);
-    expect(readTimers()).toEqual({});
-  });
-
-  it('picks up a timer that was running before a reload', async () => {
-    startTimer(7, 0);
-    vi.setSystemTime(3_600_000);
-    await create();
-
-    expect(find('.elapsed')!.textContent).toContain('Timer: 1:00:00');
-  });
-
-  it('does not add the time twice when the timer was stopped in another tab', async () => {
-    await create();
-    await click();
     vi.advanceTimersByTime(60_000);
-    localStorage.clear();
-    await click();
+    await fixture.whenStable();
+    expect(find('.elapsed')!.textContent).toBe('Maya · running 43 min');
 
-    expect(changes).toEqual([]);
+    fixture.componentRef.setInput('me', 'Maya');
+    await fixture.whenStable();
+    expect(find('.elapsed')!.textContent).toBe('You · running 43 min');
+    expect(button()).toBe('Stop timer for Baby RSA, started by you');
+  });
+
+  it('names nobody for a timer started without a name', async () => {
+    vi.setSystemTime(3_600_000);
+    await create({ timer: since(0, null) });
+
+    expect(find('.elapsed')!.textContent).toBe('Running 1 h 0 min');
+    expect(button()).toBe('Stop timer for Baby RSA');
   });
 
   it('counts a running timer when the card is set to solved', async () => {
-    await create();
-    await click();
     vi.setSystemTime(30 * 60_000);
-
-    const select = find('select.status') as HTMLSelectElement;
-    select.value = 'SOLVED';
-    select.dispatchEvent(new Event('change'));
+    await create({ timer: since(0) });
+    await solve();
 
     expect(changes).toEqual([{ status: 'SOLVED', hoursSpent: 1.5 }]);
-    // Still stored: it is dropped when the solved card appears, not when the save might fail.
-    expect(readTimers()).toEqual({ 7: 0 });
+    // The server removes it when it accepts the save, so it survives a refused one.
+    expect(events).toEqual([]);
   });
 
-  it('has no timer on a solved card and drops the stored one', async () => {
-    startTimer(7, 0);
-    await create({ status: 'SOLVED' });
+  it('has no timer on a solved card', async () => {
+    await create({ timer: since(0) }, { status: 'SOLVED' });
 
     expect(find('.timer-toggle')).toBeNull();
-    expect(readTimers()).toEqual({});
   });
 
   it('says in text that a timer has run for over 8 hours', async () => {
-    startTimer(7, 0);
     vi.setSystemTime(8 * 3_600_000);
-    await create();
+    await create({ timer: since(0) });
     expect(find('.too-long')).toBeNull();
 
     vi.advanceTimersByTime(1000);
     await fixture.whenStable();
     expect(find('.too-long')!.textContent).toContain('running for over 8 h');
-  });
-
-  it('adds a very long time on stop after OK', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await forget();
-    await click();
-
-    expect(confirm).toHaveBeenCalledExactlyOnceWith(question);
-    expect(changes).toEqual([{ hoursSpent: 14.33 }]);
-    expect(readTimers()).toEqual({});
-  });
-
-  it('drops a very long timer on stop after Cancel', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
-    await forget();
-    await click();
-
-    expect(changes).toEqual([]);
-    expect(readTimers()).toEqual({});
-    expect(find('.elapsed')).toBeNull();
   });
 
   it('counts a very long timer on solve after OK', async () => {
@@ -175,8 +148,7 @@ describe('ChallengeCard work timer', () => {
     await solve();
 
     expect(changes).toEqual([{ status: 'SOLVED' }]);
-    expect(readTimers()).toEqual({});
-    expect(find('.elapsed')).toBeNull();
+    expect(events).toEqual(['discard']);
   });
 });
 

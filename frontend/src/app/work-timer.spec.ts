@@ -1,38 +1,24 @@
 import {
-  TIMERS_KEY,
+  OLD_TIMERS_KEY,
   addElapsed,
-  dropTimer,
   formatDuration,
-  formatElapsed,
+  formatRunning,
   ranTooLong,
-  readTimers,
   solvedChange,
-  startTimer,
+  takeOldTimers,
 } from './work-timer';
 
 describe('work timer', () => {
   beforeEach(() => localStorage.clear());
 
-  it('keeps one start time per challenge', () => {
-    startTimer(1, 1000);
-    startTimer(2, 2000);
+  it('hands out the old browser timers once and skips what it cannot read', () => {
+    localStorage.setItem(OLD_TIMERS_KEY, '{"1":1000,"2":"soon","3":1e300}');
+    expect(takeOldTimers()).toEqual([[1, 1000]]);
+    expect(takeOldTimers()).toEqual([]);
 
-    expect(readTimers()).toEqual({ 1: 1000, 2: 2000 });
-
-    dropTimer(1);
-    expect(readTimers()).toEqual({ 2: 2000 });
-  });
-
-  it('keeps the earlier start when a timer is started twice', () => {
-    startTimer(1, 1000);
-
-    expect(startTimer(1, 5000)).toBe(1000);
-  });
-
-  it('ignores storage it cannot read', () => {
-    for (const broken of ['not json', 'null', '{"1":"soon"}']) {
-      localStorage.setItem(TIMERS_KEY, broken);
-      expect(readTimers()).toEqual({});
+    for (const broken of ['not json', 'null']) {
+      localStorage.setItem(OLD_TIMERS_KEY, broken);
+      expect(takeOldTimers()).toEqual([]);
     }
   });
 
@@ -60,37 +46,34 @@ describe('work timer', () => {
     expect(formatDuration(9 * 3_600_000)).toBe('9 h 0 min');
   });
 
-  it('formats the time as h:mm:ss', () => {
-    expect(formatElapsed(0)).toBe('0:00:00');
-    expect(formatElapsed(725_999)).toBe('0:12:05');
-    expect(formatElapsed(36_061_000)).toBe('10:01:01');
-    expect(formatElapsed(-1000)).toBe('0:00:00');
+  it('formats a running time in minutes, with hours from 60 minutes on', () => {
+    expect(formatRunning(0)).toBe('0 min');
+    expect(formatRunning(725_999)).toBe('12 min');
+    expect(formatRunning(3_900_000)).toBe('1 h 5 min');
+    expect(formatRunning(-1000)).toBe('0 min');
   });
 });
 
 describe('solvedChange', () => {
-  beforeEach(() => localStorage.clear());
+  const discard = vi.fn();
+  beforeEach(() => discard.mockClear());
 
   it('is only the status when no timer runs', () => {
-    expect(solvedChange({ id: 7, hoursSpent: 1 }, 0)).toEqual({ status: 'SOLVED' });
+    expect(solvedChange({ hoursSpent: 1 }, null, 0, discard)).toEqual({ status: 'SOLVED' });
   });
 
-  it('counts a running timer and leaves it stored until the solved card appears', () => {
-    startTimer(7, 0);
-
-    expect(solvedChange({ id: 7, hoursSpent: 1 }, 30 * 60_000)).toEqual({
+  it('counts a running timer and leaves it to the server to remove', () => {
+    expect(solvedChange({ hoursSpent: 1 }, 0, 30 * 60_000, discard)).toEqual({
       status: 'SOLVED',
       hoursSpent: 1.5,
     });
-    expect(readTimers()).toEqual({ 7: 0 });
+    expect(discard).not.toHaveBeenCalled();
   });
 
   it('drops the timer and adds nothing when the user refuses the hours', () => {
-    startTimer(7, 0);
-
-    expect(solvedChange({ id: 7, hoursSpent: 1 }, 9 * 3_600_000, () => false)).toEqual({
+    expect(solvedChange({ hoursSpent: 1 }, 0, 9 * 3_600_000, discard, () => false)).toEqual({
       status: 'SOLVED',
     });
-    expect(readTimers()).toEqual({});
+    expect(discard).toHaveBeenCalledOnce();
   });
 });

@@ -147,6 +147,12 @@ export interface NoteDetails {
   updatedAt: string | null;
 }
 
+/** A running work timer; the player is null when nobody was picked. */
+export interface Timer {
+  player: string | null;
+  startedAt: string;
+}
+
 /** The message pinned on an event; the author and time are null when unknown. */
 export interface Pin {
   text: string;
@@ -276,6 +282,24 @@ export class HubService {
   /** A blank text removes the message. */
   setPin(eventId: number, text: string, author?: string): Observable<Pin | null> {
     return this.http.put<Pin | null>(`/api/events/${eventId}/pin`, { text, author });
+  }
+
+  /** Running timers per challenge id; a challenge without one is not in it. */
+  getTimers(eventId: number): Observable<Record<number, Timer>> {
+    return this.http.get<Record<number, Timer>>(`/api/events/${eventId}/timers`);
+  }
+
+  /**
+   * Answers with the running timer, which is an earlier one when there was one. A start time is
+   * only given for a timer that an older version kept in the browser.
+   */
+  startTimer(challengeId: number, player?: string, startedAt?: string): Observable<Timer> {
+    return this.http.put<Timer>(`/api/challenges/${challengeId}/timer`, { player, startedAt });
+  }
+
+  /** null when no timer ran (the server answers 204). */
+  stopTimer(challengeId: number): Observable<Timer | null> {
+    return this.http.delete<Timer | null>(`/api/challenges/${challengeId}/timer`);
   }
 
   getActivity(eventId: number): Observable<Activity[]> {

@@ -19,7 +19,6 @@ import {
   AttentionItem,
   Plan,
 } from './hub.service';
-import { dropTimer, startTimer } from './work-timer';
 
 const challenge = (id: number, name: string, extra: Partial<Challenge>): Challenge => ({
   id,
@@ -122,6 +121,12 @@ const nothingPinned: HttpInterceptorFn = (request, next) =>
     ? of(new HttpResponse({ status: 204 }))
     : next(request);
 
+/** The same for the work timers; "work timers on the server" tests the requests. */
+const noTimers: HttpInterceptorFn = (request, next) =>
+  request.method === 'GET' && request.url.endsWith('/timers')
+    ? of(new HttpResponse({ body: {} }))
+    : next(request);
+
 // The board filter is remembered in sessionStorage; no test may inherit another's choice.
 beforeEach(() => sessionStorage.clear());
 
@@ -143,7 +148,10 @@ describe('App', () => {
     localStorage.clear();
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(withInterceptors([nothingPinned])), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(withInterceptors([nothingPinned, noTimers])),
+        provideHttpClientTesting(),
+      ],
     });
     fixture = TestBed.createComponent(App);
     http = TestBed.inject(HttpTestingController);
@@ -1473,23 +1481,20 @@ describe('App', () => {
       expect(root.textContent).not.toContain('Stack Smash');
       await act('.search', '', 'input');
 
-      // A timer runs although it cannot be saved, and the page says so once.
-      const warning = 'a running timer is lost when you reload';
-      const announced = () => find('[aria-live=polite]').textContent;
-      expect(announced()).not.toContain(warning);
+      // The server keeps the timer, so a refusing browser makes no difference.
       await act('.timer-toggle');
+      http
+        .expectOne('/api/challenges/3/timer')
+        .flush({ player: 'Maya', startedAt: new Date().toISOString() });
+      await page.whenStable();
       expect(find('.timer-toggle').textContent).toContain('Stop timer');
-      expect(announced()).toContain(warning);
       await act('.timer-toggle');
+      http.expectOne('/api/challenges/3/timer').flush(null, { status: 204, statusText: 'None' });
+      await page.whenStable();
       expect(find('.timer-toggle').textContent).toContain('Start timer');
 
       expect(errors).not.toHaveBeenCalled();
       errors.mockRestore();
-
-      // One successful save ends the in-memory fallback, so later tests read storage again.
-      vi.unstubAllGlobals();
-      startTimer(3, Date.now());
-      dropTimer(3);
       page.destroy();
     });
   });
@@ -2144,7 +2149,7 @@ describe('the pinned message on the page', () => {
     localStorage.clear();
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(withInterceptors([noTimers])), provideHttpClientTesting()],
     });
     fixture = TestBed.createComponent(App);
     http = TestBed.inject(HttpTestingController);
@@ -2279,15 +2284,14 @@ describe('warnings that must be seen, and "I am" before the players are known', 
     localStorage.clear();
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(withInterceptors([nothingPinned])), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(withInterceptors([nothingPinned, noTimers])),
+        provideHttpClientTesting(),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => {
-    vi.unstubAllGlobals();
-    // One successful save ends the in-memory fallback of the timers.
-    startTimer(3, Date.now());
-    dropTimer(3);
     localStorage.clear();
     http.verify();
   });
@@ -2304,24 +2308,11 @@ describe('warnings that must be seen, and "I am" before the players are known', 
     expect(line()).toBe('Asking as Maya.');
   });
 
-  it('shows that a timer cannot be saved, until the event is switched', async () => {
+  it('drops a notice when the event is switched', async () => {
     await open();
     flushPlayers();
-    expect(notice()).toBeNull();
-
-    vi.stubGlobal('localStorage', {
-      getItem: () => null,
-      setItem: () => {
-        throw new Error('refused');
-      },
-      removeItem: () => {},
-    });
-    el.querySelector<HTMLButtonElement>('.timer-toggle')!.click();
+    fixture.componentInstance['warn']('Something to see.');
     await fixture.whenStable();
-
-    const warning = 'a running timer is lost when you reload';
-    expect(notice()?.textContent).toContain(warning);
-    expect(el.querySelector('[aria-live=polite]')?.textContent).toContain(warning);
     // Read out once: by the hidden region, not by the notice as well.
     expect(notice()!.closest('[aria-live], [role=alert], [role=status]')).toBeNull();
     expect(notice()!.querySelector('[aria-live], [role]')).toBeNull();
@@ -2333,5 +2324,232 @@ describe('warnings that must be seen, and "I am" before the players are known', 
     await fixture.whenStable();
 
     expect(notice()).toBeNull();
+  });
+});
+
+describe('work timers on the server', () => {
+  let fixture: ComponentFixture<App>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  const NOW = Date.parse('2027-01-16T12:00:00Z');
+  const ago = (ms: number, player: string | null = 'Maya') => ({
+    player,
+    startedAt: new Date(NOW - ms).toISOString(),
+  });
+  const URL = '/api/challenges/2/timer';
+  const card = () => el.querySelector<HTMLElement>('app-challenge-card article[data-id="2"]')!;
+  const button = () => card().querySelector<HTMLButtonElement>('.timer-toggle')!;
+  const running = () => card().querySelector('.elapsed')?.textContent;
+  const alert = () => el.querySelector('[role=alert]')?.textContent;
+  const baby = (extra: Partial<Challenge> = {}) =>
+    challenge(2, 'Baby RSA', {
+      status: 'IN_PROGRESS',
+      assignee: 'Sheldon',
+      hoursSpent: 1,
+      ...extra,
+    });
+
+  const flushBoard = (timers: object) => {
+    http.expectOne('/api/events/1/challenges').flush([baby()]);
+    http.expectOne('/api/events/1/timers').flush(timers);
+    http.expectOne('/api/events/1/capacity').flush(capacity);
+    http.expectOne('/api/events/1/progress').flush(progress(0));
+    http.expectOne('/api/events/1/game').flush(game);
+    http.expectOne('/api/events/1/notes').flush({});
+    http.expectOne('/api/events/1/activity').flush([]);
+    http.expectOne('/api/events/1/attention').flush([]);
+    http.expectOne('/api/events/1/plan').flush(noPlan);
+  };
+  /** Answers the save that follows a change, and the numbers asked after it. */
+  const flushSave = (hoursSpent: number, status: Challenge['status'] = 'IN_PROGRESS') => {
+    const save = http.expectOne('/api/challenges/2');
+    expect(save.request.body).toMatchObject({ status, hoursSpent });
+    save.flush(baby({ status, hoursSpent }));
+    for (const path of [
+      'capacity',
+      'progress',
+      'game',
+      'notes',
+      'activity',
+      'attention',
+      'plan',
+      'timers',
+    ]) {
+      const flushed = { capacity, progress: progress(0), game, plan: noPlan }[path];
+      const empty = path === 'notes' || path === 'timers' ? {} : [];
+      http.expectOne(`/api/events/1/${path}`).flush(flushed ?? empty);
+    }
+  };
+  const open = async (timers: object = {}) => {
+    fixture = TestBed.createComponent(App);
+    el = fixture.nativeElement as HTMLElement;
+    http
+      .expectOne('/api/events')
+      .flush([{ id: 1, name: 'CTF', start: '2027-01-16T09:00:00Z', end: '2027-01-17T09:00:00Z' }]);
+    http.expectOne('/api/players').flush([
+      { name: 'Sheldon', availableHours: 10 },
+      { name: 'Maya', availableHours: 8 },
+    ]);
+    flushBoard(timers);
+    await fixture.whenStable();
+  };
+  const click = async () => {
+    button().click();
+    await fixture.whenStable();
+  };
+  const stop = async (stopped: object | null) => {
+    await click();
+    const request = http.expectOne(URL);
+    expect(request.request.method).toBe('DELETE');
+    if (stopped) {
+      request.flush(stopped);
+    } else {
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    }
+    await fixture.whenStable();
+  };
+  const press = (key: string) => {
+    card().focus();
+    card().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    // Only the clock is faked, so whenStable keeps working.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [provideHttpClient(withInterceptors([nothingPinned])), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    http.verify();
+  });
+
+  it('shows a running timer after a load, and in "My work"', async () => {
+    localStorage.setItem('ctfhub.me', 'Sheldon');
+    await open({ 2: ago(42 * 60_000) });
+
+    expect(running()).toBe('Maya · running 42 min');
+    expect(el.querySelector('app-my-work-panel .facts')!.textContent).toContain('timer running');
+  });
+
+  it('shows the timer a teammate started after a refresh', async () => {
+    await open();
+    expect(running()).toBeUndefined();
+
+    fixture.componentInstance.refresh();
+    flushBoard({ 2: ago(60_000) });
+    await fixture.whenStable();
+
+    expect(running()).toBe('Maya · running 1 min');
+  });
+
+  it('starts a timer under the "I am" name', async () => {
+    localStorage.setItem('ctfhub.me', 'Sheldon');
+    await open();
+    await click();
+    const request = http.expectOne(URL);
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ player: 'Sheldon' });
+    request.flush(ago(0, 'Sheldon'));
+    await fixture.whenStable();
+
+    expect(running()).toBe('You · running 0 min');
+  });
+
+  it('adds the elapsed hours, rounded, when the timer is stopped', async () => {
+    await open({ 2: ago(725_000) });
+    await stop(ago(725_000));
+
+    flushSave(1.2);
+    await fixture.whenStable();
+    expect(button().textContent).toContain('Start timer');
+  });
+
+  it('saves nothing for less than 36 seconds', async () => {
+    await open({ 2: ago(35_000) });
+    await stop(ago(35_000));
+
+    expect(button().textContent).toContain('Start timer');
+  });
+
+  it('adds nothing when somebody else stopped the timer first', async () => {
+    await open({ 2: ago(3_600_000) });
+    await stop(null);
+
+    expect(button().textContent).toContain('Start timer');
+  });
+
+  const question = 'This timer ran for 13 h 20 min. Add all of it to the hours spent?';
+
+  it('adds a very long time on stop after OK', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await open({ 2: ago(48_000_000) });
+    await stop(ago(48_000_000));
+
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(question);
+    flushSave(14.33);
+  });
+
+  it('drops a very long timer on stop after Cancel', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await open({ 2: ago(48_000_000) });
+    await stop(ago(48_000_000));
+
+    expect(running()).toBeUndefined();
+  });
+
+  it('counts the timer when the "s" key solves the card', async () => {
+    await open({ 2: ago(30 * 60_000) });
+    press('s');
+
+    flushSave(1.5, 'SOLVED');
+  });
+
+  it('stops a refused long timer when the "s" key solves the card', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await open({ 2: ago(48_000_000) });
+    press('s');
+
+    http.expectOne(URL).flush(ago(48_000_000));
+    flushSave(1, 'SOLVED');
+  });
+
+  it('says why a timer could not be started or stopped, and keeps the card as it was', async () => {
+    await open();
+    await click();
+    http.expectOne(URL).flush({}, { status: 500, statusText: 'Error' });
+    await fixture.whenStable();
+    expect(alert()).toContain('Baby RSA: could not start the timer');
+    expect(button().textContent).toContain('Start timer');
+
+    fixture.componentInstance.refresh();
+    flushBoard({ 2: ago(60_000) });
+    await fixture.whenStable();
+    await click();
+    http.expectOne(URL).error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    expect(alert()).toContain('Baby RSA: could not stop the timer');
+    expect(running()).toBe('Maya · running 1 min');
+  });
+
+  it('moves a timer from the old browser storage to the server, once', async () => {
+    localStorage.setItem('ctfhub.me', 'Maya');
+    localStorage.setItem('ctfhub.timers', JSON.stringify({ 2: NOW - 60_000 }));
+    fixture = TestBed.createComponent(App);
+    http.expectOne('/api/players').flush([{ name: 'Maya', availableHours: 8 }]);
+
+    const request = http.expectOne(URL);
+    expect(request.request.body).toEqual(ago(60_000));
+    expect(localStorage.getItem('ctfhub.timers')).toBeNull();
+    request.flush(ago(60_000));
+    http.expectOne('/api/events').flush([]);
   });
 });

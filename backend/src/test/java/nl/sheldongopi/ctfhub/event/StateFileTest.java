@@ -120,6 +120,31 @@ class StateFileTest {
     }
 
     @Test
+    void aRunningTimerSurvivesARestart() {
+        storeOn(file()).startTimer(10, "Jax", null);
+
+        EventStore restarted = storeOn(file());
+        assertThat(restarted.timers(EventStore.LIVE_EVENT_ID))
+                .containsExactly(Map.entry(10L, new Timer("Jax", NOW)));
+
+        restarted.stopTimer(10);
+        assertThat(storeOn(file()).timers(EventStore.LIVE_EVENT_ID)).isEmpty();
+    }
+
+    @Test
+    void aStateFileFromBeforeTimersStillLoads() throws IOException {
+        Files.writeString(file(), """
+                {"version": 1,
+                 "events": [{"id": 1, "name": "Old", "start": "2027-01-16T09:00:00Z", "end": "2027-01-17T09:00:00Z"}],
+                 "players": [{"name": "Robin", "availableHours": 5}]}""");
+
+        EventStore store = storeOn(file());
+
+        assertThat(store.events()).extracting(CtfEvent::name).containsExactly("Old");
+        assertThat(store.exportState().timers()).isEmpty();
+    }
+
+    @Test
     void aStateFileWithAnOlderLogStillLoadsAndGrows() throws IOException {
         Files.writeString(file(), """
                 {"version": 1,

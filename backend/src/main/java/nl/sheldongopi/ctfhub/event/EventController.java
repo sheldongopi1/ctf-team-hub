@@ -130,6 +130,31 @@ public class EventController {
         return pin.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
+    /** Challenge id to the running work timer of that challenge. */
+    @GetMapping("/events/{eventId}/timers")
+    public Map<Long, Timer> timers(@PathVariable long eventId) {
+        requireEvent(eventId);
+        return store.timers(eventId);
+    }
+
+    /** Answers with the running timer, which is an earlier one when there was one. */
+    @PutMapping("/challenges/{challengeId}/timer")
+    public Timer startTimer(@PathVariable long challengeId, @RequestBody TimerStart start) {
+        return store.startTimer(challengeId, start.player(), start.startedAt())
+                .orElseThrow(() -> unknown("Challenge", challengeId));
+    }
+
+    /** 204 when no timer ran. */
+    @DeleteMapping("/challenges/{challengeId}/timer")
+    public ResponseEntity<Timer> stopTimer(@PathVariable long challengeId) {
+        if (!store.hasChallenge(challengeId)) {
+            throw unknown("Challenge", challengeId);
+        }
+        return store.stopTimer(challengeId)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
     private void requireEvent(long eventId) {
         if (store.event(eventId).isEmpty()) {
             throw unknown("Event", eventId);

@@ -52,6 +52,7 @@ import {
   Player,
   Progress,
   Status,
+  Timer,
   nextUpdate,
 } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
@@ -64,7 +65,7 @@ import { PinnedMessage } from './pinned-message';
 import { PlanPanel } from './plan-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
 import { UndoBar, changeSentence } from './undo-bar';
-import { dropTimer, hasUnsavedTimer, solvedChange } from './work-timer';
+import { addElapsed, confirmLongTimer, solvedChange, takeOldTimers } from './work-timer';
 
 const UNREACHABLE = 'Could not load the board. Is the backend running?';
 const NOTES_FAILED =
@@ -80,8 +81,6 @@ const SHORTCUTS_KEY = 'ctfhub.shortcuts';
 const ADMIN_KEY = 'ctfhub.admin';
 const THEME_KEY = 'ctfhub.theme';
 const PIN_CHANGED = 'Pinned message changed.';
-const TIMER_NOT_SAVED =
-  'This browser does not allow saving; a running timer is lost when you reload.';
 
 /** The browser reports status 0 when no answer came back at all. */
 /**
@@ -197,6 +196,8 @@ export class App {
   protected readonly game = signal<Game | null>(null);
   /** The pinned message; null when there is none, undefined until loaded. */
   protected readonly pin = signal<Pin | null | undefined>(undefined);
+  /** Running work timers per challenge id, of everybody. */
+  protected readonly timers = signal<Record<number, Timer>>({});
   /** Notes per challenge id. Missing means no note. */
   protected readonly notes = signal<Record<number, string>>({});
   /** Who wrote each note and when; null until loaded. */
@@ -259,14 +260,6 @@ export class App {
     effect(() => {
       document.documentElement.dataset['theme'] = this.light() ? 'light' : 'dark';
     });
-    // Once per page view: the timer still runs, but the user should know it will not survive.
-    let timerWarned = false;
-    effect(() => {
-      if (hasUnsavedTimer() && !timerWarned) {
-        timerWarned = true;
-        this.warn(TIMER_NOT_SAVED);
-      }
-    });
     const timer = setInterval(() => this.refresh(), REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
     this.loadEvents();
@@ -305,6 +298,7 @@ export class App {
           this.me.set('');
           removeStored('local', ME_KEY);
         }
+        this.moveOldTimers();
       },
       error: () => this.error.set(UNREACHABLE),
     });
@@ -501,6 +495,82 @@ export class App {
     });
   }
 
+  protected startTimer(challenge: Challenge): void {
+    this.error.set('');
+    this.hub.startTimer(challenge.id, this.me() || undefined).subscribe({
+      next: (timer) => this.setTimer(challenge.id, timer),
+      error: (response: HttpErrorResponse) =>
+        this.saveFailed(response, challenge.name, 'could not start the timer'),
+    });
+  }
+
+  /** Stops the timer on the server and adds its time to the hours through the usual save. */
+  protected stopTimer(challenge: Challenge): void {
+    this.error.set('');
+    this.hub.stopTimer(challenge.id).subscribe({
+      next: (stopped) => {
+        this.setTimer(challenge.id, null);
+        // Somebody else stopped it first, and added the time.
+        if (!stopped) {
+          return;
+        }
+        const start = Date.parse(stopped.startedAt);
+        const now = Date.now();
+        if (!confirmLongTimer(start, now)) {
+          return;
+        }
+        // A refresh may have brought newer hours than the card had at the click.
+        const current = this.challenges()?.find((c) => c.id === challenge.id) ?? challenge;
+        const hoursSpent = addElapsed(current.hoursSpent, start, now);
+        if (hoursSpent !== null) {
+          this.save(current, { hoursSpent });
+        }
+      },
+      error: (response: HttpErrorResponse) =>
+        this.saveFailed(response, challenge.name, 'could not stop the timer'),
+    });
+  }
+
+  /** Stops a timer without counting it. */
+  protected discardTimer(challenge: Challenge): void {
+    this.hub.stopTimer(challenge.id).subscribe({
+      next: () => this.setTimer(challenge.id, null),
+      error: (response: HttpErrorResponse) =>
+        this.saveFailed(response, challenge.name, 'could not stop the timer'),
+    });
+  }
+
+  private setTimer(challengeId: number, timer: Timer | null): void {
+    this.timers.update((timers) => {
+      const rest = { ...timers };
+      delete rest[challengeId];
+      return timer ? { ...rest, [challengeId]: timer } : rest;
+    });
+  }
+
+  private loadTimers(eventId: number): void {
+    this.hub.getTimers(eventId).subscribe({
+      next: (timers) => {
+        if (this.selectedEventId() === eventId) {
+          this.timers.set(timers);
+        }
+      },
+      // Silent, like the pin: the board reports a backend that is away.
+      error: () => {},
+    });
+  }
+
+  /** Timers that an older version kept in this browser go to the server, once. */
+  private moveOldTimers(): void {
+    for (const [id, start] of takeOldTimers()) {
+      this.hub.startTimer(id, this.me() || undefined, new Date(start).toISOString()).subscribe({
+        next: (timer) => this.setTimer(id, timer),
+        // The challenge was solved or deleted meanwhile; there is nothing left to time.
+        error: () => {},
+      });
+    }
+  }
+
   /** Undefined while the details are not loaded; null for a note nobody is known to have written. */
   protected detailsFor(challengeId: number): NoteDetails | null | undefined {
     const details = this.noteDetails();
@@ -685,8 +755,6 @@ export class App {
         if (this.editing()?.id === challenge.id) {
           this.editing.set(null);
         }
-        // Its card is gone, so nothing else would ever clear a running timer.
-        dropTimer(challenge.id);
         this.leaveCard(challenge.id);
         this.announcement.set(`${challenge.name} deleted.`);
         this.reload(challenge.eventId);
@@ -1034,9 +1102,7 @@ export class App {
     if (shortcut.kind === 'status') {
       // The shortcut skips the card, so a running timer has to be counted here.
       const change =
-        shortcut.status === 'SOLVED'
-          ? solvedChange(challenge, Date.now())
-          : { status: shortcut.status };
+        shortcut.status === 'SOLVED' ? this.solveByKey(challenge) : { status: shortcut.status };
       this.save(challenge, change, true);
     } else if (shortcut.kind === 'assignMe') {
       if (this.me()) {
@@ -1047,6 +1113,12 @@ export class App {
     } else if (shortcut.kind === 'firstBlood' && challenge.status === 'SOLVED') {
       this.save(challenge, { firstBlood: !challenge.firstBlood }, true);
     }
+  }
+
+  private solveByKey(challenge: Challenge): Partial<ChallengeUpdate> {
+    const timer = this.timers()[challenge.id];
+    const start = timer ? Date.parse(timer.startedAt) : null;
+    return solvedChange(challenge, start, Date.now(), () => this.discardTimer(challenge));
   }
 
   /** A collapsed panel cannot take the focus, so open it first. */
@@ -1120,6 +1192,7 @@ export class App {
     this.attention.set(null);
     this.plan.set(null);
     this.pin.set(undefined);
+    this.timers.set({});
     this.failed.set(new Set());
     this.notes.set({});
     this.noteDetails.set(null);
@@ -1162,6 +1235,7 @@ export class App {
     this.loadPanel('plan', eventId);
     this.loadPanel('leaderboard', eventId, celebrateGains);
     this.loadPin(eventId);
+    this.loadTimers(eventId);
   }
 
   private loadPin(eventId: number): void {

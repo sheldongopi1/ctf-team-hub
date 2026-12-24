@@ -1,6 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
-import { CapacityLine, Challenge, Plan } from './hub.service';
+import { CapacityLine, Challenge, Plan, Timer } from './hub.service';
 
 /** What one player is doing, could do next and has done in this event. */
 export function myWork(line: CapacityLine, challenges: Challenge[], plan: Plan) {
@@ -33,6 +33,8 @@ export class MyWorkPanel {
   readonly plan = input.required<Plan>();
   /** Notes per challenge id. Missing or empty means no note. */
   readonly notes = input<Record<number, string>>({});
+  /** Running work timers per challenge id. */
+  readonly timers = input<Record<number, Timer>>({});
   readonly open = output<number>();
   readonly assign = output<{ challengeId: number; player: string }>();
 

@@ -96,18 +96,17 @@
 
   @if (challenge().status !== 'SOLVED') {
     <div class="timer">
-      <button
-        type="button"
-        class="timer-toggle"
-        title="Only you see this timer: it is kept in this browser."
-        (click)="onTimer()"
-      >
-        {{ startedAt() === null ? 'Start timer' : 'Stop timer' }}
-        <span class="visually-hidden">for {{ challenge().name }}</span>
-      </button>
-      <!-- No aria-live: a screen reader must not read out every second. -->
-      @if (startedAt() !== null) {
-        <span class="elapsed">Timer: {{ elapsed() }}</span>
+      @if (timer() === null) {
+        <button type="button" class="timer-toggle" (click)="timerStarted.emit()">
+          Start timer <span class="visually-hidden">for {{ challenge().name }}</span>
+        </button>
+      } @else {
+        <button type="button" class="timer-toggle" (click)="timerStopped.emit()">
+          Stop timer
+          <span class="visually-hidden">for {{ challenge().name }}{{ startedBy() }}</span>
+        </button>
+        <!-- No aria-live: a screen reader must not read out every change. -->
+        <span class="elapsed">{{ running() }}</span>
       }
       @if (tooLong()) {
         <span class="too-long">running for over 8 h</span>

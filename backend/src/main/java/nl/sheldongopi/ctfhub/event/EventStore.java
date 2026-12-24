@@ -85,6 +85,10 @@ public class EventStore {
     private final Map<Long, NoteStamp> noteStamps = new HashMap<>();
     // Event id to its pinned message; an event without one is not in it.
     private final Map<Long, Pin> pins = new HashMap<>();
+    // Challenge id to its running work timer; at most one, so the team sees who has it.
+    private final Map<Long, Timer> timers = new HashMap<>();
+    // An older start than this is not taken over; such a timer was probably forgotten.
+    static final Duration MAX_TAKEN_OVER_TIMER = Duration.ofHours(8);
     // Newest first; the id decides between entries of the same moment.
     private static final Comparator<Activity> NEWEST_FIRST =
             Comparator.comparing(Activity::time).thenComparingLong(Activity::id).reversed();
@@ -175,12 +179,13 @@ public class EventStore {
     public synchronized HubState exportState() {
         List<Activity> allActivities = events.stream().flatMap(e -> activity(e.id()).stream()).toList();
         return new HubState(HubState.VERSION, events(), players(), List.copyOf(challenges.values()),
-                Map.copyOf(notes), allActivities, Map.copyOf(noteStamps), Map.copyOf(pins));
+                Map.copyOf(notes), allActivities, Map.copyOf(noteStamps), Map.copyOf(pins),
+                Map.copyOf(timers));
     }
 
     /**
-     * Replaces everything with the state from a file. Notes of unknown challenges, and log
-     * entries and pinned messages of unknown events, are dropped.
+     * Replaces everything with the state from a file. Notes of unknown challenges, timers of
+     * unknown or solved ones, and log entries and pinned messages of unknown events, are dropped.
      *
      * @throws IllegalArgumentException when the file cannot be used; nothing has changed then
      */
@@ -226,6 +231,15 @@ public class EventStore {
             });
         }
 
+        Map<Long, Timer> newTimers = new HashMap<>();
+        if (state.timers() != null) {
+            state.timers().forEach((id, timer) -> {
+                if (timer != null) {
+                    newTimers.put(id, timer);
+                }
+            });
+        }
+
         Set<Long> eventIds = newEvents.stream().map(CtfEvent::id).collect(Collectors.toSet());
         Set<Long> challengeIds = newChallenges.stream().map(Challenge::id).collect(Collectors.toSet());
         if (eventIds.size() < newEvents.size() || challengeIds.size() < newChallenges.size()) {
@@ -248,7 +262,7 @@ public class EventStore {
         if (!complete) {
             throw new IllegalArgumentException("The file is damaged: an entry misses a field.");
         }
-        checkValues(newEvents, newPlayers, newChallenges, newNotes, newStamps);
+        checkValues(newEvents, newPlayers, newChallenges, newNotes, newStamps, newTimers);
         checkLog(newActivities);
         checkIds(Stream.of(newEvents.stream().map(CtfEvent::id), newChallenges.stream().map(Challenge::id),
                 newActivities.stream().map(Activity::id), newActivities.stream().map(Activity::challengeId))
@@ -270,6 +284,10 @@ public class EventStore {
         noteStamps.keySet().retainAll(notes.keySet());
         pins.clear();
         newPins.forEach((id, pin) -> pins.put(id, new Pin(pin.text().strip(), pin.author(), pin.updatedAt())));
+        timers.clear();
+        newChallenges.stream()
+                .filter(c -> c.status() != Status.SOLVED && newTimers.containsKey(c.id()))
+                .forEach(c -> timers.put(c.id(), newTimers.get(c.id())));
         activities.clear();
         // A deleted challenge lives on in the log, so its id counts as used too.
         lastId = challengeIds.stream().mapToLong(Long::longValue).max().orElse(0);
@@ -287,7 +305,7 @@ public class EventStore {
 
     /** Refuses a loaded value that the endpoints would refuse too, and names the entry it is in. */
     private void checkValues(List<CtfEvent> newEvents, List<Player> newPlayers, List<Challenge> newChallenges,
-            Map<Long, String> newNotes, Map<Long, NoteStamp> newStamps) {
+            Map<Long, String> newNotes, Map<Long, NoteStamp> newStamps, Map<Long, Timer> newTimers) {
         for (CtfEvent e : newEvents) {
             checkEntry("Event", e.id(), e.name(), () -> {
                 EventDetails details = new EventDetails(e.name(), e.start(), e.end());
@@ -318,6 +336,13 @@ public class EventStore {
                     String author = stamp == null ? null : stamp.author();
                     checkFields("noteText", new NoteText(note, author));
                     checkPlayer(author, newPlayers);
+                }
+                Timer timer = newTimers.get(c.id());
+                if (timer != null) {
+                    if (timer.startedAt() == null) {
+                        throw new IllegalArgumentException("The timer misses its start time.");
+                    }
+                    checkPlayer(timer.player(), newPlayers);
                 }
             });
         }
@@ -492,6 +517,62 @@ public class EventStore {
         return pin(eventId);
     }
 
+    public synchronized boolean hasChallenge(long challengeId) {
+        return challenges.containsKey(challengeId);
+    }
+
+    /** @return challenge id to running timer, only for the challenges of this event */
+    public synchronized Map<Long, Timer> timers(long eventId) {
+        Map<Long, Timer> ofEvent = new LinkedHashMap<>();
+        for (Challenge c : challenges(eventId)) {
+            Timer timer = timers.get(c.id());
+            if (timer != null) {
+                ofEvent.put(c.id(), timer);
+            }
+        }
+        return ofEvent;
+    }
+
+    /**
+     * Starts the work timer. A running one is left as it is, so nobody takes over another's time.
+     * Not in the activity log: a started timer is not news.
+     *
+     * @param player    a player name, or null when nobody is picked
+     * @param startedAt kept when it is at most 8 hours ago and not in the future, else now
+     * @return the running timer, or empty when the challenge does not exist
+     * @throws IllegalArgumentException when the player is unknown or the challenge is solved
+     */
+    public synchronized Optional<Timer> startTimer(long challengeId, String player, Instant startedAt) {
+        Challenge challenge = challenges.get(challengeId);
+        if (challenge == null) {
+            return Optional.empty();
+        }
+        checkPlayer(player, players);
+        if (challenge.status() == Status.SOLVED) {
+            throw new IllegalArgumentException("This challenge is already solved.");
+        }
+        Timer running = timers.get(challengeId);
+        if (running != null) {
+            return Optional.of(running);
+        }
+        Instant now = clock.instant();
+        boolean usable = startedAt != null && !startedAt.isAfter(now)
+                && !startedAt.isBefore(now.minus(MAX_TAKEN_OVER_TIMER));
+        Timer started = new Timer(player, usable ? startedAt : now);
+        timers.put(challengeId, started);
+        changed();
+        return Optional.of(started);
+    }
+
+    /** @return the stopped timer, or empty when none ran; adding the hours is up to the caller */
+    public synchronized Optional<Timer> stopTimer(long challengeId) {
+        Timer stopped = timers.remove(challengeId);
+        if (stopped != null) {
+            changed();
+        }
+        return Optional.ofNullable(stopped);
+    }
+
     /** @return the entries of one event, newest first */
     public synchronized List<Activity> activity(long eventId) {
         return List.copyOf(activities.getOrDefault(eventId, new TreeSet<>(NEWEST_FIRST)));
@@ -548,6 +629,7 @@ public class EventStore {
             challenges.remove(c.id());
             notes.remove(c.id());
             noteStamps.remove(c.id());
+            timers.remove(c.id());
         }
         activities.remove(eventId);
         pins.remove(eventId);
@@ -647,6 +729,7 @@ public class EventStore {
         }
         notes.remove(challengeId);
         noteStamps.remove(challengeId);
+        timers.remove(challengeId);
         log(Kind.DELETED, removed, clock.instant());
         changed();
         return true;
@@ -680,6 +763,10 @@ public class EventStore {
         Instant now = clock.instant();
         Challenge updated = current.apply(update, now);
         challenges.put(challengeId, updated);
+        // Solving ends the work; the page has already added the time to the hours.
+        if (updated.status() == Status.SOLVED) {
+            timers.remove(challengeId);
+        }
         logChanges(current, updated, now);
         changed();
         return Optional.of(updated);

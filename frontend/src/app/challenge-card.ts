@@ -1,25 +1,7 @@
 import { formatDate } from '@angular/common';
-import {
-  Component,
-  computed,
-  DestroyRef,
-  inject,
-  input,
-  OnInit,
-  output,
-  signal,
-} from '@angular/core';
-import { Challenge, ChallengeUpdate, NoteDetails, Player, Status } from './hub.service';
-import {
-  addElapsed,
-  confirmLongTimer,
-  dropTimer,
-  formatElapsed,
-  ranTooLong,
-  solvedChange,
-  readTimers,
-  startTimer,
-} from './work-timer';
+import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { Challenge, ChallengeUpdate, NoteDetails, Player, Status, Timer } from './hub.service';
+import { confirmLongTimer, formatRunning, ranTooLong, solvedChange } from './work-timer';
 
 export const STATUSES: { status: Status; title: string }[] = [
   { status: 'OPEN', title: 'Open' },
@@ -60,7 +42,7 @@ export function webLink(link: string | null | undefined): string | null {
   styleUrl: './challenge-card.css',
   templateUrl: './challenge-card.html',
 })
-export class ChallengeCard implements OnInit {
+export class ChallengeCard {
   readonly challenge = input.required<Challenge>();
   readonly players = input.required<Player[]>();
   /** Set for a moment right after this card was solved, to play the animation. */
@@ -97,15 +79,38 @@ export class ChallengeCard implements OnInit {
   /** Twelve first-blood sprites, one every 30 degrees. */
   protected readonly pieces = Array.from({ length: 12 }, (_, i) => i);
 
-  /** When the work timer of this card was started; null while it is not running. */
-  protected readonly startedAt = signal<number | null>(null);
+  /** The running work timer of this card, from the server; null while none runs. */
+  readonly timer = input<Timer | null>(null);
+  /** The name picked as "I am", so an own timer reads as "You". */
+  readonly me = input('');
+  readonly timerStarted = output<void>();
+  readonly timerStopped = output<void>();
+  /** The hours of a very long timer were refused on a solve; it goes without being counted. */
+  readonly timerDiscarded = output<void>();
   private readonly now = signal(Date.now());
-  protected readonly elapsed = computed(() => {
-    const start = this.startedAt();
-    return start === null ? '' : formatElapsed(this.now() - start);
+  private readonly start = computed(() => {
+    const timer = this.timer();
+    return timer ? Date.parse(timer.startedAt) : null;
+  });
+  private readonly owner = computed(() => {
+    const player = this.timer()?.player;
+    return player && player === this.me() ? 'You' : (player ?? '');
+  });
+  protected readonly running = computed(() => {
+    const start = this.start();
+    if (start === null) {
+      return '';
+    }
+    const time = formatRunning(this.now() - start);
+    return this.owner() ? `${this.owner()} · running ${time}` : `Running ${time}`;
+  });
+  /** Ends the accessible name of the stop button, so it says whose timer it stops. */
+  protected readonly startedBy = computed(() => {
+    const owner = this.owner();
+    return owner ? `, started by ${owner === 'You' ? 'you' : owner}` : '';
   });
   protected readonly tooLong = computed(() => {
-    const start = this.startedAt();
+    const start = this.start();
     return start !== null && ranTooLong(start, this.now());
   });
 
@@ -113,36 +118,6 @@ export class ChallengeCard implements OnInit {
     // Only redraws the text; the saved time is computed from the start time.
     const tick = setInterval(() => this.now.set(Date.now()), 1000);
     inject(DestroyRef).onDestroy(() => clearInterval(tick));
-  }
-
-  ngOnInit(): void {
-    const { id, status } = this.challenge();
-    // A solved card moves to another column and is created anew, so this also runs on a solve.
-    if (status === 'SOLVED') {
-      dropTimer(id);
-    } else {
-      this.now.set(Date.now());
-      this.startedAt.set(readTimers()[id] ?? null);
-    }
-  }
-
-  protected onTimer(): void {
-    const { id, hoursSpent } = this.challenge();
-    const now = Date.now();
-    this.now.set(now);
-    if (this.startedAt() === null) {
-      this.startedAt.set(startTimer(id, now));
-      return;
-    }
-    // Read the storage again: another tab may have stopped this timer and counted it already.
-    const start = readTimers()[id];
-    dropTimer(id);
-    this.startedAt.set(null);
-    const total =
-      start === undefined || !this.mayAdd(start, now) ? null : addElapsed(hoursSpent, start, now);
-    if (total !== null) {
-      this.changed.emit({ hoursSpent: total });
-    }
   }
 
   protected onStatus(event: Event): void {
@@ -153,19 +128,14 @@ export class ChallengeCard implements OnInit {
       this.changed.emit({ status });
       return;
     }
-    const change = solvedChange(this.challenge(), Date.now(), (start, now) =>
-      this.mayAdd(start, now),
+    const change = solvedChange(
+      this.challenge(),
+      this.start(),
+      Date.now(),
+      () => this.timerDiscarded.emit(),
+      confirmLongTimer,
     );
-    if (readTimers()[this.challenge().id] === undefined) {
-      // The hours were refused, so the timer is gone; show that at once.
-      this.startedAt.set(null);
-    }
     this.changed.emit(change);
-  }
-
-  /** A timer that ran very long is only counted when the user says so. */
-  private mayAdd(start: number, now: number): boolean {
-    return confirmLongTimer(start, now);
   }
 
   protected onAssignee(event: Event): void {
