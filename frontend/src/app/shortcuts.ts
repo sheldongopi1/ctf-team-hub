@@ -5,6 +5,7 @@ export type Shortcut =
   | { kind: 'status'; status: Status }
   | { kind: 'assignMe' }
   | { kind: 'firstBlood' }
+  | { kind: 'undo' }
   | { kind: 'assistant' }
   | { kind: 'help' }
   | { kind: 'close' };
@@ -18,6 +19,7 @@ export const SHORTCUT_HELP: { keys: string[]; does: string }[] = [
   { keys: ['s'], does: 'Set the focused card to solved' },
   { keys: ['m'], does: 'Assign the focused card to me' },
   { keys: ['b'], does: 'Toggle first blood on a solved card' },
+  { keys: ['z'], does: 'Undo the last change to a card' },
   { keys: ['/'], does: 'Go to the assistant question box' },
   { keys: ['?'], does: 'Show or hide this help' },
   { keys: ['Esc'], does: 'Close this help' },
@@ -32,6 +34,7 @@ const KEYS: Record<string, Shortcut> = {
   s: { kind: 'status', status: 'SOLVED' },
   m: { kind: 'assignMe' },
   b: { kind: 'firstBlood' },
+  z: { kind: 'undo' },
   '/': { kind: 'assistant' },
   '?': { kind: 'help' },
   Escape: { kind: 'close' },

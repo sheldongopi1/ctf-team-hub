@@ -1,0 +1,41 @@
+/* Sticky, not fixed: it stays at the bottom of the screen, but keeps its own room at the end
+   of the page, so it never covers the last panel, however many lines the text takes. */
+:host {
+  display: block;
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 5;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 50%);
+}
+
+.text {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+button {
+  padding: 0.25rem 0.625rem;
+  cursor: pointer;
+}
+
+.undo {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}

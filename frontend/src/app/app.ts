@@ -54,11 +54,15 @@ import { PanelNav } from './panel-nav';
 import { PanelSection } from './panel-section';
 import { PlanPanel } from './plan-panel';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
+import { UndoBar, changeSentence } from './undo-bar';
 import { dropTimer, solvedChange } from './work-timer';
 
 const UNREACHABLE = 'Could not load the board. Is the backend running?';
 /** How often the board asks the backend for changes made by teammates. */
 const REFRESH_MS = 10_000;
+/** How long the last change can be taken back, and how long "Undone." stays. */
+const UNDO_MS = 15_000;
+const UNDONE_MS = 4_000;
 /** Browser storage keys for the two personal settings. There are no accounts yet. */
 const ME_KEY = 'ctfhub.me';
 const SHORTCUTS_KEY = 'ctfhub.shortcuts';
@@ -91,6 +95,7 @@ const isConnectionFailure = (response: HttpErrorResponse): boolean =>
     PanelNav,
     PanelSection,
     PlanPanel,
+    UndoBar,
   ],
   styleUrl: './app.css',
   templateUrl: './app.html',
@@ -186,6 +191,9 @@ export class App {
     Object.fromEntries((this.game()?.leaderboard ?? []).map((score) => [score.name, score.level])),
   );
   private celebrationTimer?: ReturnType<typeof setTimeout>;
+  /** One step only. `before` is the card as it was; null when there is nothing left to undo. */
+  protected readonly undoBar = signal<{ text: string; before: Challenge | null } | null>(null);
+  private undoTimer?: ReturnType<typeof setTimeout>;
   private focusBeforeHelp: HTMLElement | null = null;
 
   protected readonly selectedEvent = computed(() =>
@@ -610,15 +618,27 @@ export class App {
     return celebration?.id === challenge.id ? celebration.kind : null;
   }
 
-  /** @param refocus put the keyboard focus back on the card after it moved to another column */
-  protected save(challenge: Challenge, change: Partial<ChallengeUpdate>, refocus = false): void {
+  /**
+   * @param refocus put the keyboard focus back on the card after it moved to another column
+   * @param undoing true when this save takes a change back: nothing to celebrate or undo then
+   */
+  protected save(
+    challenge: Challenge,
+    change: Partial<ChallengeUpdate>,
+    refocus = false,
+    undoing = false,
+  ): void {
     this.error.set('');
     this.hub.updateChallenge(challenge.id, nextUpdate(challenge, change)).subscribe({
       next: (saved) => {
         this.challenges.update((list) => list?.map((c) => (c.id === saved.id ? saved : c)) ?? null);
-        this.celebrate(challenge, saved);
+        if (undoing) {
+          this.confirmUndone(saved.id);
+        } else {
+          this.offerUndo(challenge, saved, this.celebrate(challenge, saved));
+        }
         // The backend owns the capacity and progress maths, so ask again instead of recalculating here.
-        this.loadNumbers(challenge.eventId);
+        this.loadNumbers(challenge.eventId, !undoing);
         if (refocus) {
           // Wait one tick, so the card exists in its new column before it gets the focus.
           setTimeout(() => this.card(saved.id)?.focus());
@@ -627,6 +647,59 @@ export class App {
       error: (response: HttpErrorResponse) =>
         this.saveFailed(response, challenge.name, 'could not save the change'),
     });
+  }
+
+  private offerUndo(before: Challenge, after: Challenge, announced: boolean): void {
+    const text = changeSentence(before, after);
+    // A save that changed nothing keeps the earlier step. A late answer for another event
+    // has no card on screen to take back.
+    if (text === null || this.selectedEventId() !== before.eventId) {
+      return;
+    }
+    // A solve or first blood was just read out in its own words.
+    if (!announced) {
+      this.announcement.set(text);
+    }
+    this.showUndoBar({ text, before }, UNDO_MS);
+  }
+
+  private confirmUndone(challengeId: number): void {
+    // The card may still be playing the animation of the change that is now gone.
+    if (this.celebration()?.id === challengeId) {
+      this.celebration.set(null);
+    }
+    // A newer change made while this was saving keeps its own bar.
+    if (this.undoBar() === null) {
+      this.announcement.set('Undone.');
+      this.showUndoBar({ text: 'Undone.', before: null }, UNDONE_MS);
+    }
+  }
+
+  private showUndoBar(bar: { text: string; before: Challenge | null }, ms: number): void {
+    this.hideUndoBar();
+    this.undoBar.set(bar);
+    this.undoTimer = setTimeout(() => this.undoBar.set(null), ms);
+  }
+
+  protected hideUndoBar(): void {
+    clearTimeout(this.undoTimer);
+    this.undoBar.set(null);
+  }
+
+  /** Sends the old values back, whatever happened to the card since; the server has the last word. */
+  protected undo(): void {
+    const before = this.undoBar()?.before;
+    if (!before) {
+      return;
+    }
+    const focused = document.activeElement;
+    const refocus =
+      focused !== null &&
+      (focused === this.card(before.id) || focused.closest('app-undo-bar') !== null);
+    // Gone before the answer, so it cannot be sent twice and a refusal leaves no bar behind.
+    this.hideUndoBar();
+    const { status, assignee, hoursSpent, firstBlood } = before;
+    this.save(before, { status, assignee, hoursSpent, firstBlood }, refocus, true);
   }
 
   protected assignSuggested({ challengeId, player }: { challengeId: number; player: string }) {
@@ -686,6 +759,10 @@ export class App {
       event.preventDefault();
       this.expandPanel('assistant');
       this.assistant()?.focus();
+      return;
+    }
+    if (shortcut.kind === 'undo') {
+      this.undo();
       return;
     }
     const cards = [...this.host.querySelectorAll<HTMLElement>('app-challenge-card article')];
@@ -762,11 +839,12 @@ export class App {
     }, 5000);
   }
 
-  private celebrate(before: Challenge, after: Challenge): void {
+  /** @returns true when there was something to celebrate, which was then also announced */
+  private celebrate(before: Challenge, after: Challenge): boolean {
     const solvedNow = after.status === 'SOLVED' && before.status !== 'SOLVED';
     const firstBloodNow = after.firstBlood && !before.firstBlood;
     if (!solvedNow && !firstBloodNow) {
-      return;
+      return false;
     }
     this.celebration.set({ id: after.id, kind: firstBloodNow ? 'first-blood' : 'solved' });
     this.announcement.set(
@@ -776,6 +854,7 @@ export class App {
     );
     clearTimeout(this.celebrationTimer);
     this.celebrationTimer = setTimeout(() => this.celebration.set(null), 2000);
+    return true;
   }
 
   private selectEvent(eventId: number): void {
@@ -791,6 +870,7 @@ export class App {
     this.noteDetails.set(null);
     this.drafts.set({});
     this.error.set('');
+    this.hideUndoBar();
     // The banner is about the board that is being left.
     this.offline.set(false);
     this.hub.getChallenges(eventId).subscribe({
@@ -807,7 +887,7 @@ export class App {
   }
 
   /** Capacity, progress, the game, the activity and the attention list follow from the board, so they load together. */
-  private loadNumbers(eventId: number): void {
+  private loadNumbers(eventId: number, celebrateGains = true): void {
     this.hub.getCapacity(eventId).subscribe({
       next: (capacity) => {
         if (this.selectedEventId() === eventId) {
@@ -866,8 +946,9 @@ export class App {
         }
         const before = this.game();
         this.game.set(game);
-        // Only a change on the board is a gain; the first load of an event is not.
-        if (before) {
+        // Only a change on the board is a gain; the first load of an event is not, and
+        // neither is getting back what an undo restores.
+        if (before && celebrateGains) {
           this.showGains(before, game);
         }
       },

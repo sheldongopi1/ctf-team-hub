@@ -1311,6 +1311,190 @@ describe('App', () => {
     });
   });
 
+  describe('undo of the last change', () => {
+    const before = challenge(2, 'Baby RSA', {
+      points: 200,
+      status: 'IN_PROGRESS',
+      assignee: 'Sheldon',
+    });
+    const solved = challenge(2, 'Baby RSA', {
+      points: 200,
+      status: 'SOLVED',
+      assignee: 'Sheldon',
+      solvedAt: '2027-01-16T12:00:00Z',
+    });
+    const bar = () => el.querySelector('app-undo-bar .text')?.textContent;
+    const announced = () => el.querySelector('[aria-live=polite]')?.textContent;
+    const undoButton = () => el.querySelector<HTMLButtonElement>('app-undo-bar .undo');
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+
+    const flushNumbers = (after: Game = game) => {
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(after);
+      http.expectOne('/api/events/1/notes').flush(notes);
+      http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush([]);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
+    };
+    /** Answers the save of a card, and everything that is asked again after it. */
+    const answer = (saved: Challenge, after?: Game) => {
+      http.expectOne(`/api/challenges/${saved.id}`).flush(saved);
+      flushNumbers(after);
+      fixture.detectChanges();
+    };
+    const solve = () => {
+      change('article[data-id="2"] .status', 'SOLVED');
+      answer(solved, gameAfterSolve);
+    };
+    const wait = (ms: number) => {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    };
+
+    beforeEach(() => {
+      // Only the timeouts of the page; Angular still renders when the test asks for it.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      document.body.appendChild(el);
+    });
+    afterEach(() => {
+      el.remove();
+      vi.useRealTimers();
+    });
+
+    it('shows what changed, sends the previous values back and says "Undone."', () => {
+      expect(el.querySelector('app-undo-bar')).toBeNull();
+      solve();
+
+      expect(bar()).toBe('Baby RSA set to Solved.');
+      // The solve has its own announcement, and the bar adds no second one.
+      expect(announced()).toBe('Baby RSA solved, plus 200 points.');
+      expect(el.querySelector('app-undo-bar [role], app-undo-bar[role]')).toBeNull();
+
+      undoButton()!.click();
+      const request = http.expectOne('/api/challenges/2');
+      expect(request.request.method).toBe('PUT');
+      expect(request.request.body).toEqual({
+        status: 'IN_PROGRESS',
+        assignee: 'Sheldon',
+        hoursSpent: 0,
+        firstBlood: false,
+      });
+      request.flush(before);
+      flushNumbers();
+      fixture.detectChanges();
+
+      expect(columns()[1]).toContain('Baby RSA');
+      expect(bar()).toBe('Undone.');
+      expect(announced()).toBe('Undone.');
+      expect(undoButton()).toBeNull();
+      wait(4000);
+      expect(el.querySelector('app-undo-bar')).toBeNull();
+    });
+
+    it('announces a change that nothing else speaks', () => {
+      change('article[data-id="2"] .status', 'STUCK');
+      answer({ ...before, status: 'STUCK' });
+
+      expect(announced()).toBe('Baby RSA set to Stuck.');
+    });
+
+    it('goes after 15 seconds, or when dismissed', () => {
+      solve();
+      wait(14_999);
+      expect(bar()).toBe('Baby RSA set to Solved.');
+      wait(1);
+      expect(el.querySelector('app-undo-bar')).toBeNull();
+
+      change('article[data-id="2"] .status', 'STUCK');
+      answer({ ...before, status: 'STUCK' });
+      el.querySelector<HTMLButtonElement>('app-undo-bar .close')!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('app-undo-bar')).toBeNull();
+    });
+
+    it('keeps one step: a second change replaces the first and gets its own 15 seconds', () => {
+      solve();
+      wait(10_000);
+      change('article[data-id="3"] .status', 'STUCK');
+      answer(challenge(3, 'Stack Smash', { points: 300, status: 'STUCK' }));
+      wait(10_000);
+
+      expect(bar()).toBe('Stack Smash set to Stuck.');
+      undoButton()!.click();
+      const request = http.expectOne('/api/challenges/3');
+      expect(request.request.body.status).toBe('OPEN');
+      request.flush(challenge(3, 'Stack Smash', { points: 300 }));
+      flushNumbers();
+    });
+
+    it('takes the change back with z, but not while a field has the focus', () => {
+      solve();
+      el.querySelector<HTMLInputElement>('article[data-id="2"] .hours')!.focus();
+      press('z');
+      http.expectNone('/api/challenges/2');
+
+      el.querySelector<HTMLElement>('article[data-id="2"]')!.focus();
+      press('z');
+      answer(before);
+      wait(0);
+
+      expect(bar()).toBe('Undone.');
+      // The card moved back, and the focus moved with it.
+      expect(document.activeElement).toBe(el.querySelector('article[data-id="2"]'));
+      // There is no undo of the undo.
+      press('z');
+      http.expectNone('/api/challenges/2');
+    });
+
+    it('celebrates nothing when an undo brings a solve back', () => {
+      change('article[data-id="1"] .status', 'STUCK');
+      answer(challenge(1, 'Cookie Monster', { status: 'STUCK', assignee: 'Sheldon' }));
+
+      undoButton()!.click();
+      answer(
+        challenge(1, 'Cookie Monster', { status: 'SOLVED', assignee: 'Sheldon' }),
+        gameAfterSolve,
+      );
+
+      expect(el.querySelector('article[data-id="1"]')!.classList).not.toContain('celebrate');
+      expect(el.querySelectorAll('.toast')).toHaveLength(0);
+      expect(announced()).toBe('Undone.');
+    });
+
+    it('shows the usual error and drops the bar when the server refuses', () => {
+      solve();
+      undoButton()!.click();
+      http
+        .expectOne('/api/challenges/2')
+        .flush({ detail: 'Unknown player' }, { status: 400, statusText: 'Bad Request' });
+      fixture.detectChanges();
+
+      expect(el.querySelector('[role=alert]')?.textContent).toContain('Baby RSA: Unknown player');
+      expect(el.querySelector('app-undo-bar')).toBeNull();
+    });
+
+    it('forgets the step when another event is picked', () => {
+      solve();
+
+      change('.event-picker', '2');
+      fixture.detectChanges();
+
+      expect(el.querySelector('app-undo-bar')).toBeNull();
+      press('z');
+      http.expectNone('/api/challenges/2');
+      http.expectOne('/api/events/2/challenges').flush([]);
+      http.expectOne('/api/events/2/capacity').flush(capacity);
+      http.expectOne('/api/events/2/progress').flush(progress(0));
+      http.expectOne('/api/events/2/game').flush(game);
+      http.expectOne('/api/events/2/notes').flush({});
+      http.expectOne('/api/events/2/activity').flush([]);
+      http.expectOne('/api/events/2/attention').flush([]);
+      http.expectOne('/api/events/2/plan').flush(noPlan);
+    });
+  });
+
   describe('panels under the board', () => {
     const links = () => [...el.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Panels"] a')];
     const content = (key: string) => el.querySelector<HTMLElement>(`#panel-${key}-content`)!;

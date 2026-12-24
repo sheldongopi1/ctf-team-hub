@@ -1,0 +1,7 @@
+<div class="bar">
+  <span class="text">{{ text() }}</span>
+  @if (undoable()) {
+    <button type="button" class="undo" (click)="undo.emit()">Undo</button>
+    <button type="button" class="close" (click)="dismiss.emit()">Dismiss</button>
+  }
+</div>

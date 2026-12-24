@@ -245,4 +245,14 @@
       <button type="button" class="close primary" (click)="toggleHelp(false)">Close</button>
     </div>
   }
+
+  <!-- Last in the page: it sticks to the bottom of the screen without covering the end. -->
+  @if (undoBar(); as bar) {
+    <app-undo-bar
+      [text]="bar.text"
+      [undoable]="bar.before !== null"
+      (undo)="undo()"
+      (dismiss)="hideUndoBar()"
+    />
+  }
 </main>
