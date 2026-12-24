@@ -18,12 +18,19 @@
         />
       }
     </div>
+    @if (newIds().size > 0) {
+      <p class="since">{{ newIds().size }} new since your last visit</p>
+    }
     @if (visible().length === 0) {
       <p class="none">Nothing of this kind yet.</p>
     }
     <ol>
       @for (activity of visible(); track activity.id) {
-        <li [attr.data-kind]="activity.kind">
+        <!-- At the end of the list there is nothing earlier to show, so no divider either. -->
+        @if ($index === earlierAt()) {
+          <li class="earlier">Earlier</li>
+        }
+        <li [attr.data-kind]="activity.kind" [class.new]="newIds().has(activity.id)">
           <time [attr.datetime]="activity.time">{{ activity.time | date: 'EEE HH:mm' }}</time>
           <span class="text">
             @if (activity.kind === 'FIRST_BLOOD') {

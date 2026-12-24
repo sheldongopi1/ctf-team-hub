@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivityPanel } from './activity-panel';
+import { SEEN_KEY, writeSeen } from './activity-seen';
 import { Activity } from './hub.service';
 
 const entry = (id: number, kind: Activity['kind'], text: string): Activity => ({
@@ -23,10 +24,17 @@ describe('ActivityPanel', () => {
     await fixture.whenStable();
   };
 
-  beforeEach(() => {
+  const open = () => {
     fixture = TestBed.createComponent(ActivityPanel);
     el = fixture.nativeElement as HTMLElement;
+  };
+
+  beforeEach(() => {
+    // What one test has seen must not mark entries as new in the next.
+    localStorage.removeItem(SEEN_KEY);
+    open();
   });
+  afterEach(() => vi.restoreAllMocks());
 
   it('says so when nothing has happened, with the illustration as decoration', async () => {
     await show([]);
@@ -125,5 +133,139 @@ describe('ActivityPanel', () => {
     await fixture.whenStable();
 
     expect(texts()).toHaveLength(7);
+  });
+
+  describe('new since your last visit', () => {
+    const since = () => el.querySelector('.since')?.textContent?.trim();
+    const rows = () =>
+      [...el.querySelectorAll('li')].map((li) =>
+        (li.querySelector('.text') ?? li).textContent?.trim(),
+      );
+    /** The last visit ended with this entry on screen. */
+    const lastSaw = (id: number, eventId = 1) =>
+      writeSeen(eventId, Date.parse(entry(id, 'STARTED', '').time));
+    const log = [
+      entry(4, 'SOLVED', 'four'),
+      entry(3, 'STARTED', 'three'),
+      entry(2, 'SOLVED', 'two'),
+      entry(1, 'STARTED', 'one'),
+    ];
+
+    it('shows no marker on the first visit, but does remember', async () => {
+      await show(log);
+
+      expect(since()).toBeUndefined();
+      expect(rows()).toEqual(['four', 'three', 'two', 'one']);
+      expect(el.querySelector('li.new')).toBeNull();
+
+      TestBed.resetTestingModule();
+      open();
+      await show([entry(5, 'STARTED', 'five'), ...log]);
+
+      expect(since()).toBe('1 new since your last visit');
+      expect(rows()).toEqual(['five', 'Earlier', 'four', 'three', 'two', 'one']);
+    });
+
+    it('counts and divides off the new entries, without a live region', async () => {
+      lastSaw(2);
+      await show(log);
+
+      expect(since()).toBe('2 new since your last visit');
+      expect(rows()).toEqual(['four', 'three', 'Earlier', 'two', 'one']);
+      expect(el.querySelectorAll('li.new')).toHaveLength(2);
+      expect(el.querySelector('[aria-live], [role=status], [role=alert]')).toBeNull();
+    });
+
+    it('keeps the marker on a refresh and does not count what arrives meanwhile', async () => {
+      lastSaw(2);
+      await show(log);
+      await show([entry(5, 'STARTED', 'five'), ...log]);
+
+      expect(since()).toBe('2 new since your last visit');
+      expect(rows()).toEqual(['five', 'four', 'three', 'Earlier', 'two', 'one']);
+      expect(el.querySelectorAll('li.new')).toHaveLength(2);
+
+      // The arrival was seen, so the next page load has nothing new.
+      TestBed.resetTestingModule();
+      open();
+      await show([entry(5, 'STARTED', 'five'), ...log]);
+      expect(since()).toBeUndefined();
+    });
+
+    it('counts all new entries under a filter and places the divider in the filtered list', async () => {
+      lastSaw(2);
+      await show(log);
+
+      filter('Solves').click();
+      await fixture.whenStable();
+      expect(since()).toBe('2 new since your last visit');
+      expect(rows()).toEqual(['four', 'Earlier', 'two']);
+
+      // Only old entries, then only new ones: nothing to divide.
+      lastSaw(1, 2);
+      await show([
+        { ...entry(3, 'NOTE_CHANGED', 'note'), eventId: 2 },
+        { ...entry(2, 'SOLVED', 'solve'), eventId: 2 },
+        { ...entry(1, 'STARTED', 'start'), eventId: 2 },
+      ]);
+      for (const [name, expected] of [
+        ['Notes', ['note']],
+        ['Board changes', ['start']],
+      ] as const) {
+        filter(name).click();
+        await fixture.whenStable();
+        expect(since()).toBe('2 new since your last visit');
+        expect(rows()).toEqual(expected);
+      }
+    });
+
+    it('shows the divider once "show more" reaches the older entries', async () => {
+      lastSaw(2);
+      await show(Array.from({ length: 9 }, (_, i) => entry(9 - i, 'STARTED', `${9 - i}`)));
+
+      expect(since()).toBe('7 new since your last visit');
+      expect(rows()).toHaveLength(6);
+      expect(rows()).not.toContain('Earlier');
+
+      el.querySelector<HTMLButtonElement>('button')!.click();
+      await fixture.whenStable();
+
+      expect(rows()).toEqual(['9', '8', '7', '6', '5', '4', '3', 'Earlier', '2', '1']);
+    });
+
+    it('marks each event on its own, also after switching back and forth', async () => {
+      const other = [
+        { ...entry(8, 'STARTED', 'eight'), eventId: 2 },
+        { ...entry(7, 'STARTED', 'seven'), eventId: 2 },
+      ];
+      lastSaw(3);
+      lastSaw(7, 2);
+
+      await show(log);
+      expect(since()).toBe('1 new since your last visit');
+
+      // The page rebuilds the panel on a switch.
+      fixture.destroy();
+      open();
+      await show(other);
+      expect(rows()).toEqual(['eight', 'Earlier', 'seven']);
+
+      fixture.destroy();
+      open();
+      await show(log);
+      expect(since()).toBe('1 new since your last visit');
+      expect(rows()).toEqual(['four', 'Earlier', 'three', 'two', 'one']);
+    });
+
+    it('shows no marker when the storage is blocked', async () => {
+      lastSaw(2);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('full');
+      });
+      await show(log);
+
+      expect(since()).toBeUndefined();
+      expect(rows()).toEqual(['four', 'three', 'two', 'one']);
+    });
   });
 });

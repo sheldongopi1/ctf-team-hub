@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
+import { ActivitySeen } from './activity-seen';
 import { Activity } from './hub.service';
 
 /** How many entries show before the visitor asks for all of them. */
@@ -39,6 +40,14 @@ export class ActivityPanel {
     this.showAll() ? this.matching() : this.matching().slice(0, SHORT_LIST),
   );
   protected readonly hiddenCount = computed(() => this.matching().length - SHORT_LIST);
+
+  private readonly seen = inject(ActivitySeen);
+  /** New since the last visit, whatever the filter. */
+  protected readonly newIds = computed(() => this.seen.show(this.activities()));
+  /** Where "Earlier" goes: after the last new entry shown; -1 when none is shown. */
+  protected readonly earlierAt = computed(() =>
+    this.visible().reduce((at, { id }, index) => (this.newIds().has(id) ? index + 1 : at), -1),
+  );
 
   /** Another filter starts short again, like the first view. */
   protected select(filter: Filter): void {

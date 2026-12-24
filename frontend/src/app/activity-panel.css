@@ -54,6 +54,26 @@ li[data-kind='DELETED'] {
   border-left-color: var(--danger);
 }
 
+.since {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+li.new {
+  border-left-width: 6px;
+}
+
+li.earlier {
+  display: block;
+  padding-block: 0;
+  border-left: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
 time {
   color: var(--muted);
   font-size: 0.75rem;
