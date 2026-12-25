@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { Capacity, CapacityLine } from './hub.service';
 
-/** Shows planned versus remaining hours per player and for the team. */
+/** Shows planned versus remaining hours per player and for the team, or only spent once over. */
 @Component({
   selector: 'app-capacity-panel',
   imports: [DecimalPipe],
@@ -13,6 +13,8 @@ export class CapacityPanel {
   readonly capacity = input.required<Capacity>();
   /** Level per player name, from the game. The team line has no level. */
   readonly levels = input<Record<string, number>>({});
+  /** After the end nothing is left to plan, so only the spent hours say something. */
+  readonly ended = input(false);
 
   /** The team total first, then one line per player. */
   protected readonly lines = computed(() => {

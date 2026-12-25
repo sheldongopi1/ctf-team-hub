@@ -262,7 +262,11 @@
           />
         }
         @if (capacity(); as capacity) {
-          <app-capacity-panel [capacity]="capacity" [levels]="levels()" />
+          <app-capacity-panel
+            [capacity]="capacity"
+            [levels]="levels()"
+            [ended]="endedEvent() !== null"
+          />
         }
       </app-panel-section>
     }
@@ -282,7 +286,14 @@
     }
     @if (endedEvent(); as ended) {
       <app-panel-section key="summary" title="Summary">
-        <app-event-summary [event]="ended" [challenges]="challenges() ?? []" [notes]="notes()" />
+        <app-event-summary
+          [event]="ended"
+          [challenges]="challenges() ?? []"
+          [notes]="notes()"
+          [timers]="timers()"
+          [me]="me()"
+          (timerStopped)="stopTimer($event)"
+        />
       </app-panel-section>
     }
     @if (game() || failed().has('leaderboard')) {

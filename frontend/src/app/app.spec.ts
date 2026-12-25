@@ -4890,6 +4890,32 @@ describe('work timers on the server', () => {
     expect(el.querySelector('app-my-work-panel .facts')!.textContent).toContain('timer running');
   });
 
+  it('names the running timers and stops the own one once the end passes', async () => {
+    localStorage.setItem('ctfhub.me', 'Sheldon');
+    await open({ 2: ago(60 * 60_000, 'Sheldon') });
+    const summary = () => el.querySelector('app-event-summary');
+    const capacityText = () => el.querySelector('app-capacity-panel')!.textContent;
+    expect(summary()).toBeNull();
+    expect(capacityText()).toContain('h planned');
+
+    vi.setSystemTime(Date.parse('2027-01-17T09:00:00Z'));
+    fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
+    flushBoard({ 2: ago(60 * 60_000, 'Sheldon') });
+    await fixture.whenStable();
+    expect(summary()!.textContent).toContain('1 timer is still running: Sheldon on Baby RSA.');
+    expect(capacityText()).toContain('The event has ended');
+    expect(capacityText()).not.toContain('h planned');
+
+    // It ran for over 8 hours by now, so the same question as on the card comes first.
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    summary()!.querySelector<HTMLButtonElement>('.stop')!.click();
+    flushCount(COUNT_ALL, 22, 23);
+    flushNumbers();
+    await fixture.whenStable();
+    expect(summary()!.querySelector('.running, .stop')).toBeNull();
+  });
+
   it('shows the timer a teammate started after a refresh', async () => {
     await open();
     expect(running()).toBeUndefined();

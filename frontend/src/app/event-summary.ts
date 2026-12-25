@@ -1,6 +1,6 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { CATEGORIES } from './admin-panel';
-import { Category, Challenge, CtfEvent } from './hub.service';
+import { Category, Challenge, CtfEvent, Timer } from './hub.service';
 import { formatHours, oneLine, writeupMarkdown } from './writeup';
 
 export interface CategoryRow {
@@ -276,6 +276,9 @@ export function summaryFileName(eventName: string, kind = 'summary'): string {
   return `${slug || 'event'}-${kind}.md`;
 }
 
+/** How many running timers the line names before it counts the rest. */
+const NAMED_TIMERS = 3;
+
 /** How a finished event went: per category and per player. Shown once the event has ended. */
 @Component({
   selector: 'app-event-summary',
@@ -287,6 +290,42 @@ export class EventSummary {
   readonly challenges = input.required<Challenge[]>();
   /** Card notes by challenge id, for the write-up starter. */
   readonly notes = input<Record<number, string>>({});
+  /** Running work timers per challenge id. */
+  readonly timers = input<Record<number, Timer>>({});
+  /** The name picked as "I am"; empty when none is. */
+  readonly me = input('');
+  readonly timerStopped = output<Challenge>();
+
+  /** The challenges with a running timer, longest running first. */
+  private readonly running = computed(() => {
+    const timers = this.timers();
+    return this.challenges()
+      .filter((c) => timers[c.id])
+      .sort((a, b) => Date.parse(timers[a.id].startedAt) - Date.parse(timers[b.id].startedAt));
+  });
+  /** Only the own timers get a button: stopping a teammate's is left to their card. */
+  protected readonly mine = computed(() =>
+    this.running().filter((c) => this.me() !== '' && this.timers()[c.id].player === this.me()),
+  );
+  /** Empty while no timer runs. The hours below are not final then, so the page says why. */
+  protected readonly stillRunning = computed(() => {
+    const running = this.running();
+    if (running.length === 0) {
+      return '';
+    }
+    const names = running
+      .slice(0, NAMED_TIMERS)
+      .map((c) => `${this.timers()[c.id].player ?? 'Somebody'} on ${c.name}`);
+    const more = running.length - names.length;
+    if (more > 0) {
+      names.push(`and ${more} more`);
+    }
+    const one = running.length === 1;
+    return (
+      `${running.length} ${one ? 'timer is' : 'timers are'} still running: ${names.join(', ')}. ` +
+      `Hours keep counting until ${one ? 'it is' : 'they are'} stopped.`
+    );
+  });
 
   protected readonly summary = computed(() => summarize(this.challenges()));
   protected readonly categories = computed(() => categoryFigures(this.challenges()));

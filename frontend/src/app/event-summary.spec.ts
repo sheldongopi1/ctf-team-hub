@@ -10,7 +10,7 @@ import {
   summaryFileName,
   toMarkdown,
 } from './event-summary';
-import { Challenge } from './hub.service';
+import { Challenge, Timer } from './hub.service';
 
 const challenge = (extra: Partial<Challenge>): Challenge => ({
   id: 1,
@@ -462,5 +462,80 @@ describe('EventSummary', () => {
     expect(style('.estimate').overflowWrap).toBe('anywhere');
     expect(style('tbody .player').overflowWrap).toBe('anywhere');
     expect(style('tbody .player').maxWidth).toBe('192px');
+  });
+});
+
+describe('EventSummary running timers', () => {
+  const event = {
+    id: 2,
+    name: 'Winter Warmup CTF',
+    start: '2026-12-10T09:00:00Z',
+    end: '2026-12-11T09:00:00Z',
+  };
+  const names = ['Parcel Tracker', 'Whale Song', 'Baby RSA', 'Cookie Monster', 'Stack Smash'];
+  const challenges = names.map((name, i) => challenge({ id: i + 1, name, status: 'IN_PROGRESS' }));
+  const timer = (player: string | null, minute = 0) => ({
+    player,
+    startedAt: `2026-12-11T08:0${minute}:00Z`,
+  });
+  const render = async (timers: Record<number, Timer>, me = '') => {
+    const fixture = TestBed.createComponent(EventSummary);
+    fixture.componentRef.setInput('event', event);
+    fixture.componentRef.setInput('challenges', challenges);
+    fixture.componentRef.setInput('timers', timers);
+    fixture.componentRef.setInput('me', me);
+    await fixture.whenStable();
+    return fixture;
+  };
+  const element = async (timers: Record<number, Timer>, me = '') =>
+    (await render(timers, me)).nativeElement as HTMLElement;
+  const line = (el: HTMLElement) => el.querySelector('.running')?.textContent;
+
+  it('says nothing while no timer runs', async () => {
+    const el = await element({}, 'Jax');
+
+    expect(el.querySelector('.running, .stop')).toBeNull();
+  });
+
+  it('says so in the singular for one timer', async () => {
+    expect(line(await element({ 1: timer('Jax') }))).toBe(
+      '1 timer is still running: Jax on Parcel Tracker. Hours keep counting until it is stopped.',
+    );
+  });
+
+  it('names the player and challenge of each timer, longest running first', async () => {
+    expect(line(await element({ 1: timer(null, 2), 2: timer('Noor', 1) }))).toBe(
+      '2 timers are still running: Noor on Whale Song, Somebody on Parcel Tracker. ' +
+        'Hours keep counting until they are stopped.',
+    );
+  });
+
+  it('cuts a long list after three', async () => {
+    const timers = Object.fromEntries(challenges.map((c, i) => [c.id, timer('Jax', i)]));
+
+    expect(line(await element(timers))).toContain(
+      '5 timers are still running: Jax on Parcel Tracker, Jax on Whale Song, Jax on Baby RSA, and 2 more.',
+    );
+  });
+
+  it('offers to stop only the own timer, and asks the page to do it', async () => {
+    const fixture = await render({ 1: timer('Jax'), 2: timer('Noor'), 3: timer(null) }, 'Noor');
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    const stopped: Challenge[] = [];
+    fixture.componentInstance.timerStopped.subscribe((c) => stopped.push(c));
+    const buttons = el.querySelectorAll<HTMLButtonElement>('.stop');
+
+    expect([...buttons].map((b) => b.textContent?.trim())).toEqual(['Stop my timer on Whale Song']);
+    buttons[0].click();
+    expect(stopped).toEqual([challenges[1]]);
+    expect(document.activeElement?.id).toBe('summary-title');
+    el.remove();
+  });
+
+  it('offers no button when nobody is picked', async () => {
+    const el = await element({ 1: timer(null) });
+
+    expect(el.querySelector('.stop')).toBeNull();
   });
 });

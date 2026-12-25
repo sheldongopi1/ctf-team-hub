@@ -1,6 +1,16 @@
 <aside aria-labelledby="summary-title">
-  <h2 id="summary-title">Summary</h2>
+  <h2 #title id="summary-title" tabindex="-1">Summary</h2>
   <p class="hint">{{ event().name }} has ended. This is how it went.</p>
+
+  @if (stillRunning()) {
+    <p class="running">{{ stillRunning() }}</p>
+    @for (challenge of mine(); track challenge.id) {
+      <!-- The button goes away with its timer, so the focus moves to the heading first. -->
+      <button type="button" class="stop" (click)="title.focus(); timerStopped.emit(challenge)">
+        Stop my timer on {{ challenge.name }}
+      </button>
+    }
+  }
 
   @if (summary().total === 0) {
     <p class="empty">This event had no challenges.</p>

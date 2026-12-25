@@ -1,16 +1,20 @@
 <aside aria-labelledby="capacity-title">
   <h2 id="capacity-title">Capacity</h2>
-  <p class="hint">Planned is the work left on unsolved challenges: estimate minus hours spent.</p>
+  @if (ended()) {
+    <p class="hint">The event has ended: this is the time the team spent.</p>
+  } @else {
+    <p class="hint">Planned is the work left on unsolved challenges: estimate minus hours spent.</p>
 
-  @if (capacity().players.length === 0) {
-    <p class="empty">No players yet, so there are no hours to plan.</p>
-  } @else if (capacity().team.availableHours === 0) {
-    <p class="empty">Nobody has available hours yet. An admin can set them in the Admin panel.</p>
+    @if (capacity().players.length === 0) {
+      <p class="empty">No players yet, so there are no hours to plan.</p>
+    } @else if (capacity().team.availableHours === 0) {
+      <p class="empty">Nobody has available hours yet. An admin can set them in the Admin panel.</p>
+    }
   }
 
   <ul>
     @for (line of lines(); track line.name) {
-      <li [class.team]="$first" [class.overloaded]="line.overloaded">
+      <li [class.team]="$first" [class.overloaded]="!ended() && line.overloaded">
         <p class="name">
           <strong>
             {{ line.name }}
@@ -20,27 +24,31 @@
             }
           </strong>
           <!-- The warning is text and a symbol, so it does not depend on color alone. -->
-          @if (line.overloaded) {
+          @if (!ended() && line.overloaded) {
             <span class="warning"
               ><span aria-hidden="true">⚠</span> Overloaded by
               {{ shortBy(line) | number: '1.0-2' }} h</span
             >
           }
         </p>
-        <!-- The numbers below say the same as the bar, so the bar is hidden from screen readers. -->
-        <div class="bar" aria-hidden="true">
-          <span class="spent" [style.width.%]="percent(line.spentHours, line)"></span>
-          <span class="planned" [style.width.%]="percent(line.plannedHours, line)"></span>
-          @if (line.overloaded) {
-            <span class="limit" [style.left.%]="percent(line.availableHours, line)"></span>
-          }
-        </div>
-        <p class="numbers">
-          {{ line.spentHours | number: '1.0-2' }} h spent ·
-          {{ line.plannedHours | number: '1.0-2' }} h planned ·
-          {{ line.remainingHours | number: '1.0-2' }} h left of
-          {{ line.availableHours | number: '1.0-2' }} h
-        </p>
+        @if (ended()) {
+          <p class="numbers">{{ line.spentHours | number: '1.0-2' }} h spent</p>
+        } @else {
+          <!-- The numbers below say the same as the bar, so the bar is hidden from screen readers. -->
+          <div class="bar" aria-hidden="true">
+            <span class="spent" [style.width.%]="percent(line.spentHours, line)"></span>
+            <span class="planned" [style.width.%]="percent(line.plannedHours, line)"></span>
+            @if (line.overloaded) {
+              <span class="limit" [style.left.%]="percent(line.availableHours, line)"></span>
+            }
+          </div>
+          <p class="numbers">
+            {{ line.spentHours | number: '1.0-2' }} h spent ·
+            {{ line.plannedHours | number: '1.0-2' }} h planned ·
+            {{ line.remainingHours | number: '1.0-2' }} h left of
+            {{ line.availableHours | number: '1.0-2' }} h
+          </p>
+        }
       </li>
     }
   </ul>

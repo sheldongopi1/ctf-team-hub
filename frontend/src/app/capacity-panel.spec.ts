@@ -120,6 +120,32 @@ describe('CapacityPanel', () => {
     expect(player.querySelector('.level')?.textContent).toBe('Lv 3');
   });
 
+  it('keeps the plan and the warning while the event runs', async () => {
+    const el = await show(capacity);
+
+    expect(el.querySelector('.hint')?.textContent).toContain('Planned is the work left');
+    expect(el.textContent).toContain('3 h planned');
+    expect(el.querySelectorAll('li.overloaded')).toHaveLength(1);
+    expect(el.textContent).toContain('Overloaded by 2.5 h');
+  });
+
+  it('shows only the spent hours, without a warning, once the event has ended', async () => {
+    const fixture = TestBed.createComponent(CapacityPanel);
+    fixture.componentRef.setInput('capacity', capacity);
+    fixture.componentRef.setInput('ended', true);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const [team, jax] = el.querySelectorAll('li');
+
+    expect(el.querySelector('.hint')?.textContent).toBe(
+      'The event has ended: this is the time the team spent.',
+    );
+    expect(team.textContent).toContain('8.5 h spent');
+    expect(jax.textContent).toContain('5.5 h spent');
+    expect(el.textContent).not.toMatch(/Overloaded|⚠|planned|left/i);
+    expect(el.querySelector('.overloaded, .bar, .empty')).toBeNull();
+  });
+
   it('lets a long name without spaces wrap', async () => {
     const el = await show(capacity);
 
