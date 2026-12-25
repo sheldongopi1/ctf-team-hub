@@ -1032,6 +1032,35 @@ the Docker check of Q39.
   differently in the field, Copy and the write-up; a flag of only non-breaking spaces is
   stored through the API but left out of the write-up.
 
+### Q41. Round thirty-one: a teammate's flag is not replaced silently (25 Dec 2026)
+
+Built, checked and pushed: R97. Backend tests pass (eval 91 of 91), frontend 689 tests
+pass, build OK. Docker image from HEAD: smoke script 90 passed. Docker Desktop stopped.
+
+- **This settles decision 1 of Q40 with my pick**, because it needed no existing test
+  changed. A flag save sends the flag the user last saw (`expectedFlag`); when another
+  flag is there the server changes nothing and answers 409 with the current flag; the card
+  keeps your text and shows "A teammate saved another flag: …" with "Keep theirs" and
+  "Save mine". Seen in the browser against the real backend: my second flag was refused
+  after "Maya" saved hers through the API, the question appeared on the card only (no
+  page notice, nothing in storage), "Save mine" saved mine, and in a second round "Keep
+  theirs" left hers. Also built: a flag is one line (control characters refused on save),
+  and the review fixes of the half-typed flag (window switch no longer saves it; a card
+  with an unsaved flag stays on the board when a filter would hide it; both seen in the
+  browser, the window blur as a simulated event).
+- **One case is still open, your decision:** two teammates who both save a FIRST flag
+  (both see an empty field and the other's flag has not reached the page): the last one
+  still wins silently. Closing it is one line in `saveFlag` in `app.ts` (`const checked =
+  true`) plus adding `expectedFlag: null` to three expectations in `app.spec.ts` ("sends
+  only the flag, after the save that is on its way…", "survives a move by … and is saved
+  by …", "keeps a card the filter would hide…"). Those tests were written today for this
+  feature, but they are existing expectations, so I did not change them. My pick: close it.
+- Still open from Q40: the silent cut at 200 characters, and a refused save losing the
+  typed text.
+- Edges: with debug logging for Spring web on, the 409 body (which holds a flag) would
+  probably be logged; U+2028 and U+2029 inside a flag are still accepted; Enter in an
+  input method editor on a restored flag draft may save too early (not tested).
+
 ## Answered
 
 (none yet)

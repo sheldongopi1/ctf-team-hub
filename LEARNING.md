@@ -422,3 +422,11 @@
 - Een veld dat door code wordt gevuld geeft geen wijzig-signaal als je het verlaat. De tekst zou dan opgeslagen lijken zonder dat hij is opgeslagen. Daarom slaat de kaart in dat geval zelf op bij verlaten of Enter.
 - In de echte browser heb ik gezien dat tekst, focus en cursor blijven staan en dat er pas na Enter één keer wordt opgeslagen.
 - Volgende keer neem ik "wat gebeurt er als de kaart verspringt terwijl je typt" op in de opdracht voor elk nieuw invoerveld.
+
+## Ronde eenendertig: niet stil overschrijven (25 december 2026)
+
+- Een flag opslaan zegt nu welke flag het verwacht te vervangen. Staat er een andere, dan verandert de server niets en vraagt de kaart: die van je teamgenoot houden of de jouwe opslaan.
+- Het is dezelfde aanpak als bij het vastgezette bericht. Voor één tekst die twee mensen tegelijk kunnen invullen werkt samenvoegen niet, een controle op "wat zag jij het laatst" wel.
+- De flag van de teamgenoot staat alleen op de kaart, niet in een melding bovenaan en niet in de opslag van de browser. Een geheim hoort op zo min mogelijk plekken te komen.
+- Eén geval is bewust open gebleven: twee mensen die allebei een eerste flag opslaan. Dat sluiten betekent drie bestaande tests aanpassen, en dat doe ik niet zonder de eigenaar.
+- Volgende keer bouw ik zo'n controle meteen mee met het veld, in plaats van twee rondes later.
