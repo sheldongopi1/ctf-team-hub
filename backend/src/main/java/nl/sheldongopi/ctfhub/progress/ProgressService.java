@@ -45,20 +45,24 @@ public class ProgressService {
         Instant last = now.isBefore(event.start()) ? event.start() : now.isAfter(event.end()) ? event.end() : now;
         List<Point> points = new ArrayList<>();
         for (Instant t = event.start(); t.isBefore(last); t = t.plus(Duration.ofHours(1))) {
-            points.add(pointAt(t, challenges, totalByCategory));
+            points.add(pointAt(t, t, challenges, totalByCategory));
         }
-        points.add(pointAt(last, challenges, totalByCategory));
+        // The last point of an ended event is its result, so it also counts what was marked solved
+        // afterwards: teams tidy the board later, and the score counts those solves too.
+        Instant countedUntil = now.isAfter(event.end()) ? Instant.MAX : last;
+        points.add(pointAt(last, countedUntil, challenges, totalByCategory));
 
         int totalPoints = totalByCategory.values().stream().mapToInt(Integer::intValue).sum();
         return new Progress(event.start(), event.end(), totalPoints, totalByCategory, points);
     }
 
-    private static Point pointAt(Instant time, List<Challenge> challenges, Map<Category, Integer> totalByCategory) {
+    private static Point pointAt(Instant time, Instant countedUntil, List<Challenge> challenges,
+            Map<Category, Integer> totalByCategory) {
         Map<Category, Integer> solved = new EnumMap<>(Category.class);
         // Start every category of the event at zero, so each one has a value at each moment.
         totalByCategory.keySet().forEach(category -> solved.put(category, 0));
         for (Challenge c : challenges) {
-            if (c.solvedAt() != null && !c.solvedAt().isAfter(time)) {
+            if (c.solvedAt() != null && !c.solvedAt().isAfter(countedUntil)) {
                 solved.merge(c.category(), c.points(), Integer::sum);
             }
         }

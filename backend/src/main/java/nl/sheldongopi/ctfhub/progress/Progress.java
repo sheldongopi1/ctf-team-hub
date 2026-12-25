@@ -12,7 +12,8 @@ import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
  *
  * @param totalPoints     all points in the event; the target line of the chart
  * @param totalByCategory the same per category, only for categories that have challenges
- * @param points          one sample at the start, one per full hour and one at "now" (or the end)
+ * @param points          one sample at the start, one per full hour and one at "now" (or the end);
+ *                        once the event has ended, the last one also counts later solves
  */
 public record Progress(Instant start, Instant end, int totalPoints, Map<Category, Integer> totalByCategory,
         List<Point> points) {

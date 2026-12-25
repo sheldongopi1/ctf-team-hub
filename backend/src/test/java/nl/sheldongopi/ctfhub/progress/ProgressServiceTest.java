@@ -74,6 +74,24 @@ class ProgressServiceTest {
     }
 
     @Test
+    void theEndPointOfAnEndedEventAlsoCountsWhatWasMarkedSolvedLater() {
+        var progress = ProgressService.calculate(EVENT,
+                List.of(solved(WEB, 100, 30), solved(CRYPTO, 200, 60 * 30)), at(60 * 48));
+
+        assertThat(progress.points()).extracting(Point::solvedPoints).containsExactly(0, 100, 100, 100, 300);
+        assertThat(progress.points().get(3).solvedByCategory()).isEqualTo(Map.of(WEB, 100, CRYPTO, 0));
+        assertThat(progress.points().getLast().time()).isEqualTo(EVENT.end());
+        assertThat(progress.points().getLast().solvedByCategory()).isEqualTo(Map.of(WEB, 100, CRYPTO, 200));
+    }
+
+    @Test
+    void aSolveDatedBeforeTheStartCountsFromTheFirstPoint() {
+        var progress = ProgressService.calculate(EVENT, List.of(solved(WEB, 100, -60)), at(60));
+
+        assertThat(progress.points()).extracting(Point::solvedPoints).containsExactly(100, 100);
+    }
+
+    @Test
     void beforeTheEventThereIsOnlyTheStartPoint() {
         var progress = ProgressService.calculate(EVENT, List.of(open(WEB, 100)), at(-120));
 

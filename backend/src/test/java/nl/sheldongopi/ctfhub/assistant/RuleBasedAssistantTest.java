@@ -82,6 +82,18 @@ class RuleBasedAssistantTest {
     }
 
     @Test
+    void aSolveMarkedAfterTheEventCountsInItsScoreAndMilestones() {
+        var open = hub.store.challenges(PAST_EVENT_ID).stream().filter(c -> c.status() != Status.SOLVED).findFirst()
+                .orElseThrow();
+        hub.store.update(open.id(), new ChallengeUpdate(Status.SOLVED, "Maya", 1, false));
+
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "How many points do we have?").text())
+                .startsWith("The team has 650 of 650 points (100%).");
+        assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "Which milestones have we reached?").text())
+                .contains("That is every milestone.");
+    }
+
+    @Test
     void timeLeftUsesTheClock() {
         assertThat(ask("How much time is left?").text()).isEqualTo("The event ends in 13 h 30 min.");
         assertThat(hub.ruleBased.ask(PAST_EVENT_ID, "how much time is left").text()).isEqualTo("The event has ended.");
