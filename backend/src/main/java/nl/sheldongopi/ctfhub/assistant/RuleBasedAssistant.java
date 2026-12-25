@@ -141,6 +141,13 @@ public class RuleBasedAssistant implements Assistant {
     private static final DateTimeFormatter LOG_TIME = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH);
     static final String SAY_WHO_YOU_ARE = "Set \"I am\" at the top of the page, then ask again.";
 
+    // Questions about the solves of one day, matched as a whole question after the day word is taken out.
+    private static final Pattern TEAM_SOLVES = whole("(?:(?:what|(?:which|how many)"
+            + "(?: (?:web|crypto|pwn|binary exploitation|rev|reversing|forensics|misc))? challenges)"
+            + " (?:(?:is|are|was|were|got|has been|have been) (?:solved|finished|completed)"
+            + "|(?:did|have|has) (?:we|the team) (?:solved?|finish(?:ed)?|completed?))"
+            + "|(?:did|have|has) (?:we|the team) solved? (?:anything|something|any challenges?))");
+
     /** Words that stand where a name can stand but mean no particular player. */
     private static final Set<String> NO_PLAYER = Set.of("anyone", "anybody", "someone", "somebody", "everyone",
             "everybody", "nobody", "who", "we", "you", "i", "it", "he", "she", "they", "team", "been", "that", "this");
@@ -179,15 +186,17 @@ public class RuleBasedAssistant implements Assistant {
         String words = " " + question.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim() + " ";
         Optional<Challenge> about = clearlyNamed(eventId, words);
         // Not in a name: "All Your Base" does not ask for everything.
-        boolean all = has(without(about, words), " all ", " every ", " everything ", " full ");
+        Listing all = new Listing(has(without(about, words), " all ", " every ", " everything ", " full "));
         // A closing "show all" is cut off, so questions that must match as a whole still do.
         String q = SHOW_ALL.matcher(words).replaceFirst(" ");
         // Timers first: they say what happens now, where the rules below only know who is assigned.
         return fromLog(eventId, q, asker, local, data)
+                // Before the rules below, which know no days and would list every solve.
+                .or(() -> solvesOfDay(eventId, without(about, q), asker, local, all, data))
                 .or(() -> fromTimers(eventId, q, asker, all, data))
                 .or(() -> asker == null ? Optional.empty() : aboutAsker(q, asker, all, data))
                 .or(() -> answer(eventId, q, about, all, data))
-                .map(text -> new Answer(text, data.used(), NAME))
+                .map(text -> new Answer(text, data.used(), NAME, all.cut))
                 // An unknown question is not based on any data, so it lists no sources. A personal
                 // question that no rule can answer for the whole team needs to know who asks.
                 .orElseGet(() -> new Answer(isPersonal(q) ? SAY_WHO_YOU_ARE : HELP, List.of(), NAME));
@@ -353,8 +362,69 @@ public class RuleBasedAssistant implements Assistant {
         return zone.normalized().equals(ZoneOffset.UTC) ? "UTC" : zone.getId();
     }
 
+    /**
+     * The solves of "today" or "yesterday" in the reader's zone, for the team or one player; nothing
+     * for any other question.
+     *
+     * @param q with a clearly named challenge masked, so a day word in its name does not count
+     */
+    private Optional<String> solvesOfDay(long eventId, String q, String asker, ZoneId zone, Listing all,
+            Session data) {
+        boolean today = q.contains(" today ");
+        // Neither word, or both: there is no single day to filter on.
+        if (today == q.contains(" yesterday ")) {
+            return Optional.empty();
+        }
+        String day = today ? "today" : "yesterday";
+        String rest = q.replaceFirst(" " + day + " ", " ");
+        LocalDate date = LocalDate.ofInstant(clock.instant(), zone).minusDays(today ? 0 : 1);
+        Predicate<Challenge> solvedThen = c -> c.status() == SOLVED && c.solvedAt() != null
+                && LocalDate.ofInstant(c.solvedAt(), zone).equals(date);
+        if (TEAM_SOLVES.matcher(rest.trim()).matches()) {
+            return Optional.of(teamSolves(data.getChallenges(), solvedThen, categoryIn(rest), day, all));
+        }
+        if (MY_SOLVES.matcher(rest.trim()).matches() && !rest.endsWith(" have ")) {
+            return Optional.of(asker == null ? SAY_WHO_YOU_ARE
+                    : playerSolves(asker, data.getChallenges(), solvedThen, day, all));
+        }
+        // "How many points does Maya have" asks for a total, not for the solves of a day.
+        return Stream.of(SOLVES, POINTS)
+                .flatMap(shape -> askedName(shape, rest).stream())
+                .filter(asked -> !rest.endsWith(" have "))
+                .flatMap(asked -> playerNamed(eventId, asked).stream())
+                .findFirst()
+                .map(name -> playerSolves(name, data.getChallenges(), solvedThen, day, all));
+    }
+
+    private static String teamSolves(List<Challenge> challenges, Predicate<Challenge> solvedThen,
+            Optional<Category> category, String day, Listing all) {
+        List<Challenge> solved = challenges.stream()
+                .filter(solvedThen.and(c -> category.isEmpty() || c.category() == category.get()))
+                .sorted(MOST_POINTS)
+                .toList();
+        String scope = scope(category);
+        if (solved.isEmpty()) {
+            return "Nothing was solved " + day + ".";
+        }
+        String count = solved.size() == 1 ? "1 " + scope + "challenge was"
+                : solved.size() + " " + scope + "challenges were";
+        return count + " solved " + day + ":\n" + lines(solved, all);
+    }
+
+    private static String playerSolves(String player, List<Challenge> challenges, Predicate<Challenge> solvedThen,
+            String day, Listing all) {
+        List<Challenge> solved = challenges.stream()
+                .filter(solvedThen.and(c -> player.equals(c.assignee()))).toList();
+        if (solved.isEmpty()) {
+            return player + " solved nothing " + day + ".";
+        }
+        return "%s solved %s %s for %d points:\n%s".formatted(player,
+                solved.size() == 1 ? "1 challenge" : solved.size() + " challenges", day,
+                solved.stream().mapToInt(Challenge::points).sum(), solveLines(solved, all));
+    }
+
     /** The answer to a personal question, or nothing when the question is not one. */
-    private Optional<String> aboutAsker(String q, String asker, boolean all, Session data) {
+    private Optional<String> aboutAsker(String q, String asker, Listing all, Session data) {
         if (MY_NEXT.matcher(q.trim()).matches()) {
             return Optional.of(planForAsker(asker, data, all));
         }
@@ -371,7 +441,7 @@ public class RuleBasedAssistant implements Assistant {
      * Without a matching timer only a question about "now" (or about everybody) is answered here,
      * so a team that does not use timers keeps getting the answers from the board.
      */
-    private Optional<String> fromTimers(long eventId, String q, String asker, boolean all, Session data) {
+    private Optional<String> fromTimers(long eventId, String q, String asker, Listing all, Session data) {
         String asked = q.trim();
         boolean now = asked.endsWith(" now");
         boolean everybody = EVERYBODY.matcher(asked).matches();
@@ -397,7 +467,7 @@ public class RuleBasedAssistant implements Assistant {
 
     /** @param otherwise the answer without a matching timer, or null to leave the question to the other rules */
     private Optional<String> running(long eventId, Session data, Predicate<RunningTimer> wanted,
-            Supplier<String> otherwise, boolean all) {
+            Supplier<String> otherwise, Listing all) {
         // Looked up outside this answer's session, so an unused lookup is not listed as a source.
         if (otherwise == null && api.forEvent(eventId).getTimers().stream().noneMatch(wanted)) {
             return Optional.empty();
@@ -412,7 +482,7 @@ public class RuleBasedAssistant implements Assistant {
                 duration(Duration.ofMinutes(t.minutes()))), all));
     }
 
-    private static String assigned(List<Challenge> challenges, boolean all) {
+    private static String assigned(List<Challenge> challenges, Listing all) {
         List<Challenge> busy = challenges.stream()
                 .filter(c -> c.status() == IN_PROGRESS && c.assignee() != null).toList();
         if (busy.isEmpty()) {
@@ -445,7 +515,7 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     /** The first rule that matches wins, so the order below matters. */
-    private Optional<String> answer(long eventId, String question, Optional<Challenge> about, boolean all,
+    private Optional<String> answer(long eventId, String question, Optional<Challenge> about, Listing all,
             Session data) {
         String q = without(about, question);
         Optional<Category> category = categoryIn(q);
@@ -588,7 +658,7 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     /** An answer about one named player, or nothing when the question is not of that kind or the player unknown. */
-    private Optional<String> aboutPlayer(long eventId, String q, boolean all, Session data) {
+    private Optional<String> aboutPlayer(long eventId, String q, Listing all, Session data) {
         for (Pattern shape : PLAYER_QUESTIONS) {
             Optional<String> player = askedName(shape, q).flatMap(asked -> playerNamed(eventId, asked));
             if (player.isPresent()) {
@@ -615,7 +685,7 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     /** The answer to a question of the given shape about a player who is known to exist. */
-    private String playerAnswer(Pattern shape, String name, boolean all, Session data) {
+    private String playerAnswer(Pattern shape, String name, Listing all, Session data) {
         if (shape == TIME || shape == OVERLOAD) {
             // The player can be removed between the look-up of the name and this one.
             Line line = data.getCapacity().players().stream().filter(l -> l.name().equals(name)).findFirst()
@@ -653,7 +723,7 @@ public class RuleBasedAssistant implements Assistant {
                         hours(line.plannedHours()), hours(line.remainingHours()));
     }
 
-    private static String solvedBy(String player, List<Challenge> challenges, boolean all) {
+    private static String solvedBy(String player, List<Challenge> challenges, Listing all) {
         List<Challenge> solved = challenges.stream()
                 .filter(c -> c.status() == SOLVED && player.equals(c.assignee())).toList();
         if (solved.isEmpty()) {
@@ -661,13 +731,16 @@ public class RuleBasedAssistant implements Assistant {
         }
         return "%s solved %s for %d points:\n%s".formatted(player,
                 solved.size() == 1 ? "1 challenge" : solved.size() + " challenges",
-                solved.stream().mapToInt(Challenge::points).sum(),
-                listed(usefulFirst(solved, MOST_POINTS),
-                        c -> "- %s (%s, %d points)".formatted(c.name(), c.category(), c.points()), all));
+                solved.stream().mapToInt(Challenge::points).sum(), solveLines(solved, all));
+    }
+
+    private static String solveLines(List<Challenge> solved, Listing all) {
+        return listed(usefulFirst(solved, MOST_POINTS),
+                c -> "- %s (%s, %d points)".formatted(c.name(), c.category(), c.points()), all);
     }
 
     /** Compares solved work with its estimate, and warns about unsolved work that is already over. */
-    private static String estimates(List<Challenge> challenges, String scope, boolean all) {
+    private static String estimates(List<Challenge> challenges, String scope, Listing all) {
         List<Challenge> solved = challenges.stream().filter(c -> c.status() == SOLVED).toList();
         List<Challenge> late = solved.stream().filter(c -> c.hoursSpent() > c.estimateHours()).toList();
         List<Challenge> running = challenges.stream()
@@ -687,7 +760,7 @@ public class RuleBasedAssistant implements Assistant {
         return text + "\nNot solved and already over estimate" + count + ":\n" + overEstimate(running, all);
     }
 
-    private static String overEstimate(List<Challenge> challenges, boolean all) {
+    private static String overEstimate(List<Challenge> challenges, Listing all) {
         Comparator<Challenge> mostOver = Comparator.comparingDouble(c -> c.estimateHours() - c.hoursSpent());
         return listed(usefulFirst(challenges, mostOver.thenComparing(Challenge::name)),
                 c -> "- %s: %s spent, %s estimated".formatted(c.name(), hours(c.hoursSpent()),
@@ -696,7 +769,7 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     private static String notes(String q, Optional<Challenge> about, List<Challenge> challenges, Map<Long, String> notes,
-            Optional<Category> category, boolean all) {
+            Optional<Category> category, Listing all) {
         Optional<Challenge> named = about.or(() -> named(q, challenges));
         if (named.isPresent()) {
             String note = notes.get(named.get().id());
@@ -704,7 +777,7 @@ public class RuleBasedAssistant implements Assistant {
                     : "Note on %s:\n%s".formatted(named.get().name(), note);
         }
         // "The full note on Quantum Cat" asks for one note, so it must not list them all.
-        boolean everyNote = all && (category.isPresent() || !has(q, " on ", " for ", " of ", " about "));
+        boolean everyNote = all.asked && (category.isPresent() || !has(q, " on ", " for ", " of ", " about "));
         if (!everyNote && !has(q, "which", "have notes", "have a note", "any notes", "all notes", "all the notes")) {
             return "I do not know which challenge you mean. Use its full name, or ask which challenges have notes.";
         }
@@ -750,7 +823,7 @@ public class RuleBasedAssistant implements Assistant {
                 : activities.stream().limit(5).map(a -> "- " + a.text()).collect(Collectors.joining("\n"));
     }
 
-    private static String leaderboard(Game game, boolean all) {
+    private static String leaderboard(Game game, Listing all) {
         List<PlayerScore> scores = game.leaderboard();
         if (scores.isEmpty() || scores.getFirst().xp() == 0) {
             return "Nobody has XP yet. Solve a challenge to get on the leaderboard.";
@@ -764,7 +837,7 @@ public class RuleBasedAssistant implements Assistant {
                 all);
     }
 
-    private static String badges(String q, Game game, boolean all) {
+    private static String badges(String q, Game game, Listing all) {
         Optional<PlayerScore> player = longestIn(q, game.leaderboard().stream(), PlayerScore::name);
         if (player.isPresent()) {
             return badgesOf(player.get());
@@ -800,7 +873,7 @@ public class RuleBasedAssistant implements Assistant {
                 .orElse(done + "\nThat is every milestone.");
     }
 
-    private static String attention(List<AttentionItem> items, boolean all) {
+    private static String attention(List<AttentionItem> items, Listing all) {
         if (items.isEmpty()) {
             return "Nothing needs attention right now.";
         }
@@ -810,7 +883,7 @@ public class RuleBasedAssistant implements Assistant {
         return count + listed(usefulFirst(items, endingFirst), item -> "- " + item.text(), all);
     }
 
-    private static String plan(Session data, boolean all) {
+    private static String plan(Session data, Listing all) {
         Plan plan = data.getPlan();
         if (plan.suggestions().isEmpty() && plan.leftOver().isEmpty()) {
             return freeToTake(data) ? "The plan is empty: the event is not running."
@@ -846,7 +919,7 @@ public class RuleBasedAssistant implements Assistant {
                 .orElse("The plan has nothing for %s: the event is not running.".formatted(c.name()));
     }
 
-    private static String planFor(String player, Session data, boolean all) {
+    private static String planFor(String player, Session data, Listing all) {
         Capacity capacity = data.getCapacity();
         Plan plan = data.getPlan();
         List<String> suggested = plan.suggestions().stream().filter(s -> s.player().equals(player))
@@ -861,7 +934,7 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     /** As {@link #planFor}, but spoken to the player, so it is clear whom the answer is about. */
-    private static String planForAsker(String asker, Session data, boolean all) {
+    private static String planForAsker(String asker, Session data, Listing all) {
         Capacity capacity = data.getCapacity();
         Plan plan = data.getPlan();
         List<String> suggested = plan.suggestions().stream().filter(s -> s.player().equals(asker))
@@ -892,7 +965,7 @@ public class RuleBasedAssistant implements Assistant {
         return "%s: %s".formatted(l.challenge(), l.reason());
     }
 
-    private static String overloaded(Capacity capacity, boolean all) {
+    private static String overloaded(Capacity capacity, Listing all) {
         List<Line> lines = capacity.players().stream().filter(Line::overloaded).toList();
         if (lines.isEmpty()) {
             return "Nobody is overloaded.";
@@ -911,7 +984,7 @@ public class RuleBasedAssistant implements Assistant {
                 hours(l.remainingHours()));
     }
 
-    private static String capacity(Capacity capacity, boolean all) {
+    private static String capacity(Capacity capacity, Listing all) {
         List<Line> free = byFreeHours(capacity).stream().filter(l -> freeHours(l) > 0).toList();
         String overloaded = capacity.players().stream().filter(Line::overloaded).map(Line::name)
                 .collect(Collectors.joining(", "));
@@ -992,7 +1065,7 @@ public class RuleBasedAssistant implements Assistant {
         return text.toString();
     }
 
-    private static String workingOn(String q, List<Challenge> challenges, String scope, boolean all) {
+    private static String workingOn(String q, List<Challenge> challenges, String scope, Listing all) {
         Optional<String> player = longestIn(q, challenges.stream().map(Challenge::assignee).filter(Objects::nonNull),
                 name -> name);
         return player.map(name -> unsolvedOf(name, challenges, scope, all))
@@ -1000,7 +1073,7 @@ public class RuleBasedAssistant implements Assistant {
                         all));
     }
 
-    private static String unsolvedOf(String player, List<Challenge> challenges, String scope, boolean all) {
+    private static String unsolvedOf(String player, List<Challenge> challenges, String scope, Listing all) {
         List<Challenge> mine = challenges.stream()
                 .filter(c -> player.equals(c.assignee()) && c.status() != SOLVED).toList();
         if (mine.isEmpty()) {
@@ -1011,7 +1084,7 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     private static String list(List<Challenge> challenges, Predicate<Challenge> wanted, String scope, String word,
-            boolean all) {
+            Listing all) {
         List<Challenge> matches = challenges.stream().filter(wanted)
                 .sorted(Comparator.comparingInt(Challenge::points).reversed().thenComparing(Challenge::name))
                 .toList();
@@ -1022,15 +1095,26 @@ public class RuleBasedAssistant implements Assistant {
         return count + word + ":\n" + lines(matches, all);
     }
 
-    private static String lines(List<Challenge> challenges, boolean all) {
+    private static String lines(List<Challenge> challenges, Listing all) {
         return listed(challenges, c -> "- %s (%s, %d points, %s), %s, %s spent".formatted(c.name(), c.category(),
                 c.points(), label(c.status()), c.assignee() == null ? "nobody yet" : c.assignee(),
                 hours(c.hoursSpent())), all);
     }
 
+    /** What one question wants of its lists, and whether one of them was cut. */
+    private static final class Listing {
+        private final boolean asked;
+        private boolean cut;
+
+        Listing(boolean all) {
+            asked = all;
+        }
+    }
+
     /** Every list goes through here: one line per item, cut after {@link #MAX_ITEMS} unless all are asked for. */
-    private static <T> String listed(List<T> items, Function<T, String> line, boolean all) {
-        int more = all ? 0 : Math.max(0, items.size() - MAX_ITEMS);
+    private static <T> String listed(List<T> items, Function<T, String> line, Listing all) {
+        int more = all.asked ? 0 : Math.max(0, items.size() - MAX_ITEMS);
+        all.cut |= more > 0;
         String text = items.stream().limit(items.size() - more).map(line).collect(Collectors.joining("\n"));
         return more == 0 ? text
                 : text + "\n…and %d more. Ask again with \"show all\" to see every one.".formatted(more);

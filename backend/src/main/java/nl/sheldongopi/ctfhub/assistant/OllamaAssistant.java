@@ -112,6 +112,7 @@ public class OllamaAssistant implements Assistant {
     private Answer fallBack(long eventId, String question, String asker, ZoneId zone, Exception cause) {
         log.warn("Ollama did not answer, using the rule-based assistant: {}", cause.toString());
         Answer answer = fallback.ask(eventId, question, asker, zone);
-        return new Answer(answer.text(), answer.sources(), answer.adapter() + " (Ollama did not answer)");
+        return new Answer(answer.text(), answer.sources(), answer.adapter() + " (Ollama did not answer)",
+                answer.cut());
     }
 }

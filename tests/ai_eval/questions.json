@@ -174,5 +174,11 @@
   { "id": "me-badges", "eventId": 1, "asker": "Maya", "question": "Which badges do I have?",
     "mustContain": ["First Blood"], "mustNotContain": ["Speedrunner"] },
   { "id": "solved-passive", "eventId": 1, "question": "What has been solved?",
-    "mustContain": ["4 challenges are solved"] }
+    "mustContain": ["4 challenges are solved"] },
+  { "id": "solved-today", "eventId": 1, "question": "What did we solve today?",
+    "mustContain": ["4 challenges were solved today", "Packet Soup"] },
+  { "id": "solved-yesterday", "eventId": 1, "question": "What was solved yesterday?",
+    "mustContain": ["Nothing was solved yesterday"], "mustNotContain": ["Packet Soup"] },
+  { "id": "player-solved-today", "eventId": 1, "question": "What did Maya solve today?",
+    "mustContain": ["Maya solved 1 challenge today", "Sanity Check"], "mustNotContain": ["Packet Soup"] }
 ]
