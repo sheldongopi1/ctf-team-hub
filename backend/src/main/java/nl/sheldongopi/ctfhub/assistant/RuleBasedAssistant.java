@@ -204,7 +204,7 @@ public class RuleBasedAssistant implements Assistant {
                 // Before the rules below, which know no days and would list every solve.
                 .or(() -> solvesOfDay(eventId, without(about, q), asker, local, all, data))
                 .or(() -> fromTimers(eventId, q, asker, all, data))
-                .or(() -> asker == null ? Optional.empty() : aboutAsker(q, asker, all, data))
+                .or(() -> asker == null ? Optional.empty() : aboutAsker(eventId, q, asker, all, data))
                 // Before the rules below, where "how are we doing" is the score and " end " the time left.
                 .or(() -> ON_TRACK.matcher(q.trim()).matches() ? Optional.of(onTrack(data)) : Optional.empty())
                 .or(() -> answer(eventId, q, about, all, data))
@@ -436,7 +436,7 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     /** The answer to a personal question, or nothing when the question is not one. */
-    private Optional<String> aboutAsker(String q, String asker, Listing all, Session data) {
+    private Optional<String> aboutAsker(long eventId, String q, String asker, Listing all, Session data) {
         if (MY_NEXT.matcher(q.trim()).matches()) {
             return Optional.of(planForAsker(asker, data, all));
         }
@@ -445,7 +445,7 @@ public class RuleBasedAssistant implements Assistant {
                     .map(RuleBasedAssistant::badgesOf);
         }
         return LIKE.entrySet().stream().filter(e -> e.getKey().matcher(q.trim()).matches()).findFirst()
-                .map(e -> playerAnswer(e.getValue(), asker, all, data));
+                .map(e -> playerAnswer(eventId, e.getValue(), asker, all, data));
     }
 
     /**
@@ -543,7 +543,13 @@ public class RuleBasedAssistant implements Assistant {
         }
         // Early, so "anything that needs attention before the end?" is not taken for a time question.
         if (has(q, "attention", "should we look at", "should i look at", " any problem")) {
-            return Optional.of(attention(data.getAttention(), all));
+            List<AttentionItem> items = data.getAttention();
+            // Before the start the hub checks nothing, so "nothing needs attention" would be a judgement never made.
+            if (items.isEmpty() && notStarted(eventId)) {
+                data.getProgress();
+                return Optional.of("The event has not started yet, so nothing is checked.");
+            }
+            return Optional.of(attention(items, all));
         }
         if (has(q, "badge", "achievement")) {
             return Optional.of(badges(q, data.getGame(), all));
@@ -559,11 +565,16 @@ public class RuleBasedAssistant implements Assistant {
             return Optional.of("I do not know which player you mean. Use their name as it is on the board.");
         }
         if (has(q, "overload", "overbook", "too much", "over capacity")) {
-            return Optional.of(overloaded(data.getCapacity(), all));
+            Capacity capacity = data.getCapacity();
+            // "Nobody is overloaded" stays true after the end; work that no longer fits is no longer planned.
+            return Optional.of(capacity.players().stream().anyMatch(Line::overloaded) && ended(eventId, data)
+                    ? "The event has ended, so nobody is overloaded."
+                    : overloaded(capacity, all));
         }
         if (has(q, "capacity", " room ", " free ", "who has time", "who still has", "hours left", "anyone have time",
                 "anybody have time", "someone have time", "somebody have time")) {
-            return Optional.of(capacity(data.getCapacity(), all));
+            return Optional.of(ended(eventId, data) ? "The event has ended, so nobody has capacity to take anything on."
+                    : capacity(data.getCapacity(), all));
         }
         // With a challenge in the question, its points, hours and status are asked and not those of the event.
         if (about.isEmpty()) {
@@ -620,6 +631,10 @@ public class RuleBasedAssistant implements Assistant {
             return Optional.of("I do not know which challenge you mean. Use its full name, or ask who is working on what.");
         }
         if (has(q, " next ", "pick", "recommend", "priorit", "suggest", "should we")) {
+            // Without open challenges the usual answer is still true after the end.
+            if (challenges.stream().anyMatch(c -> c.status() == OPEN) && ended(eventId, data)) {
+                return Optional.of("The event has ended, so there is nothing left to pick.");
+            }
             return Optional.of(pickNext(challenges, scope, data.getCapacity()));
         }
         if (has(q, "longer than", "than estimat", "over estimate", "our estimat", "underestimat")) {
@@ -664,9 +679,25 @@ public class RuleBasedAssistant implements Assistant {
         // Last, so it never takes a question away from a more specific rule.
         if (has(q, "summary", "summari", "recap", "how did the event", "how did the ctf", "how did it go",
                 "how did we do")) {
-            return Optional.of(summary(data.getProgress(), data.getChallenges()));
+            // Nothing to look back on yet.
+            return Optional.of(notStarted(eventId) ? timeLeft(data.getProgress(), false)
+                    : summary(data.getProgress(), data.getChallenges()));
         }
         return Optional.empty();
+    }
+
+    private boolean notStarted(long eventId) {
+        // Looked up outside the answer's session, so it is only a source when the answer uses it.
+        return clock.instant().isBefore(api.forEvent(eventId).getProgress().start());
+    }
+
+    /** True adds the progress to the sources, because then the answer rests on it. */
+    private boolean ended(long eventId, Session data) {
+        boolean ended = !clock.instant().isBefore(api.forEvent(eventId).getProgress().end());
+        if (ended) {
+            data.getProgress();
+        }
+        return ended;
     }
 
     /** An answer about one named player, or nothing when the question is not of that kind or the player unknown. */
@@ -674,7 +705,7 @@ public class RuleBasedAssistant implements Assistant {
         for (Pattern shape : PLAYER_QUESTIONS) {
             Optional<String> player = askedName(shape, q).flatMap(asked -> playerNamed(eventId, asked));
             if (player.isPresent()) {
-                return Optional.of(playerAnswer(shape, player.get(), all, data));
+                return Optional.of(playerAnswer(eventId, shape, player.get(), all, data));
             }
         }
         return Optional.empty();
@@ -697,7 +728,12 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     /** The answer to a question of the given shape about a player who is known to exist. */
-    private String playerAnswer(Pattern shape, String name, Listing all, Session data) {
+    private String playerAnswer(long eventId, Pattern shape, String name, Listing all, Session data) {
+        // Hours that were never spent are not time anybody still has.
+        if ((shape == TIME || shape == OVERLOAD) && ended(eventId, data)) {
+            return "The event has ended, so %s %s.".formatted(name,
+                    shape == TIME ? "has no time left in it" : "is not overloaded");
+        }
         if (shape == TIME || shape == OVERLOAD) {
             // The player can be removed between the look-up of the name and this one.
             Line line = data.getCapacity().players().stream().filter(l -> l.name().equals(name)).findFirst()

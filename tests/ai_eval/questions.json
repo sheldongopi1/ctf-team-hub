@@ -190,5 +190,9 @@
   { "id": "on-track-end-on", "eventId": 1, "question": "What will we end on?",
     "mustContain": ["1371"], "mustNotContain": ["13 h 30 min"] },
   { "id": "past-on-track", "eventId": 2, "question": "Are we on track?",
-    "mustContain": ["ended", "350", "650"], "mustNotContain": ["At this pace"] }
+    "mustContain": ["ended", "350", "650"], "mustNotContain": ["At this pace"] },
+  { "id": "past-capacity", "eventId": 2, "question": "Who still has capacity?",
+    "mustContain": ["ended"], "mustNotContain": ["still have capacity"] },
+  { "id": "past-player-hours", "eventId": 2, "question": "How many hours does Noor have left?",
+    "mustContain": ["ended", "Noor"], "mustNotContain": ["free"] }
 ]
