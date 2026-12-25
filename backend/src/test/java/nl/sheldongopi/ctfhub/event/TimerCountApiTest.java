@@ -71,6 +71,16 @@ class TimerCountApiTest {
     }
 
     @Test
+    void aLimitThatIsNoNumberIsRefusedAndNotReadAsNoLimit() throws Exception {
+        start(5, Duration.ofHours(2));
+
+        stop(5, "count=true&maxHours=NaN").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Check the value of \"maxHours\"."));
+
+        mvc.perform(get("/api/events/1/timers")).andExpect(jsonPath("$['5']").exists());
+    }
+
+    @Test
     void refusalsAreFriendly() throws Exception {
         start(10, Duration.ofHours(1));
 

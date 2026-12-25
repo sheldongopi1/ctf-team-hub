@@ -151,6 +151,19 @@ class HoursAndSavesTest {
     }
 
     @Test
+    void aPatchOfBoardAndDetailsIsOneWrite() throws IOException {
+        EventStore store = new EventStore(CLOCK, file().toString());
+        store.setAvailableHours("Maya", 7);
+        String before = Files.readString(file());
+
+        store.patch(BABY_RSA, patch("{\"status\":\"STUCK\",\"points\":250}"));
+
+        // Two writes would leave a half applied patch here, and the version before it would be gone.
+        assertThat(backup()).hasContent(before);
+        assertThat(new EventStore(CLOCK, file().toString()).exportState()).isEqualTo(store.exportState());
+    }
+
+    @Test
     void afterAFailedSaveANoOpTriesAgain() throws IOException {
         EventStore store = new EventStore(CLOCK, file().toString());
         store.setAvailableHours("Maya", 7);

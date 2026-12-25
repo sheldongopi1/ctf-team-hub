@@ -665,12 +665,17 @@ public class EventStore {
      * @param maxHours a timer that ran longer is refused; null for no limit
      * @return the challenge and what was added (0 when no timer ran), or empty when it does not exist
      * @throws TimerTooLongException    when the timer ran longer than maxHours; it keeps running
-     * @throws IllegalArgumentException when the result breaks a board rule; the timer keeps running
+     * @throws IllegalArgumentException when the result breaks a board rule or maxHours is not a number;
+     *                                  the timer keeps running
      */
     public synchronized Optional<StoppedTimer> countTimer(long challengeId, boolean solve, Double maxHours) {
         Challenge current = challenges.get(challengeId);
         if (current == null) {
             return Optional.empty();
+        }
+        // Every comparison with NaN is false, so it would count as no limit at all.
+        if (maxHours != null && maxHours.isNaN()) {
+            throw new IllegalArgumentException(ApiErrors.fieldText("timer", "maxHours"));
         }
         Timer timer = timers.get(challengeId);
         if (timer == null && !solve) {
@@ -684,6 +689,7 @@ public class EventStore {
         }
         Challenge updated = save(current, new ChallengeUpdate(solve ? SOLVED : current.status(), current.assignee(),
                 current.hoursSpent(), current.firstBlood()), true);
+        changed();
         return Optional.of(new StoppedTimer(updated, twoDecimals(updated.hoursSpent() - current.hoursSpent())));
     }
 
@@ -1037,11 +1043,20 @@ public class EventStore {
      * @throws IllegalArgumentException when the update breaks a board rule
      */
     public synchronized Optional<Challenge> update(long challengeId, ChallengeUpdate update) {
-        return Optional.ofNullable(challenges.get(challengeId))
-                .map(current -> save(current, update, update.status() == Status.SOLVED));
+        Challenge current = challenges.get(challengeId);
+        if (current == null) {
+            return Optional.empty();
+        }
+        Challenge updated = save(current, update, update.status() == Status.SOLVED);
+        changed();
+        return Optional.of(updated);
     }
 
-    /** @param endsTimer whether a running timer stops here, with its time added to the hours of the update */
+    /**
+     * Puts the update on the board and logs it; writing the state file is up to the caller.
+     *
+     * @param endsTimer whether a running timer stops here, with its time added to the hours of the update
+     */
     private Challenge save(Challenge current, ChallengeUpdate asked, boolean endsTimer) {
         long challengeId = current.id();
         Instant now = clock.instant();
@@ -1057,12 +1072,11 @@ public class EventStore {
         checkUpdate(update, keepsSolver ? List.of(new Player(update.assignee(), 0)) : players);
         Challenge updated = current.apply(update, now);
         challenges.put(challengeId, updated);
-        // Before the save to the file, which must never hold both the added time and the timer.
+        // In the same step, because the file must never hold both the added time and the timer.
         if (endsTimer) {
             timers.remove(challengeId);
         }
         logChanges(current, updated, now);
-        changed();
         return updated;
     }
 
@@ -1084,9 +1098,15 @@ public class EventStore {
             checkFields("challengeDetails", details);
         }
         if (patch.changesBoard()) {
-            update(challengeId, patch.on(current));
+            ChallengeUpdate update = patch.on(current);
+            save(current, update, update.status() == Status.SOLVED);
         }
-        return patch.changesDetails() ? edit(challengeId, details) : Optional.of(challenges.get(challengeId));
+        if (patch.changesDetails()) {
+            return edit(challengeId, details);
+        }
+        // Only here: edit writes the file too, and two writes would put a half applied patch in the backup.
+        changed();
+        return Optional.of(challenges.get(challengeId));
     }
 
     /** Works out what an update meant for the team; a change of only the hours is not news. */
