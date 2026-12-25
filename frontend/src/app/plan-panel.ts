@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { Plan } from './hub.service';
 
 /** Who could take which open challenge, as the backend suggests it. */
@@ -8,6 +8,17 @@ import { Plan } from './hub.service';
   templateUrl: './plan-panel.html',
 })
 export class PlanPanel {
+  /** A full board would otherwise make these lists longer than the rest of the page. */
+  protected readonly limit = 5;
+  // Kept here, so a refresh of the plan leaves an open list open. Changing event makes a new panel.
+  protected readonly allSuggestions = signal(false);
+  protected readonly allLeftOver = signal(false);
+  // The count matters once some are folded away.
+  protected readonly leftOverTitle = computed(() => {
+    const count = this.plan().leftOver.length;
+    return count > this.limit ? `Left over (${count})` : 'Left over';
+  });
+
   readonly plan = input.required<Plan>();
   readonly assign = output<{ challengeId: number; player: string }>();
 }

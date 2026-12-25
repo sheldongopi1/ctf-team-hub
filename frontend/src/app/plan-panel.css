@@ -51,6 +51,10 @@ button {
   flex-shrink: 0;
 }
 
+.more {
+  margin-top: 0.5rem;
+}
+
 .empty {
   padding: 0.5rem 0;
   color: var(--muted);

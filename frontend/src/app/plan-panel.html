@@ -10,7 +10,10 @@
   }
   @if (plan().suggestions.length > 0) {
     <ol class="suggestions">
-      @for (item of plan().suggestions; track item.challengeId) {
+      @for (
+        item of allSuggestions() ? plan().suggestions : plan().suggestions.slice(0, limit);
+        track item.challengeId
+      ) {
         <li>
           <div>
             <p class="who">{{ item.challenge }} → {{ item.player }}</p>
@@ -26,11 +29,24 @@
         </li>
       }
     </ol>
+    @if (plan().suggestions.length > limit) {
+      <button
+        type="button"
+        class="more"
+        [attr.aria-expanded]="allSuggestions()"
+        (click)="allSuggestions.set(!allSuggestions())"
+      >
+        {{ allSuggestions() ? 'Show fewer' : 'Show all ' + plan().suggestions.length }}
+      </button>
+    }
   }
   @if (plan().leftOver.length > 0) {
-    <h3>Left over</h3>
+    <h3 [textContent]="leftOverTitle()"></h3>
     <ul class="left-over">
-      @for (item of plan().leftOver; track item.challengeId) {
+      @for (
+        item of allLeftOver() ? plan().leftOver : plan().leftOver.slice(0, limit);
+        track item.challengeId
+      ) {
         <li>
           <div>
             <p>{{ item.challenge }}</p>
@@ -39,5 +55,15 @@
         </li>
       }
     </ul>
+    @if (plan().leftOver.length > limit) {
+      <button
+        type="button"
+        class="more"
+        [attr.aria-expanded]="allLeftOver()"
+        (click)="allLeftOver.set(!allLeftOver())"
+      >
+        {{ allLeftOver() ? 'Show fewer' : 'Show all ' + plan().leftOver.length }}
+      </button>
+    }
   }
 </aside>

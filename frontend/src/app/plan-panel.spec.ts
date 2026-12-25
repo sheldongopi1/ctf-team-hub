@@ -81,4 +81,95 @@ describe('PlanPanel', () => {
 
     expect(getComputedStyle(el.querySelector('button')!).flexShrink).toBe('0');
   });
+
+  describe('with long lists', () => {
+    const long = (leftOver: number, suggestions = 0): Plan => ({
+      suggestions: Array.from({ length: suggestions }, (_, i) => ({
+        ...plan.suggestions[0],
+        challengeId: 100 + i,
+      })),
+      leftOver: Array.from({ length: leftOver }, (_, i) => ({
+        challengeId: i,
+        challenge: `Challenge ${i + 1}`,
+        reason: 'Needs 5 h; nobody has that much free.',
+      })),
+    });
+    const rows = (list = '.left-over') => el.querySelectorAll(`${list} li`).length;
+    const more = () => el.querySelector<HTMLButtonElement>('.more')!;
+    const press = async () => {
+      more().click();
+      await fixture.whenStable();
+    };
+
+    it('shows the first five left over, with the count', async () => {
+      await show(long(17));
+
+      expect(rows()).toBe(5);
+      expect(el.querySelector('.left-over li:last-child p')?.textContent).toBe('Challenge 5');
+      expect(el.querySelector('h3')?.textContent?.trim()).toBe('Left over (17)');
+      expect(more().textContent?.trim()).toBe('Show all 17');
+      expect(more().getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('expands and collapses, leaving the focus on the button', async () => {
+      document.body.append(el);
+      await show(long(17));
+      const button = more();
+      button.focus();
+
+      await press();
+      expect(rows()).toBe(17);
+      expect(button.textContent?.trim()).toBe('Show fewer');
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe(button);
+
+      await press();
+      expect(rows()).toBe(5);
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(button);
+      el.remove();
+    });
+
+    it('stays open when the plan is loaded again', async () => {
+      await show(long(17));
+      await press();
+
+      await show(long(16));
+
+      expect(rows()).toBe(16);
+      expect(more().getAttribute('aria-expanded')).toBe('true');
+    });
+
+    // The page removes the panel when the event changes, so the next one is new.
+    it('starts closed in a new panel', async () => {
+      await show(long(17));
+      await press();
+      fixture.destroy();
+      fixture = TestBed.createComponent(PlanPanel);
+      el = fixture.nativeElement as HTMLElement;
+
+      await show(long(17));
+
+      expect(rows()).toBe(5);
+    });
+
+    it('has no button at five', async () => {
+      await show(long(5, 5));
+
+      expect(rows()).toBe(5);
+      expect(rows('.suggestions')).toBe(5);
+      expect(more()).toBeNull();
+    });
+
+    it('folds the suggestions the same way, apart from the left over', async () => {
+      await show(long(6, 8));
+      expect(rows('.suggestions')).toBe(5);
+      expect(more().textContent?.trim()).toBe('Show all 8');
+
+      await press();
+
+      expect(rows('.suggestions')).toBe(8);
+      expect(rows()).toBe(5);
+    });
+  });
 });
