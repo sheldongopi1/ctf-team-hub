@@ -263,6 +263,7 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R96 | Flag reviewed: no flag news on the wall, a half-typed flag survives a column change, Copy takes what the field shows (Q40) | `wall-view.ts`, `challenge-card.*`, `app.ts` | done |
 | R97 | A flag is one line; half-typed flag review fixes; a flag save names the flag it expects and a conflict asks "Keep theirs" or "Save mine" (Q41) | `ChallengePatch`, `EventStore`, `challenge-card.*`, `app.ts` | done |
 | R98 | Ended event: progress counts late-marked solves, Summary names running timers, Capacity shows time spent only; assistant answers "Are we on track?" (Q42) | `ProgressService`, `event-summary.*`, `capacity-panel.*`, `RuleBasedAssistant` | done |
+| R99 | Before the start and after the end: "My work", plan, attention and the assistant say the event is not running; smoke script 107 checks (Q43) | `my-work-panel.*`, `plan-panel.*`, `attention-panel.*`, `RuleBasedAssistant`, `scripts/smoke.sh` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

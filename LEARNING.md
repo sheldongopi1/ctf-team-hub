@@ -438,3 +438,11 @@
 - De samenvatting noemt de timers die nog lopen, en het capaciteitspaneel waarschuwt na het einde niet meer voor overbelasting. Een waarschuwing waar je niets meer mee kunt doen is ruis.
 - De assistent beantwoordt nu of het team op koers ligt, met dezelfde rekensom als de grafiek, zodat ze elkaar niet tegenspreken.
 - Volgende keer loop ik elke toestand van een event (nog niet begonnen, bezig, afgelopen) meteen na bij een nieuwe functie, in plaats van alleen de toestand waarin ik hem bouw.
+
+## Ronde drieëndertig: voor de start en na het einde (25 december 2026)
+
+- Ik heb een event gemaakt dat over drie uur begint en het gebruikt naast het afgelopen event. Vier panelen en de assistent zeiden dingen die niet klopten, zoals "geen open challenges" terwijl er een open stond.
+- De server geeft buiten het event bewust een leeg plan en een lege aandachtslijst terug. De pagina las "leeg" als "niets aan de hand". Leeg en "niet gecontroleerd" zijn twee verschillende dingen en moeten ook anders klinken.
+- Eén bestaande test hing ongemerkt af van de datum van vandaag. Die heeft nu een vaste klok. Dat heb ik apart gemeld, want het is een wijziging in een bestaande test.
+- Het antwoord van de assistent over aandachtspunten na het einde is blijven staan, omdat twee tests de oude zin vastleggen.
+- Volgende keer geef ik elke test met een datum meteen een vaste klok.

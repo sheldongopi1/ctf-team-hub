@@ -1104,6 +1104,33 @@ pass, build OK. Found by ending the 54-challenge event as admin and using it as 
 - Not seen in a browser: the switch at the moment the end passes with the page open
   beyond the Summary appearing; a screen reader on the new line.
 
+### Q43. Round thirty-three: before the start and after the end (25 Dec 2026)
+
+Built, checked and pushed: R99. Backend tests pass (eval 98 of 98), frontend 716 tests
+pass, build OK. Docker image from HEAD: smoke script 107 passed twice (8 new checks for
+progress after the end and the on-track answer). Docker Desktop stopped. Found by making
+an event that starts in three hours and using it, next to the ended one.
+
+- "My work" after the end shows what you did (hours spent, "Left unfinished") and before
+  the start says so instead of "Pick something from the plan". "Suggested plan" and
+  "Needs attention" say the event has not started or has ended, instead of "No open
+  challenges to plan." with challenges open. The assistant says the same for "How did the
+  event go?" before the start and for capacity, overload, free time and "pick next" after
+  the end. All seen in the browser or through the API on both events; a running event is
+  unchanged.
+- **An existing page test was given a fixed clock, please look at it.** `app.spec.ts`,
+  "assigns a suggested player, and ignores a challenge that is gone" ends by expecting
+  "No open challenges to plan." Its event starts on 16 Jan 2027, so on today's date the
+  page now correctly says the event has not started and the test failed. The builder set
+  the test's clock inside the event; no expected value was changed. I merged it because
+  the test is about assigning during an event and depended on the date by accident. If
+  you see this as changing a test, say so and I take the plan sentence back out.
+- **Left because tests pin it, your decision:** the assistant still answers "Nothing
+  needs attention right now." on an ended event (`attentionSaysSoWhenThereIsNothing` and
+  eval case `past-attention`). My pick: "The event has ended, so nothing is checked any
+  more.", which means changing those two expectations.
+- Capacity before the start is unchanged on purpose: planning ahead is still true.
+
 ## Answered
 
 (none yet)
