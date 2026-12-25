@@ -158,7 +158,7 @@
             (input)="heldFlag.set(heldFlag() ?? savedFlag())"
             (change)="onFlag($event)"
             (keydown.enter)="onFlagDone($event)"
-            (blur)="heldFlag.set(null); onFlagDone($event)"
+            (blur)="onFlagBlur($event)"
           />
         </label>
         @if (savedFlag()) {

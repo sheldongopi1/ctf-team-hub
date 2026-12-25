@@ -235,7 +235,10 @@ export class App {
   protected readonly sort = signal<BoardSort>('BOARD');
   protected readonly shown = computed(() =>
     sorted(
-      (this.challenges() ?? []).filter((c) => matches(c, this.filter(), this.me())),
+      (this.challenges() ?? []).filter(
+        // A half-typed flag keeps its card in view, or nobody would know that it is not saved.
+        (c) => c.id in this.flagDrafts() || matches(c, this.filter(), this.me()),
+      ),
       this.sort(),
     ),
   );
@@ -1224,6 +1227,8 @@ export class App {
   protected leaveFlag(challenge: Challenge): void {
     if (!this.changedColumn(challenge)) {
       this.dropFlagDraft(challenge.id);
+      // After Enter the filter can hide the card, with the field that has the focus.
+      this.holdFocus(challenge.id);
     }
   }
 
@@ -1308,7 +1313,9 @@ export class App {
       return;
     }
     const moves = statusIn(next) !== statusIn(this.challenges());
-    const savedFlag = this.challenges()?.find((c) => c.id === id)?.flag ?? '';
+    const flagIn = (list: Challenge[] | null) => list?.find((c) => c.id === id)?.flag ?? '';
+    // Typed text equal to either has nothing left to save: a teammate can have sent the same flag.
+    const savedFlags = [flagIn(this.challenges()), flagIn(next)];
     this.challenges.set(next);
     const inFlag = field instanceof HTMLInputElement && field.matches('.flag');
     if (!moves || !(inFlag || field instanceof HTMLTextAreaElement)) {
@@ -1316,7 +1323,7 @@ export class App {
     }
     if (inFlag) {
       this.dropFlagDraft(id);
-      if (field.value.trim() !== savedFlag) {
+      if (!savedFlags.includes(field.value.trim())) {
         this.flagDrafts.update((drafts) => ({ ...drafts, [id]: field.value }));
       }
     } else if (field.value.trim() !== (this.notes()[id] ?? '')) {
@@ -1671,7 +1678,7 @@ export class App {
   protected countIn(status: Status): string {
     if (status === 'SOLVED' && this.filter().hideSolved) {
       const solved = (this.challenges() ?? []).filter((c) => c.status === status).length;
-      return `0 of ${solved} shown`;
+      return `${this.inColumn(status).length} of ${solved} shown`;
     }
     return String(this.inColumn(status).length);
   }

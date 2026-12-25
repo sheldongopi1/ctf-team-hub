@@ -3735,6 +3735,39 @@ describe('App', () => {
         expect(fixture.componentInstance['flagDrafts']()).toEqual({});
       });
 
+      it('is not called unsaved when a teammate saved the same flag', async () => {
+        refresh();
+        type('BIG{same}');
+        board().flush([baby({ status: 'SOLVED', flag: 'BIG{same}' })]);
+        flushNumbers();
+        await settled();
+
+        expect(flag().value).toBe('BIG{same}');
+        expect(document.activeElement).toBe(flag());
+        expect(cardOf(2).textContent).not.toContain('Not saved yet');
+      });
+
+      it('keeps a card the filter would hide on the board until the flag is saved', async () => {
+        const page = fixture.componentInstance;
+        page['setFilter']({ ...page['filter'](), hideSolved: true });
+        await settled();
+        await typeAndMove('own save');
+
+        expect(flag().value).toBe('BIG{ha');
+        expect(document.activeElement).toBe(flag());
+        expect(el.querySelector('[data-status="SOLVED"] h2')!.textContent).toContain('1 of 2');
+
+        press('Enter');
+        const save = http.expectOne('/api/challenges/2');
+        expect(save.request.body).toEqual({ flag: 'BIG{ha' });
+        await settled();
+        expect(cardOf(2)).toBeNull();
+        // Its field went with the card.
+        expect(document.activeElement).toBe(el.querySelector('.notices'));
+        save.flush(baby({ status: 'SOLVED', flag: 'BIG{ha' }));
+        flushNumbers();
+      });
+
       it('does not come back on a deleted card that a loaded file brought back', async () => {
         await typeAndMove();
         const page = fixture.componentInstance;

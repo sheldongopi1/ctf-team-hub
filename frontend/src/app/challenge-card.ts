@@ -305,6 +305,15 @@ export class ChallengeCard {
     }
   }
 
+  protected onFlagBlur(event: Event): void {
+    // Another window was opened, perhaps to look up the rest of the flag: the field is not left.
+    if (document.activeElement === event.target) {
+      return;
+    }
+    this.heldFlag.set(null);
+    this.onFlagDone(event);
+  }
+
   /** Pressing Copy must not leave the field: that puts the old flag back before the click. */
   protected onCopyPress(event: Event): void {
     if (this.heldFlag() !== null || this.flagDraft() !== null) {

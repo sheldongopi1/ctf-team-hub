@@ -655,6 +655,23 @@ describe('ChallengeCard flag', () => {
     expect(left).toBeGreaterThan(0);
   });
 
+  it('keeps what is typed when only the window loses the focus', async () => {
+    // Going to another window sends a blur, but the field stays the active element.
+    const leaveWindow = () => field().dispatchEvent(new FocusEvent('blur'));
+    await show({}, { flagDraft: 'BIG{ha' });
+    field().focus();
+    leaveWindow();
+    expect(changes).toEqual([]);
+    expect(field().value).toBe('BIG{ha');
+
+    // Without a draft: a teammate's flag that arrives meanwhile still waits.
+    await show({}, { flagDraft: null });
+    await type('BIG{typed');
+    leaveWindow();
+    await show({ flag: FLAG });
+    expect(field().value).toBe('BIG{typed');
+  });
+
   it.each([
     ['is missing', {}],
     ['refuses', { clipboard: { writeText: () => Promise.reject(new Error('No')) } }],
