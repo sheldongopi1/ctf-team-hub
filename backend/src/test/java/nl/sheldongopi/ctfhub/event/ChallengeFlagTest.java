@@ -116,6 +116,67 @@ class ChallengeFlagTest {
     }
 
     @Test
+    void anExpectedFlagThatMatchesIsReplaced() {
+        assertThat(patch(store, "{\"flag\":\"BIG{first}\",\"expectedFlag\":null}").flag()).isEqualTo("BIG{first}");
+        // Both sides are trimmed like a stored flag.
+        assertThat(patch(store, "{\"flag\":\" BIG{second} \",\"expectedFlag\":\"\u00A0BIG{first}\\n\"}").flag())
+                .isEqualTo("BIG{second}");
+        assertThat(patch(store, "{\"flag\":null,\"expectedFlag\":\"BIG{second}\"}").flag()).isNull();
+        // A blank expectation is the same as none.
+        assertThat(patch(store, "{\"flag\":\"BIG{third}\",\"expectedFlag\":\"  \"}").flag()).isEqualTo("BIG{third}");
+    }
+
+    @Test
+    void anotherFlagThanExpectedChangesNothingAtAll() throws IOException {
+        Path file = folder.resolve("hub-state.json");
+        Path backup = folder.resolve("hub-state.json.bak");
+        EventStore saving = new EventStore(CLOCK, file.toString());
+        save(saving, "BIG{first}");
+        save(saving, FLAG);
+        var state = saving.exportState();
+        String written = Files.readString(file);
+        String older = Files.readString(backup);
+
+        for (String expected : new String[] { "null", "\"\"", "\"BIG{first}\"", "\"" + "x".repeat(201) + "\"" }) {
+            for (String flag : new String[] { "\"BIG{mine}\"", "null" }) {
+                assertThatThrownBy(() -> patch(saving, "{\"status\":\"STUCK\",\"name\":\"Other\",\"flag\":" + flag
+                        + ",\"expectedFlag\":" + expected + "}"))
+                        .isInstanceOfSatisfying(FlagChangedException.class,
+                                e -> assertThat(e.current()).isEqualTo(FLAG))
+                        .hasMessage("Another flag was saved for this challenge.");
+            }
+        }
+
+        assertThat(saving.exportState()).isEqualTo(state);
+        assertThat(Files.readString(file)).isEqualTo(written);
+        assertThat(Files.readString(backup)).isEqualTo(older);
+    }
+
+    @Test
+    void theFlagThatIsAlreadyThereIsNoConflict() {
+        save(store, FLAG);
+        int before = log(store).size();
+
+        for (String expected : new String[] { "null", "\"BIG{old}\"" }) {
+            assertThat(patch(store, "{\"flag\":\" " + FLAG + " \",\"expectedFlag\":" + expected + "}").flag())
+                    .isEqualTo(FLAG);
+        }
+
+        assertThat(log(store)).hasSize(before);
+    }
+
+    @Test
+    void anExpectedFlagNeedsAFlagAndTextOrNull() {
+        for (String body : new String[] { "{\"expectedFlag\":null}", "{\"expectedFlag\":\"x\",\"status\":\"STUCK\"}" }) {
+            assertThatThrownBy(() -> patch(store, body)).hasMessage("Send expectedFlag only together with flag.");
+        }
+        for (String wrong : new String[] { "5", "true", "[\"a\"]", "{}" }) {
+            assertThatThrownBy(() -> patch(store, "{\"flag\":\"x\",\"expectedFlag\":" + wrong + "}"))
+                    .hasMessage("Expected flag must be the flag you last saw, or null.");
+        }
+    }
+
+    @Test
     void staysThroughOtherChanges() {
         save(store, FLAG);
 

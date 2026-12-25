@@ -136,7 +136,7 @@ Its solves and log entries are all dated now, because the API sets those times i
 
 ## API
 
-Errors come back as a ProblemDetail whose `detail` says in plain English what to change: 400 for a wrong request, 404 for something that does not exist, 409 for a refused timer stop or pinned message, 413 for a body over 1 MB. Endpoints marked "admin" are the ones admin mode uses; the server does not protect them.
+Errors come back as a ProblemDetail whose `detail` says in plain English what to change: 400 for a wrong request, 404 for something that does not exist, 409 for a refused timer stop, pinned message or flag, 413 for a body over 1 MB. Endpoints marked "admin" are the ones admin mode uses; the server does not protect them.
 
 | Method | Path | What |
 |---|---|---|
@@ -155,7 +155,7 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | GET | `/api/events/{id}/notes/details` | notes with who wrote each one and when |
 | GET | `/api/events/{id}/pin` | the pinned message; 204 when there is none |
 | PUT | `/api/events/{id}/pin` | pin a message: `text` (at most 280 characters), optional `author`; a blank text removes it and gives 204. Optional `expected`: the `updatedAt` of the pin you last saw (`null` for none); when another one is there now, nothing changes and the answer is 409 with that `pin` |
-| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood`, and for admins `name`, `category`, `points`, `estimateHours`, `link` (`null` clears it), and `flag` (the flag the team found, at most 200 characters; `null` or empty clears it). An empty body or an unknown field is refused |
+| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood`, and for admins `name`, `category`, `points`, `estimateHours`, `link` (`null` clears it), and `flag` (the flag the team found, at most 200 characters; `null` or empty clears it). An empty body or an unknown field is refused. With `flag`, optional `expectedFlag`: the flag you last saw (`null` for none); when another one is there now and it is not the flag you send, nothing changes and the answer is 409 with that `flag` |
 | PUT | `/api/challenges/{id}` | the same with all four values at once: `status`, `assignee`, `hoursSpent`, `firstBlood` |
 | GET | `/api/events/{id}/timers` | running work timers per challenge id |
 | PUT | `/api/challenges/{id}/timer` | start the timer (a JSON body, `{}` will do; optional `player` and `startedAt`; a `startedAt` more than 8 hours ago or in the future becomes now); a running one is kept and returned; a solved challenge is refused |

@@ -11,16 +11,18 @@ import tools.jackson.databind.JsonNode;
  * Only the fields that somebody changed, so a page with an old copy of the card cannot put old
  * values back in the others. Null means "not sent"; {@code setsAssignee} is there because a null
  * assignee can also mean "nobody"; {@code setsLink} and {@code setsFlag} because a null there can mean
- * "clear it".
+ * "clear it". {@code setsExpectedFlag} is there because an expected null means "I saw no flag".
  *
  * @param addHours hours to put on top of the stored ones; never together with hoursSpent
+ * @param expectedFlag the flag the sender last saw, only together with a flag; never stored, so it is
+ *                     no change by itself
  */
 public record ChallengePatch(Status status, boolean setsAssignee, String assignee, Double hoursSpent,
         Double addHours, Boolean firstBlood, String name, Category category, Integer points, Double estimateHours,
-        boolean setsLink, String link, boolean setsFlag, String flag) {
+        boolean setsLink, String link, boolean setsFlag, String flag, boolean setsExpectedFlag, String expectedFlag) {
 
     private static final Set<String> FIELDS = Set.of("status", "assignee", "hoursSpent", "addHours", "firstBlood",
-            "name", "category", "points", "estimateHours", "link", "flag");
+            "name", "category", "points", "estimateHours", "link", "flag", "expectedFlag");
     private static final String BOARD = "challengeUpdate";
     private static final String DETAILS = "challengeDetails";
 
@@ -57,13 +59,22 @@ public record ChallengePatch(Status status, boolean setsAssignee, String assigne
         if (flag.isString() && Challenge.trimFlag(flag.stringValue()).chars().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("A flag must be one line of text.");
         }
+        JsonNode expectedFlag = body.path("expectedFlag");
+        if (body.has("expectedFlag") && !body.has("flag")) {
+            throw new IllegalArgumentException("Send expectedFlag only together with flag.");
+        }
+        // No length or line limit: it is only compared, and a loaded flag may have a line break.
+        if (!(expectedFlag.isMissingNode() || expectedFlag.isNull() || expectedFlag.isString())) {
+            throw new IllegalArgumentException("Expected flag must be the flag you last saw, or null.");
+        }
         return new ChallengePatch(choice(body, Status.class, BOARD, "status"), body.has("assignee"),
                 assignee.isString() ? assignee.stringValue() : null, hoursSpent, addHours,
                 firstBlood.isBoolean() ? firstBlood.booleanValue() : null,
                 name.isString() ? name.stringValue() : null, choice(body, Category.class, DETAILS, "category"),
                 points.isMissingNode() ? null : points.intValue(), hours(body, DETAILS, "estimateHours"),
                 body.has("link"), link.isString() ? link.stringValue() : null, body.has("flag"),
-                flag.isString() ? flag.stringValue() : null);
+                flag.isString() ? flag.stringValue() : null, body.has("expectedFlag"),
+                expectedFlag.isString() ? expectedFlag.stringValue() : null);
     }
 
     /** What every partial update asks of its body, whatever the fields are. */

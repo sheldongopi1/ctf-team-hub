@@ -18,6 +18,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import nl.sheldongopi.ctfhub.event.FlagChangedException;
 import nl.sheldongopi.ctfhub.event.PinChangedException;
 import nl.sheldongopi.ctfhub.event.TimerTooLongException;
 import tools.jackson.core.JacksonException;
@@ -108,6 +109,14 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
     public ProblemDetail pinChanged(PinChangedException e) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
         problem.setProperty("pin", e.current());
+        return problem;
+    }
+
+    /** The body carries the flag that is there now, so the page can show it. */
+    @ExceptionHandler(FlagChangedException.class)
+    public ProblemDetail flagChanged(FlagChangedException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problem.setProperty("flag", e.current());
         return problem;
     }
 

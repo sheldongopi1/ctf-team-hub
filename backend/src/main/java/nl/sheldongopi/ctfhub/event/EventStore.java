@@ -1089,11 +1089,15 @@ public class EventStore {
      *
      * @return the updated challenge, or empty when the id does not exist
      * @throws IllegalArgumentException when the result breaks a board rule or a limit of the details
+     * @throws FlagChangedException when another flag is there than the sender expected
      */
     public synchronized Optional<Challenge> patch(long challengeId, ChallengePatch patch) {
         Challenge current = challenges.get(challengeId);
         if (current == null) {
             return Optional.empty();
+        }
+        if (patch.setsExpectedFlag()) {
+            checkExpectedFlag(current, patch);
         }
         ChallengeDetails details = patch.detailsOn(current);
         if (patch.changesDetails()) {
@@ -1118,6 +1122,17 @@ public class EventStore {
         // One write: two would put a half applied patch in the backup.
         changed();
         return Optional.of(updated);
+    }
+
+    /** Before anything is applied, so a refused flag takes the rest of the patch with it. */
+    private static void checkExpectedFlag(Challenge current, ChallengePatch patch) {
+        // Through withFlag, so both are trimmed like a stored flag and a blank one is none.
+        String next = current.withFlag(patch.flag()).flag();
+        String seen = current.withFlag(patch.expectedFlag()).flag();
+        // Saving the flag that is already there loses nothing, whatever the sender saw.
+        if (!Objects.equals(current.flag(), next) && !Objects.equals(current.flag(), seen)) {
+            throw new FlagChangedException(current.flag());
+        }
     }
 
     /** Puts the flag on the challenge and logs a change of it, never the flag itself. */
