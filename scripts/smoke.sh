@@ -508,6 +508,51 @@ expect "an unknown event gives 404 with a friendly text" 404 '"detail":"Event 99
 request PUT "$BASE$E/pin" <large
 expect "a body over 1 MB gets 413" 413 'at most 1 MB'
 
+# ---- on track, and after the end ----
+
+# on_track: asks the question; passes when the answer is based on the progress, whoever worded it.
+on_track() {
+    post "$E/assistant" '{"question":"Are we on track?"}' 90
+    answered && grep -q '"sources":\[[^]]*"getProgress"' body
+}
+
+# worded NAME TEXT...: the exact words of the rules; a local model chooses its own, so not judged then.
+worded() {
+    if has '"adapter":"ollama ('; then
+        printf 'skipped: %s (a local model words its own answer)\n' "$1"
+        return
+    fi
+    name=$1
+    shift
+    expect "$name" 200 "$@"
+}
+
+# Start and end around now: with the times of today the answer would depend on the hour of the run.
+# Two hours gone, because in the first hour there is no forecast.
+from=$(ago 7200)
+to=$(ago -36000)
+patch "$E" "{\"start\":\"$from\",\"end\":\"$to\"}"
+expect "PATCH event moves start and end around now" 200 "\"start\":\"$from\"" "\"end\":\"$to\""
+verdict "the assistant judges the running event from getProgress" on_track
+# 100 solved ("smoke timer") of the six challenges' 775, too slow to get there in the 12 hours.
+worded "it gives the points and the pace" \
+    '"text":"The team has 100 of 775 points' 'At this pace the team ends on about'
+
+to=$(ago 300)
+patch "$E" "{\"end\":\"$to\"}"
+expect "PATCH event moves the end into the past" 200 "\"start\":\"$from\"" "\"end\":\"$to\""
+patch "$P" '{"status":"SOLVED"}'
+expect "PATCH solves another challenge after the end" 200 '"status":"SOLVED"'
+get "$E/progress"
+# The greedy .* finds the last sample.
+late_counted() {
+    [ "$STATUS" = 200 ] && [ "$(sed -n 's/.*"solvedPoints":\([0-9][0-9]*\).*/\1/p' body)" = 275 ]
+}
+verdict "the progress of the ended event counts the late solve" late_counted
+verdict "the assistant answers about the ended event from getProgress" on_track
+worded "it says the event has ended, with the same points" \
+    '"text":"The event has ended. The team has 275 of 775 points and solved 2 of 6 challenges.'
+
 # ---- removing what was made ----
 
 delete "$C"
