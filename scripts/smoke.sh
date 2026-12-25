@@ -371,6 +371,14 @@ patch "$C" "{\"flag\":\"  $FLAG  \"}"
 expect "the same flag again leaves it" 200 "\"flag\":\"$FLAG\""
 patch "$C" "{\"flag\":\"$(printf '%201s' '' | tr ' ' x)\"}"
 expect "a flag of 201 characters is refused" 400 '"detail":"A flag must be text of at most 200 characters."'
+# The two characters \t and \n are JSON escapes: a raw control byte makes the JSON itself invalid, and
+# the refusal would then say nothing about the flag.
+patch "$C" '{"flag":"SMOKE{two\twords}"}'
+expect "a flag with a tab inside is refused" 400 '"detail":"A flag must be one line of text."'
+patch "$C" '{"flag":"SMOKE{two\nlines}"}'
+expect "a flag with a line break inside is refused" 400 '"detail":"A flag must be one line of text."'
+get "$E/challenges"
+expect "the refused flags left the saved one" 200 "\"flag\":\"$FLAG\""
 
 # Both while the flag is still there, or they would prove nothing.
 get "$C/activity"
@@ -381,8 +389,29 @@ post "$E/assistant" '{"question":"what happened with smoke one?"}' 90
 answer_without_flag() { answered && ! has 'do_not_leak'; }
 verdict "the assistant answers about that challenge without the flag" answer_without_flag
 
+# Only after the two checks above, which look for the first flag.
+patch "$C" "{\"status\":\"STUCK\",\"flag\":\"SMOKE{mine}\",\"expectedFlag\":\"SMOKE{never_saved}\"}"
+expect "a flag that was not expected gives 409 with the current one" 409 \
+    '"detail":"Another flag was saved for this challenge."' "\"flag\":\"$FLAG\""
+get "$E/challenges"
+# The brace in the flag cuts the line of object() short, but the status comes before it.
+conflict_changed_nothing() {
+    [ "$STATUS" = 200 ] && has "\"flag\":\"$FLAG\"" \
+        && object "$CHALLENGE_ID" | grep -F -q '"status":"IN_PROGRESS"'
+}
+verdict "the refused patch changed neither flag nor status" conflict_changed_nothing
+patch "$C" "{\"expectedFlag\":\"$FLAG\"}"
+expect "expectedFlag without flag is refused" 400 '"detail":"Send expectedFlag only together with flag."'
+patch "$C" "{\"flag\":\"SMOKE{second}\",\"expectedFlag\":\"$FLAG\"}"
+expect "the expected flag is replaced" 200 '"flag":"SMOKE{second}"'
+
 patch "$C" '{"flag":null}'
 expect "PATCH flag null clears the flag" 200 '"flag":null'
+# Set one again, or clearing with an expectation would have nothing to clear.
+patch "$C" '{"flag":"SMOKE{third}","expectedFlag":null}'
+expect "expecting no flag saves one when there is none" 200 '"flag":"SMOKE{third}"'
+patch "$C" '{"flag":null,"expectedFlag":"SMOKE{third}"}'
+expect "flag null with the expected flag clears it" 200 '"flag":null'
 ACTOR=
 
 own_challenge "smoke leaver"
