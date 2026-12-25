@@ -19,7 +19,7 @@ jobs:
           java-version: 25
           cache: maven
       # Unit tests, integration tests and the AI eval set with the rule-based adapter.
-      # "sh" because mvnw is not marked executable in this repository.
+      # "sh" also works on a checkout that lost the executable bit of mvnw.
       - run: sh ./mvnw -B test
       - name: Show the AI eval report
         if: always()
