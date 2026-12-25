@@ -201,7 +201,8 @@ done <challenges
 : >ids
 for lines in '1,27p' '28,$p'; do
     send POST "$E/challenges/bulk" "[$(sed -n "$lines" entries | tr '\n' ',' | sed 's/,$//')]"
-    tr '{' '\n' <body | sed -n 's/.*"id":\([0-9][0-9]*\),.*/\1/p' >>ids
+    # The answer has no last newline and sed keeps it that way, which would glue two ids together.
+    { tr '{' '\n' <body; echo; } | sed -n 's/.*"id":\([0-9][0-9]*\),.*/\1/p' >>ids
 done
 
 # ---- playing it ----
