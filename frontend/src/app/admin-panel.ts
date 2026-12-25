@@ -94,7 +94,8 @@ export class AdminPanel {
   private readonly challengeForm = viewChild<ElementRef<HTMLFormElement>>('challengeForm');
   private readonly editEventForm = viewChild<ElementRef<HTMLFormElement>>('editEventForm');
   private readonly addEventForm = viewChild<ElementRef<HTMLFormElement>>('addEventForm');
-  private shownEventId: number | undefined;
+  // null = seen with no event, so the first event of an empty hub also resets the add form.
+  private shownEventId: number | null | undefined;
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
   constructor() {
@@ -114,7 +115,7 @@ export class AdminPanel {
           end: toLocalInput(event.end),
         });
       }
-      this.shownEventId = event?.id;
+      this.shownEventId = event?.id ?? null;
     });
     effect(() => {
       this.editingId();
