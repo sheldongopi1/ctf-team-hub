@@ -83,6 +83,11 @@ const SHORTCUTS_KEY = 'ctfhub.shortcuts';
 const ADMIN_KEY = 'ctfhub.admin';
 const THEME_KEY = 'ctfhub.theme';
 const PIN_CHANGED = 'Pinned message changed.';
+const NO_EVENT_FOR_CHALLENGE = 'Add an event first: a challenge belongs to an event.';
+/** What leaves the page when there is no event left; the admin panel's other forms stay. */
+const EVENT_PARTS =
+  '.skip-link, .event-picker, app-board-filter, .board, app-panel-nav, app-undo-bar, ' +
+  'app-panel-section:not(#panel-admin), .event-edit-form, .pin-form';
 
 /** The browser reports status 0 when no answer came back at all. */
 /**
@@ -150,6 +155,12 @@ export class App {
   protected readonly columns = STATUSES;
   protected readonly shortcutHelp = SHORTCUT_HELP;
   protected readonly events = signal<CtfEvent[]>([]);
+  /** An empty list only means something once the server has sent it. */
+  private readonly eventsKnown = signal(false);
+  /** The hub answered and has no event at all: nothing is loading then. */
+  protected readonly noEvent = computed(
+    () => this.eventsKnown() && this.events().length === 0 && !this.unreachable(),
+  );
   // toSignal subscribes to the HTTP call and gives the template a signal to read.
   protected readonly players = signal<Player[]>([]);
   /** Admin mode is a view, not security: there are no accounts, so anyone can switch it on. */
@@ -217,6 +228,10 @@ export class App {
   protected readonly drafts = signal<Record<number, string>>({});
   /** Set once a note section was opened; only there the details show, so only then they load. */
   private noteDetailsWanted = false;
+  /** Notes whose last save failed, with what the writer had seen; leaving the field retries. */
+  private readonly unsavedNotes = new Map<number, Pick<NoteChange, 'seen'>>();
+  /** Per challenge: the number of the latest note save, so an older answer leaves its text alone. */
+  private readonly noteSentAt = new Map<number, number>();
   /** The newest changes on the board; null until loaded. */
   protected readonly activities = signal<Activity[] | null>(null);
   /** The same entries per challenge id, for the history on each card. */
@@ -233,15 +248,17 @@ export class App {
   /** Panels whose last request was refused; each says so itself, so the others stay usable. */
   protected readonly failed = signal<ReadonlySet<PanelKey>>(new Set());
   /** True while a panel of the selected event has not arrived yet; a failed one is not on its way. */
-  protected readonly numbersLoading = computed(() =>
-    Object.entries({
-      capacity: this.capacity(),
-      progress: this.progress(),
-      leaderboard: this.game(),
-      activity: this.activities(),
-      attention: this.attention(),
-      plan: this.plan(),
-    }).some(([key, data]) => data === null && !this.failed().has(key as PanelKey)),
+  protected readonly numbersLoading = computed(
+    () =>
+      !this.noEvent() &&
+      Object.entries({
+        capacity: this.capacity(),
+        progress: this.progress(),
+        leaderboard: this.game(),
+        activity: this.activities(),
+        attention: this.attention(),
+        plan: this.plan(),
+      }).some(([key, data]) => data === null && !this.failed().has(key as PanelKey)),
   );
   /** What was just gained, for a few seconds, so the leaderboard can animate it. */
   protected readonly gameChanges = signal<GameChanges>(NO_CHANGES);
@@ -328,11 +345,14 @@ export class App {
           this.parkFocus();
         }
         this.unreachable.set(false);
+        this.eventsKnown.set(true);
         this.events.set(events);
         if (events.length > 0) {
           // Only a fresh page looks for the live event; a loaded file starts at its first.
           const fresh = this.selectedEventId() === null;
           this.selectEvent((fresh ? pickEvent(events, Date.now())! : events[0]).id);
+        } else if (this.selectedEventId() !== null) {
+          this.showNoEvent();
         }
       },
       error: (response: HttpErrorResponse) => {
@@ -463,14 +483,14 @@ export class App {
   private changingEvents = 0;
 
   /** Takes over events that were added, changed or deleted in another tab or browser. */
-  private refreshEvents(): void {
+  private refreshEvents(): Subscription | undefined {
     // The page's own load is on its way, and decides which event to open.
     if (this.eventsAsked && !this.eventsAsked.closed) {
       return;
     }
     const known = this.events();
     const selected = this.selectedEventId();
-    this.latest('events', 0, this.hub.getEvents()).subscribe({
+    return this.latest('events', 0, this.hub.getEvents()).subscribe({
       next: (events) => {
         // Old news after a change or a switch made here, and it could undo one on its way.
         // An open picker is not disturbed. The next refresh asks again.
@@ -499,21 +519,45 @@ export class App {
     if (events.some((e) => e.id === this.selectedEventId())) {
       return;
     }
-    // The card or undo button with the focus is about to go.
-    if (document.activeElement?.closest('app-challenge-card, app-undo-bar')) {
-      this.parkFocus();
-    }
     const next = pickEvent(events, Date.now());
     if (next) {
+      // The card or undo button with the focus is about to go.
+      if (document.activeElement?.closest('app-challenge-card, app-undo-bar')) {
+        this.parkFocus();
+      }
       this.selectEvent(next.id);
     } else {
-      this.selectedEventId.set(null);
-      this.clearEvent();
+      this.showNoEvent();
     }
     if (current) {
       const now = next ? ` You are now on ${next.name}.` : '';
       this.warn(`${current.name} was deleted.${now}`);
     }
+  }
+
+  private showNoEvent(): void {
+    if (document.activeElement?.closest(EVENT_PARTS)) {
+      this.parkFocus();
+    }
+    this.selectedEventId.set(null);
+    this.clearEvent();
+  }
+
+  private goneAsked?: Subscription;
+
+  /**
+   * A 404 for the event on screen means it was deleted elsewhere. No part of the page is at
+   * fault, and the list of events says where to go.
+   */
+  private eventGone(response: HttpErrorResponse, eventId: number): boolean {
+    if (response.status !== 404 || eventId !== this.selectedEventId()) {
+      return false;
+    }
+    // All requests of a board fail together; one question is enough.
+    if (!this.goneAsked || this.goneAsked.closed) {
+      this.goneAsked = this.refreshEvents();
+    }
+    return true;
   }
 
   /** Asks the backend for the board and its numbers again, keeping what is on screen meanwhile. */
@@ -540,12 +584,9 @@ export class App {
   }
 
   private boardFailed(response: HttpErrorResponse, eventId: number): void {
-    // Deleted elsewhere: the backend is fine, and the list of events says where to go.
-    if (response.status === 404 && eventId === this.selectedEventId()) {
-      this.refreshEvents();
-      return;
+    if (!this.eventGone(response, eventId)) {
+      this.loadFailed(response, eventId);
     }
-    this.loadFailed(response, eventId);
   }
 
   /** A board or panel did not arrive. */
@@ -566,7 +607,11 @@ export class App {
   private notesFailed(response: HttpErrorResponse, eventId: number): void {
     if (isConnectionFailure(response)) {
       this.loadFailed(response);
-    } else if (response.status !== 404 && this.selectedEventId() === eventId && !this.error()) {
+    } else if (
+      !this.eventGone(response, eventId) &&
+      this.selectedEventId() === eventId &&
+      !this.error()
+    ) {
       // A board that failed too is the bigger news, and "the board still works" would be untrue.
       // Nor may it replace why a save was refused; the next refresh says it again.
       this.error.set(NOTES_FAILED);
@@ -618,6 +663,9 @@ export class App {
   protected saveDetails(details: ChallengeDetails): void {
     const eventId = this.selectedEventId();
     if (eventId === null) {
+      this.error.set(NO_EVENT_FOR_CHALLENGE);
+      // The form empties itself right after this, so put the text back afterwards.
+      setTimeout(() => this.adminPanel()?.restore(details));
       return;
     }
     const editing = this.editing();
@@ -650,8 +698,12 @@ export class App {
 
   protected addChallenges({ challenges, done }: BulkRequest): void {
     const eventId = this.selectedEventId();
+    if (eventId === null) {
+      this.error.set(NO_EVENT_FOR_CHALLENGE);
+      return;
+    }
     // A double click must not send the same list twice: the second would be refused as duplicates.
-    if (eventId === null || this.addingChallenges) {
+    if (this.addingChallenges) {
       return;
     }
     this.addingChallenges = true;
@@ -841,7 +893,7 @@ export class App {
         }
       },
       // Silent, like the pin: the board reports a backend that is away.
-      error: () => {},
+      error: (response: HttpErrorResponse) => this.eventGone(response, eventId),
     });
   }
 
@@ -885,17 +937,25 @@ export class App {
    * Asks before overwriting what a teammate wrote in the meantime. Known limit: only this page
    * checks, the backend takes the last write, so two saves at the same moment still overwrite.
    */
-  protected saveNote(challenge: Challenge, { text, seen }: NoteChange): void {
+  protected saveNote(challenge: Challenge, change: NoteChange): void {
+    const { text } = change;
+    let { seen } = change;
     this.error.set('');
+    // Typed on top of a text that never arrived: nothing newer has been in view since.
+    const failed = this.unsavedNotes.get(challenge.id);
+    if (failed) {
+      seen = failed.seen;
+      this.unsavedNotes.delete(challenge.id);
+    }
     if (seen === undefined) {
-      this.putNote(challenge, text);
+      this.putNote(challenge, text, seen);
       return;
     }
     // Asked again now: the board does not refresh while somebody is typing.
     this.hub.getNoteDetails(challenge.eventId).subscribe({
       next: (details) => {
         if (this.mayOverwrite(details[challenge.id], seen)) {
-          this.putNote(challenge, text);
+          this.putNote(challenge, text, seen);
         } else {
           this.drafts.update((drafts) => ({ ...drafts, [challenge.id]: text }));
           // The hint under the field changes too, but silently.
@@ -903,7 +963,7 @@ export class App {
         }
       },
       // Saving reports what is wrong.
-      error: () => this.putNote(challenge, text),
+      error: () => this.putNote(challenge, text, seen),
     });
   }
 
@@ -921,25 +981,69 @@ export class App {
     );
   }
 
-  private putNote(challenge: Challenge, text: string): void {
+  /**
+   * Leaving the field again retries a failed save: the card reports only a changed text, and a
+   * kept one looks unchanged to the browser.
+   */
+  protected retryNote(challenge: Challenge, { target }: FocusEvent): void {
+    const failed = this.unsavedNotes.get(challenge.id);
+    if (!failed || !(target instanceof HTMLTextAreaElement)) {
+      return;
+    }
+    const text = target.value.trim();
+    if (text === (this.notes()[challenge.id] ?? '')) {
+      // Put back to the saved note by hand, so the kept text is discarded.
+      this.unsavedNotes.delete(challenge.id);
+      this.dropDraft(challenge.id);
+    } else {
+      this.saveNote(challenge, { text, seen: failed.seen });
+    }
+  }
+
+  private dropDraft(challengeId: number): void {
+    this.drafts.update((drafts) => {
+      const rest = { ...drafts };
+      delete rest[challengeId];
+      return rest;
+    });
+  }
+
+  private putNote(challenge: Challenge, text: string, seen?: NoteChange['seen']): void {
+    const sent = ++this.clock;
+    this.noteSentAt.set(challenge.id, sent);
+    const latest = () => this.noteSentAt.get(challenge.id) === sent;
     this.hub.setNote(challenge.id, text, this.me() || undefined).subscribe({
       next: (saved) => {
         this.markChanged('notes', challenge.eventId);
         this.markChanged('noteDetails', challenge.eventId);
         this.notes.update((notes) => ({ ...notes, [saved.challengeId]: saved.text }));
-        this.drafts.update((drafts) => {
-          const rest = { ...drafts };
-          delete rest[saved.challengeId];
-          return rest;
-        });
+        if (latest()) {
+          this.dropDraft(saved.challengeId);
+        }
         this.announcement.set(`Note for ${challenge.name} ${saved.text ? 'saved' : 'cleared'}.`);
         if (this.noteDetailsWanted) {
           this.loadNoteDetails(challenge.eventId);
         }
       },
-      error: (response: HttpErrorResponse) =>
-        this.saveFailed(response, challenge.name, 'could not save the note'),
+      error: (response: HttpErrorResponse) => {
+        // A newer save has the newer text, and another event's cards are not on the page.
+        const keep = latest() && this.selectedEventId() === challenge.eventId;
+        const kept = keep ? '; the text is still in the field' : '';
+        this.saveFailed(response, challenge.name, `could not save the note${kept}`);
+        if (keep) {
+          this.keepNote(challenge.id, text, seen);
+        }
+      },
     });
+  }
+
+  /** The text would be gone with the next rebuild of the card, so it becomes the draft. */
+  private keepNote(challengeId: number, text: string, seen: NoteChange['seen']): void {
+    const field = this.card(challengeId)?.querySelector('textarea');
+    // Not over what is being typed right now.
+    const draft = field && field === document.activeElement ? field.value : text;
+    this.unsavedNotes.set(challengeId, { seen });
+    this.drafts.update((drafts) => ({ ...drafts, [challengeId]: draft }));
   }
 
   /** Saves a new name or new dates for the event on screen. */
@@ -975,12 +1079,17 @@ export class App {
         this.events.update((events) => events.filter((e) => e.id !== event.id));
         this.announcement.set(`${event.name} deleted.`);
         // With one event left the Delete button is disabled, which would drop the focus.
-        if (this.events().length === 1 && document.activeElement?.closest('app-admin-panel')) {
+        if (this.events().length <= 1 && document.activeElement?.closest('app-admin-panel')) {
           this.host.querySelector<HTMLElement>('#panel-admin')?.focus({ preventScroll: true });
         }
         // Unless another event was picked while the server was busy.
         if (this.selectedEventId() === event.id) {
-          this.selectEvent(this.events()[0].id);
+          const left = this.events()[0];
+          if (left) {
+            this.selectEvent(left.id);
+          } else {
+            this.showNoEvent();
+          }
         }
       },
       error: (response: HttpErrorResponse) =>
@@ -1638,6 +1747,7 @@ export class App {
     this.notes.set({});
     this.noteDetails.set(null);
     this.drafts.set({});
+    this.unsavedNotes.clear();
     // The form would go on changing a challenge of the event that is being left.
     this.editing.set(null);
     this.celebration.set(null);
@@ -1699,7 +1809,7 @@ export class App {
         }
       },
       // Silent: the message stays as it was, and the board reports a backend that is away.
-      error: () => {},
+      error: (response: HttpErrorResponse) => this.eventGone(response, eventId),
     });
   }
 
@@ -1793,7 +1903,11 @@ export class App {
       this.loadFailed(response);
       return;
     }
-    if (this.selectedEventId() !== eventId || this.failed().has(key)) {
+    if (
+      this.eventGone(response, eventId) ||
+      this.selectedEventId() !== eventId ||
+      this.failed().has(key)
+    ) {
       return;
     }
     this.failed.update((failed) => new Set(failed).add(key));

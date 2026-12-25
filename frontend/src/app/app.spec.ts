@@ -1686,6 +1686,307 @@ describe('App', () => {
     });
   });
 
+  describe('a note that could not be saved', () => {
+    const url = '/api/challenges/4/notes';
+    const lost = { status: 500, statusText: 'Server Error' };
+    const card = () => el.querySelector<HTMLElement>('article[data-id="4"]')!;
+    const area = () => card().querySelector('textarea')!;
+    const hint = () => card().querySelector('.notes-hint')?.textContent;
+    const type = (text: string) => {
+      area().value = text;
+      area().dispatchEvent(new Event('change'));
+    };
+    const leave = () => area().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    const fail = async (text = 'My text') => {
+      type(text);
+      http.expectOne(url).flush('broken', lost);
+      await fixture.whenStable();
+    };
+    const succeed = async (text: string) => {
+      const request = http.expectOne(url);
+      expect(request.request.body).toEqual({ text });
+      request.flush({ challengeId: 4, text });
+      await fixture.whenStable();
+    };
+
+    it('stays in the field when the card is rebuilt, and after a refresh', async () => {
+      await fail();
+      expect(el.querySelector('[role=alert]')?.textContent).toContain(
+        'Padding Oracle: could not save the note; the text is still in the field',
+      );
+      const before = card();
+
+      fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
+      http
+        .expectOne('/api/events/1/challenges')
+        .flush([challenge(4, 'Padding Oracle', { status: 'OPEN' })]);
+      http.expectOne('/api/events/1/capacity').flush(capacity);
+      http.expectOne('/api/events/1/progress').flush(progress(100));
+      http.expectOne('/api/events/1/game').flush(game);
+      http.expectOne('/api/events/1/notes').flush(notes);
+      http.expectOne('/api/events/1/activity').flush(activities);
+      http.expectOne('/api/events/1/attention').flush(attention);
+      http.expectOne('/api/events/1/plan').flush(noPlan);
+      await fixture.whenStable();
+
+      expect(card()).not.toBe(before);
+      expect(area().value).toBe('My text');
+      expect(hint()).toContain('Not saved');
+    });
+
+    it('is sent again when the field is left without a change, until it is saved', async () => {
+      await fail();
+
+      leave();
+      http.expectOne(url).flush('broken', lost);
+      await fixture.whenStable();
+      leave();
+      await succeed('My text');
+
+      expect(area().value).toBe('My text');
+      expect(hint()).toContain('Saved when you leave the field.');
+      // afterEach verifies that nothing more is sent.
+      leave();
+    });
+
+    it('is sent once when the text was changed before leaving', async () => {
+      await fail();
+
+      type('Better text');
+      leave();
+      await succeed('Better text');
+
+      expect(area().value).toBe('Better text');
+      expect(hint()).toContain('Saved when you leave the field.');
+    });
+
+    it('is discarded when the saved note is typed back', async () => {
+      await fail();
+
+      type(notes[4]);
+      leave();
+      await fixture.whenStable();
+
+      expect(area().value).toBe(notes[4]);
+      expect(hint()).toContain('Saved when you leave the field.');
+    });
+
+    it('does not replace what is being typed when the refusal arrives', async () => {
+      document.body.append(el);
+      type('My text');
+      area().focus();
+      area().value = 'My text and more';
+      http.expectOne(url).flush('broken', lost);
+      await fixture.whenStable();
+
+      expect(area().value).toBe('My text and more');
+      el.remove();
+    });
+
+    it('is not brought back by an older save that fails after a newer one', async () => {
+      type('First');
+      const first = http.expectOne(url);
+      type('Second');
+      await succeed('Second');
+      first.flush('broken', lost);
+      await fixture.whenStable();
+
+      expect(area().value).toBe('Second');
+      expect(hint()).toContain('Saved when you leave the field.');
+    });
+  });
+
+  describe('a hub without any event', () => {
+    const gone = { status: 404, statusText: 'Not Found' };
+    const added = {
+      id: 3,
+      name: 'Spring CTF',
+      start: '2027-03-01T09:00:00Z',
+      end: '2027-03-02T09:00:00Z',
+    };
+    let page: ComponentFixture<App>;
+    let root: HTMLElement;
+    const block = () => root.querySelector('.no-event')?.textContent?.replace(/\s+/g, ' ').trim();
+    const links = () =>
+      [...root.querySelectorAll('nav[aria-label="Panels"] a')].map((a) => a.textContent?.trim());
+
+    const open = async () => {
+      page = TestBed.createComponent(App);
+      root = page.nativeElement as HTMLElement;
+      http.expectOne('/api/events').flush([]);
+      http.expectOne('/api/players').flush([]);
+      await page.whenStable();
+    };
+    const openAdded = async () => {
+      http.expectOne('/api/events/3/challenges').flush([]);
+      http.expectOne('/api/events/3/capacity').flush(capacity);
+      http.expectOne('/api/events/3/progress').flush(progress(0));
+      http.expectOne('/api/events/3/game').flush(game);
+      http.expectOne('/api/events/3/notes').flush({});
+      http.expectOne('/api/events/3/activity').flush([]);
+      http.expectOne('/api/events/3/attention').flush([]);
+      http.expectOne('/api/events/3/plan').flush(noPlan);
+      await page.whenStable();
+    };
+    const fill = (name: string, value: string) =>
+      (root.querySelector<HTMLInputElement>(`app-admin-panel [name=${name}]`)!.value = value);
+    const submit = async (field: string) => {
+      root
+        .querySelector<HTMLInputElement>(`app-admin-panel [name=${field}]`)!
+        .closest('form')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
+      await new Promise((done) => setTimeout(done));
+      await page.whenStable();
+    };
+
+    it('says so instead of loading, and points at Admin mode', async () => {
+      await open();
+
+      expect(block()).toBe('There is no event yet. Switch on Admin mode to add one.');
+      // Plain text in the main landmark, nothing that interrupts.
+      expect(root.querySelector('main .no-event')!.closest('[role]')).toBeNull();
+      expect(root.querySelector('[role=alert]')).toBeNull();
+      expect(root.querySelector('.loading')).toBeNull();
+      expect(root.querySelector('.event-picker')!.closest('label')!.hidden).toBe(true);
+      expect(root.querySelector('.board')).toBeNull();
+      expect(root.querySelector('app-board-filter')).toBeNull();
+      expect(root.querySelector('app-panel-section')).toBeNull();
+      expect(root.querySelector('nav[aria-label="Panels"]')).toBeNull();
+      expect(root.querySelector('.dates, app-event-countdown, .skip-link')).toBeNull();
+      expect(root.querySelector('app-pinned-message')?.textContent?.trim()).toBe('');
+    });
+
+    it('adds the first event from the admin panel and opens it', async () => {
+      localStorage.setItem('ctfhub.admin', 'on');
+      await open();
+      expect(block()).toBe(
+        'There is no event yet. Add one with “Add an event” in the Admin panel below.',
+      );
+      expect(links()).toEqual(['Admin']);
+
+      fill('eventName', added.name);
+      fill('start', '2027-03-01T10:00');
+      fill('end', '2027-03-02T10:00');
+      await submit('eventName');
+      http.expectOne('/api/events').flush(added);
+      await openAdded();
+
+      expect(block()).toBeUndefined();
+      expect(root.querySelector<HTMLSelectElement>('.event-picker')!.value).toBe('3');
+      expect(root.querySelector('.board')).not.toBeNull();
+    });
+
+    it('keeps a challenge that has no event to go to, and says why', async () => {
+      localStorage.setItem('ctfhub.admin', 'on');
+      await open();
+
+      fill('name', 'Too early');
+      await submit('name');
+
+      expect(root.querySelector('[role=alert]')?.textContent).toContain('Add an event first');
+      expect(root.querySelector<HTMLInputElement>('app-admin-panel [name=name]')!.value).toBe(
+        'Too early',
+      );
+    });
+
+    it('opens an event that was added elsewhere by itself', async () => {
+      await open();
+
+      page.componentInstance.refresh();
+      http.expectOne('/api/events').flush([added]);
+      await openAdded();
+
+      expect(block()).toBeUndefined();
+      expect(root.querySelector<HTMLSelectElement>('.event-picker')!.value).toBe('3');
+    });
+
+    it('takes over when the last event goes, and keeps the focus in the page', async () => {
+      document.body.append(el);
+      el.querySelector<HTMLElement>('article[data-id="3"]')!.focus();
+
+      fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
+      http.expectOne('/api/events/1/challenges').flush({}, gone);
+      http.match((request) => request.url.startsWith('/api/events/1/'));
+      http.expectOne('/api/events').flush([]);
+      await fixture.whenStable();
+
+      expect(el.querySelector('.no-event')).not.toBeNull();
+      expect(el.querySelector('app-page-notice')?.textContent).toContain(
+        'Nebula Nights CTF was deleted.',
+      );
+      expect(el.querySelector('.loading')).toBeNull();
+      expect(el.querySelector('app-panel-section')).toBeNull();
+      expect(document.activeElement).toBe(el.querySelector('.notices'));
+      el.remove();
+    });
+
+    it('takes over after a loaded file without events', async () => {
+      fixture.componentInstance['loadEvents']();
+      http.expectOne('/api/players').flush([]);
+      http.expectOne('/api/events').flush([]);
+      await fixture.whenStable();
+
+      expect(el.querySelector('.no-event')).not.toBeNull();
+      expect(el.querySelector('article')).toBeNull();
+      expect(el.querySelector('.loading')).toBeNull();
+    });
+  });
+
+  describe('the event on screen was deleted elsewhere', () => {
+    const paths = [
+      'capacity',
+      'progress',
+      'game',
+      'notes',
+      'activity',
+      'attention',
+      'plan',
+      'pin',
+      'timers',
+      'notes/details',
+    ];
+
+    it.each(paths.filter((path) => path !== 'pin' && path !== 'timers'))(
+      'asks for the events and shows no error for a 404 on %s',
+      async (path) => {
+        if (path === 'notes/details') {
+          fixture.componentInstance['showNoteDetails']();
+        } else {
+          fixture.componentInstance['loadNumbers'](1);
+          http
+            .match((request) => !request.url.endsWith(`/api/events/1/${path}`))
+            .forEach((request) => expect(request.request.method).toBe('GET'));
+        }
+        http
+          .expectOne(`/api/events/1/${path}`)
+          .flush('gone', { status: 404, statusText: 'Not Found' });
+        await fixture.whenStable();
+
+        // afterEach verifies that it was asked once.
+        http.expectOne('/api/events').flush(fixture.componentInstance['events']());
+        expect(el.querySelector('app-panel-failure')).toBeNull();
+        expect(el.querySelector('[role=alert]')).toBeNull();
+      },
+    );
+
+    it('asks once when all panels answer 404 together', async () => {
+      change('.event-picker', '2');
+      for (const path of ['challenges', ...paths.filter((p) => !/pin|timers|details/.test(p))]) {
+        http
+          .expectOne(`/api/events/2/${path}`)
+          .flush('gone', { status: 404, statusText: 'Not Found' });
+      }
+      await fixture.whenStable();
+
+      http.expectOne('/api/events').flush([]);
+      await fixture.whenStable();
+      expect(el.querySelector('app-panel-failure')).toBeNull();
+      expect(el.querySelector('[role=alert]')).toBeNull();
+    });
+  });
+
   it('switches to the light theme and remembers the choice', async () => {
     expect(document.documentElement.dataset['theme']).toBe('dark');
 
@@ -3046,6 +3347,17 @@ describe('the pinned message on the page', () => {
     http.verify();
   });
 
+  it('asks for the events, and shows nothing, when the pin of a deleted event is gone', async () => {
+    await open('Meet at 14:00');
+
+    await refresh((url) =>
+      http.expectOne(url).flush('gone', { status: 404, statusText: 'Not Found' }),
+    );
+
+    sameEvents(http, fixture);
+    expect(el.querySelector('[role=alert]')).toBeNull();
+  });
+
   it('shows the message between the event line and the board, without announcing it', async () => {
     await open('Flag format: NEB{...}');
 
@@ -3354,6 +3666,17 @@ describe('work timers on the server', () => {
     vi.restoreAllMocks();
     localStorage.clear();
     http.verify();
+  });
+
+  it('asks for the events, and shows nothing, when the timers of a deleted event are gone', async () => {
+    await open();
+
+    fixture.componentInstance['loadTimers'](1);
+    http.expectOne('/api/events/1/timers').flush('gone', { status: 404, statusText: 'Not Found' });
+    await fixture.whenStable();
+
+    sameEvents(http, fixture);
+    expect(alert()).toBeUndefined();
   });
 
   it('shows a running timer after a load, and in "My work"', async () => {

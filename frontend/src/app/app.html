@@ -16,7 +16,8 @@
 
 <main>
   <div class="event">
-    <label>
+    <!-- Hidden, not removed, without events: an empty picker says nothing. -->
+    <label [hidden]="noEvent()">
       Event
       <select class="event-picker" (change)="onEventPicked($event)">
         @for (event of events(); track event.id) {
@@ -109,7 +110,7 @@
 
   <!-- Always in the page: a status region created together with its text is often not read. -->
   <div role="status">
-    @if (challenges() === null && !unreachable() && !error()) {
+    @if (challenges() === null && !unreachable() && !error() && !noEvent()) {
       <p class="loading">Loading challenges…</p>
     }
   </div>
@@ -120,6 +121,17 @@
       <h2>Cannot reach the backend</h2>
       <p>The hub tries again every 10 seconds.</p>
       <button type="button" class="primary retry" (click)="loadEvents()">Try again</button>
+    </div>
+  } @else if (noEvent()) {
+    <div class="empty no-event">
+      <p>There is no event yet.</p>
+      <p>
+        {{
+          admin()
+            ? 'Add one with “Add an event” in the Admin panel below.'
+            : 'Switch on Admin mode to add one.'
+        }}
+      </p>
     </div>
   } @else if (challenges() !== null) {
     <app-board-filter
@@ -160,6 +172,7 @@
               (timerStopped)="stopTimer(challenge)"
               (notesOpened)="showNoteDetails()"
               (noteChanged)="saveNote(challenge, $event)"
+              (focusout)="retryNote(challenge, $event)"
               (changed)="save(challenge, $event)"
               (edit)="startEditing(challenge)"
               (remove)="removeChallenge(challenge)"
@@ -181,7 +194,9 @@
       <p class="loading">Loading the numbers…</p>
     }
   </div>
-  <app-panel-nav [panels]="panels()" />
+  @if (!noEvent() || admin()) {
+    <app-panel-nav [panels]="panels()" />
+  }
   <div class="insights">
     @if (myLine(); as line) {
       @if (challenges(); as list) {
