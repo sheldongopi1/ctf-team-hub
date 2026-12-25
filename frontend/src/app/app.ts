@@ -266,10 +266,14 @@ export class App {
   /** Half-typed flags of rebuilt cards, and refused ones; gone once the user is done with them. */
   protected readonly flagDrafts = signal<Record<number, FlagDraft | undefined>>({});
   /**
-   * Per challenge the last flag sent from here, and what was in view when it was typed. Text typed
-   * before its answer came was typed on top of it, so it is not a teammate's flag.
+   * Per challenge the last flag sent from here, and what could be in view until its answer came:
+   * also an earlier own flag, when several were sent in a row. Text typed on top of one of those
+   * replaces the own flag, not a teammate's.
    */
-  private readonly ownFlags = new Map<number, { seen: string | null; flag: string | null }>();
+  private readonly ownFlags = new Map<
+    number,
+    { seen: ReadonlySet<string | null>; flag: string | null }
+  >();
   /** Set once a note section was opened; only there the details show, so only then they load. */
   private noteDetailsWanted = false;
   /** Notes whose last save failed, with what the writer had seen; leaving the field retries. */
@@ -1281,16 +1285,20 @@ export class App {
     seen: string | null,
     answered = false,
   ): void {
-    // Typed back to what was there: that must not undo what a teammate saved meanwhile.
-    if (flag === seen && !answered) {
-      return;
-    }
     this.error.set('');
     this.inTurn(challenge, (card) => {
       const now = card.flag ?? null;
       const own = this.ownFlags.get(card.id);
-      const expectedFlag = own?.seen === seen && own.flag === now ? now : seen;
-      this.ownFlags.set(card.id, { seen, flag });
+      const onOwn = own !== undefined && own.flag === now && own.seen.has(seen);
+      const expectedFlag = onOwn ? now : seen;
+      // Typed back to what was there: that must not undo what a teammate saved meanwhile. An own
+      // flag saved meanwhile is what the user wants to take back, so that one is replaced.
+      if (flag === expectedFlag && !answered) {
+        this.saveNext(card);
+        return;
+      }
+      const inView = new Set([...(onOwn ? own.seen : []), seen, expectedFlag]);
+      this.ownFlags.set(card.id, { seen: inView, flag });
       // Left out for a first flag as far as this page knows, so two of those are not caught yet.
       const checked = answered || expectedFlag !== null || now !== null;
       const change = checked ? { flag, expectedFlag } : { flag };

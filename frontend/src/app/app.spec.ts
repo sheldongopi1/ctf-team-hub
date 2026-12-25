@@ -3901,6 +3901,50 @@ describe('App', () => {
         flushNumbers();
       });
 
+      it('knows an own flag that came in view while the next one was on its way', async () => {
+        await show({ flag: 'OLD' });
+        type('FIRST');
+        commit();
+        type('SECOND');
+        commit();
+        await accept('FIRST');
+        type('THIRD');
+        await accept('SECOND');
+        commit();
+        const third = patch();
+        expect(third.request.body).toEqual({ flag: 'THIRD', expectedFlag: 'SECOND' });
+        third.flush(baby({ flag: 'THIRD' }));
+        flushNumbers();
+      });
+
+      it.each(['OLD', null])('takes back an own flag by typing %s again', async (before) => {
+        await show({ flag: before });
+        type('WRONG');
+        commit();
+        type(before ?? '');
+        await accept('WRONG');
+        commit();
+        const back = patch();
+        expect(back.request.body).toEqual({ flag: before, expectedFlag: 'WRONG' });
+        back.flush(baby({ flag: before }));
+        flushNumbers();
+      });
+
+      it('goes on with the next change after a flag that was typed back', async () => {
+        await show({ flag: 'OLD' });
+        change('article[data-id="2"] .hours', '2');
+        type('OL');
+        await show({ flag: 'THEIRS' });
+        type('OLD');
+        commit();
+        change('article[data-id="2"] .hours', '3');
+        await accept('THEIRS', { hoursSpent: 2 });
+        const last = patch();
+        expect(last.request.body).toEqual({ hoursSpent: 3 });
+        last.flush(baby({ flag: 'THEIRS', hoursSpent: 3 }));
+        flushNumbers();
+      });
+
       it('keeps the text and shows the other flag, on the card only', async () => {
         const log = vi.spyOn(console, 'error');
         await conflict();
