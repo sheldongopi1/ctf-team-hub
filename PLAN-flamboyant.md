@@ -250,6 +250,10 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R83 | A removed player's timers are counted; no "Overloaded by 0 h"; no state-file write when nothing changed (Q36) | `EventStore`, `StateFile`, `Capacity`, `PlanService` | done |
 | R84 | `scripts/big-board.sh` fills a running hub with a 54-challenge event; a new badge also says "New" (Q36) | `scripts/big-board.sh`, `leaderboard-panel.*` | done |
 | R85 | Second review of the page: eight interaction defects fixed (Q36) | `app.ts`, `challenge-card.ts` | done |
+| R86 | Smoke script covers the newest endpoints: 83 checks (Q37) | `scripts/smoke.sh` | done |
+| R87 | Third backend review and two follow-ups: one write per patch, `maxHours=NaN` refused, removed state file comes back, mixed patch logs new points (Q37) | `EventStore`, `StateFile`, timer controller | done |
+| R88 | Suggested plan collapses long lists to five rows (Q37) | `plan-panel.*` | done |
+| R89 | A deleted challenge disappears at once with a clear notice; removal confirmation counts fresh (Q37) | `app.ts`, `hub.service.ts` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

@@ -390,3 +390,11 @@
 - Elke functie was los getest en werkte. De fouten zaten ertussen: een sneltoets die de focus terugpakt terwijl je al ergens anders typt. Daarom leest iemand de hele pagina opnieuw als er veel is bijgekomen.
 - Een bestand overslaan als er niets is veranderd klinkt simpel, maar "niets veranderd" moet je dan wel overal waar maken, tot en met een tijdstempel die anders toch verspringt.
 - Volgende keer laat ik een script altijd een keer echt draaien voordat ik het aanneem, ook als de bouwer geen server mag starten.
+
+## Ronde zesentwintig: gebruiken op echte grootte levert werk op (25 december 2026)
+
+- Het smoke-script controleert nu ook de endpoints van de laatste rondes, een derde review van de backend vond twee fouten, het voorgestelde plan klapt lange lijsten in, en een challenge die een teamgenoot verwijdert verdwijnt meteen met een duidelijke melding.
+- De lange lijst in het plan vond ik niet door code te lezen maar door het grote event te openen en te kijken waar de pagina lang werd. Meten per paneel wees het in een minuut aan.
+- Een wijziging die uit twee delen bestaat schreef het bestand twee keer, waardoor de reservekopie een halve wijziging bevatte. Opslaan hoort één keer te gebeuren, aan het eind van de hele wijziging.
+- Een bouwer ging één bestand buiten zijn lijst omdat de fout daar zat. Dat was een goede keuze, en hij meldde het zelf, zodat ik het kon beoordelen.
+- Volgende keer schrijf ik bij een taak op welke teksten door tests vastliggen, zodat een bouwer niet halverwege ontdekt dat een punt niet kan.

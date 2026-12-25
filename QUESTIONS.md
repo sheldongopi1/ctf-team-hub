@@ -898,6 +898,39 @@ tests pass, build OK.
 - Also at phone width (375 px) with 42 challenges, both themes: no sideways scroll, compact
   cards about 72 px, an opened card fits.
 
+### Q37. Round twenty-six (25 Dec 2026)
+
+Built, checked and pushed: R86 to R89. Backend tests pass (eval 78 of 78), frontend 616
+tests pass, build OK. Docker image from HEAD: smoke script 83 passed twice in a row, and
+`big-board.sh` filled it without a refusal. Docker Desktop stopped again.
+
+- **Third backend review (R87, Opus).** Fixed: a patch with board and detail fields wrote
+  the state file twice, so the backup held a half-applied patch; `maxHours=NaN` meant "no
+  limit" and is now a 400. Follow-ups by a second builder: a state file removed from disk
+  comes back on the next save, also one that changes nothing; a patch mixing a solve with
+  new points logs the new points. All four rest on their tests.
+  Reported, not changed (small, your call): an empty `maxHours=` counts as no limit (the
+  page never sends it); a stop without `count` silently ignores `solve` and `maxHours` (a
+  test pins this; could become a 400); after a failed save, going back to the old state
+  makes the backup a copy of the file; a removed state file stays missing until some call
+  saves, and the status shows no error meanwhile.
+- **Suggested plan (R88).** Found by using the 54-challenge event: "Left over" was 880 px
+  tall. Now five rows and "Show all 17". Seen in the browser: opens, focus stays on the
+  button, stays open across a refresh. The builder applied the same rule to the
+  suggestions list above it, so Assign buttons past the fifth are one click further away.
+  I kept that; say so if you want only "Left over" collapsed.
+- **Deleted challenge (R89).** A change on a challenge a teammate just deleted showed
+  "Challenge 4 does not exist." and the card stayed. Now: `"Stack Smash" was deleted by a
+  teammate.` and the card goes at once. Seen in the browser with a status change. The
+  builder went one file beyond its list (`hub.service.ts`, a small signal for the history
+  fetch); I kept it. Limit: any 404 on these requests counts as deleted.
+- **Removal confirmation counts fresh (R89).** Seen in the browser: a timer started through
+  the API seconds earlier is counted ("1 timer stops").
+- **Long-timer question (R89, half).** It still does not name the challenge: existing tests
+  expect the exact question text. **Decision for you:** add the name (my pick; it changes
+  those expectations) or leave it. New: after an event switch the question is no longer
+  asked for a card that is not on the page; a notice says the timer is still running.
+
 ## Answered
 
 (none yet)
