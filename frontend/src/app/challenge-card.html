@@ -72,6 +72,9 @@
       @if (note()) {
         <span class="has-note">note</span>
       }
+      @if (savedFlag()) {
+        <span class="has-flag">flag</span>
+      }
       @if (challenge().firstBlood) {
         <span class="first-blood" title="First blood">
           <img src="art/first-blood.png" alt="First blood" width="16" height="16" />
@@ -140,6 +143,35 @@
           (change)="onHours($event)"
         />
       </label>
+      <div class="flag-row">
+        <label>
+          Flag
+          <input
+            #flagField
+            class="flag"
+            [attr.aria-label]="'Flag of ' + challenge().name"
+            type="text"
+            maxlength="200"
+            autocomplete="off"
+            spellcheck="false"
+            [value]="heldFlag() ?? savedFlag()"
+            (input)="heldFlag.set(heldFlag() ?? savedFlag())"
+            (change)="onFlag($event)"
+            (blur)="heldFlag.set(null)"
+          />
+        </label>
+        @if (savedFlag()) {
+          <button
+            type="button"
+            class="copy-flag"
+            [attr.aria-label]="'Copy the flag of ' + challenge().name"
+            (click)="copyFlag(flagField)"
+          >
+            Copy
+          </button>
+        }
+        <span class="copied" aria-live="polite">{{ copied() ? 'Copied' : '' }}</span>
+      </div>
       @if (challenge().status === 'SOLVED') {
         <label class="check">
           <input

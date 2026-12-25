@@ -85,11 +85,35 @@ label.check {
 }
 
 select,
+.flag,
 input[type='number'] {
   width: 100%;
   box-sizing: border-box;
   padding: 0.25rem;
   background: var(--panel);
+}
+
+.flag-row {
+  position: relative;
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.flag-row label {
+  flex: 1;
+}
+
+.flag {
+  font-family: monospace;
+}
+
+/* On the line of the label, so nothing moves when it comes and goes. */
+.copied {
+  position: absolute;
+  top: 0;
+  right: 0;
 }
 
 .timer {
@@ -144,7 +168,8 @@ article.celebrate {
   cursor: pointer;
 }
 
-.has-note {
+.has-note,
+.has-flag {
   color: var(--accent);
   font-weight: 600;
 }

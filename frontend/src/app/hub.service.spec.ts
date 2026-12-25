@@ -1,4 +1,4 @@
-import { Challenge, nextUpdate } from './hub.service';
+import { Activity, Challenge, nextUpdate, otherActor } from './hub.service';
 
 const base: Challenge = {
   id: 1,
@@ -13,6 +13,30 @@ const base: Challenge = {
   solvedAt: null,
   firstBlood: false,
 };
+
+describe('otherActor', () => {
+  const entry = (kind: Activity['kind'], text: string, actor: string | null): Activity => ({
+    id: 1,
+    eventId: 1,
+    time: '2027-01-16T10:00:00Z',
+    kind,
+    challengeId: 1,
+    challengeName: 'Baby RSA',
+    player: 'Sheldon',
+    text,
+    actor,
+  });
+
+  it('is nobody for a flag entry, whose text starts with who did it', () => {
+    const saved = 'Maya saved the flag for Baby RSA';
+    const removed = 'Maya removed the flag from Baby RSA';
+
+    expect(otherActor(entry('FLAG_SAVED', saved, 'Maya'))).toBeNull();
+    expect(otherActor(entry('FLAG_REMOVED', removed, 'Maya'))).toBeNull();
+    expect(otherActor(entry('FLAG_SAVED', 'The flag for Baby RSA was saved', null))).toBeNull();
+    expect(otherActor(entry('STUCK', 'Baby RSA is stuck', 'Maya'))).toBe('Maya');
+  });
+});
 
 describe('nextUpdate', () => {
   it('keeps every field the user did not touch', () => {

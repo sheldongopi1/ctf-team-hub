@@ -3445,6 +3445,43 @@ describe('App', () => {
       expect(sent(1, { ...solved, firstBlood: true })).toEqual(['PATCH', { firstBlood: true }]);
     });
 
+    it('sends only the flag, after the save that is on its way, and offers no undo', async () => {
+      change('article[data-id="2"] .status', 'STUCK');
+      change('article[data-id="2"] .flag', 'BIG{some_text}');
+      http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
+      flushNumbers();
+      const save = http.expectOne('/api/challenges/2');
+      expect([save.request.method, save.request.body]).toEqual([
+        'PATCH',
+        { flag: 'BIG{some_text}' },
+      ]);
+      save.flush(baby({ status: 'STUCK', flag: 'BIG{some_text}' }));
+      flushNumbers();
+      await fixture.whenStable();
+
+      expect(el.querySelector<HTMLInputElement>('article[data-id="2"] .flag')!.value).toBe(
+        'BIG{some_text}',
+      );
+      // The step before it can still be taken back, without touching the flag.
+      el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
+      const undo = http.expectOne('/api/challenges/2');
+      expect(undo.request.body).toEqual({ status: 'IN_PROGRESS' });
+      undo.flush(baby({ flag: 'BIG{some_text}' }));
+      flushNumbers();
+    });
+
+    it('says why a flag was refused and shows the saved one again, as for the hours', async () => {
+      change('article[data-id="2"] .flag', 'BIG{too_long}');
+      http
+        .expectOne('/api/challenges/2')
+        .flush({ detail: 'The flag is too long' }, { status: 400, statusText: 'Bad Request' });
+      await fixture.whenStable();
+
+      expect(alert()).toContain('Baby RSA: The flag is too long');
+      expect(el.querySelector<HTMLInputElement>('article[data-id="2"] .flag')!.value).toBe('');
+      expect(el.querySelector('app-undo-bar')).toBeNull();
+    });
+
     it('keeps what a teammate changed while a save was on its way, also after an undo', async () => {
       refresh();
       const refreshed = board();

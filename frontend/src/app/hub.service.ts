@@ -33,6 +33,8 @@ export interface Challenge {
   firstBlood: boolean;
   /** Where the challenge lives on the organisers' site; null or absent when not known. */
   link?: string | null;
+  /** The flag the team found; null or absent when none is kept. */
+  flag?: string | null;
 }
 
 /** What an admin fills in for a new event. The dates are ISO strings. */
@@ -133,7 +135,9 @@ export interface Activity {
     | 'REOPENED'
     | 'UNASSIGNED'
     | 'NOTE_CHANGED'
-    | 'NOTE_CLEARED';
+    | 'NOTE_CLEARED'
+    | 'FLAG_SAVED'
+    | 'FLAG_REMOVED';
   challengeId: number;
   challengeName: string;
   player: string | null;
@@ -142,10 +146,12 @@ export interface Activity {
   actor?: string | null;
 }
 
-/** Who made the change, when the entry does not say so yet: not its player, nor a note's writer. */
+/** Who made the change, unless it is its player or the text of a note or flag names them already. */
 export function otherActor({ actor, player, kind, text }: Activity): string | null {
   const note = kind === 'NOTE_CHANGED' || kind === 'NOTE_CLEARED';
-  return !actor || actor === player || (note && text.endsWith(` by ${actor}`)) ? null : actor;
+  const flag = kind === 'FLAG_SAVED' || kind === 'FLAG_REMOVED';
+  const named = (note && text.endsWith(` by ${actor}`)) || (flag && text.startsWith(`${actor} `));
+  return !actor || actor === player || named ? null : actor;
 }
 
 /** A note with who wrote it last and when; the last two are null when unknown. */
@@ -218,6 +224,8 @@ export interface ChallengeUpdate {
   assignee: string | null;
   hoursSpent: number;
   firstBlood: boolean;
+  /** Only there when the change is about the flag; null clears it. */
+  flag?: string | null;
 }
 
 /**

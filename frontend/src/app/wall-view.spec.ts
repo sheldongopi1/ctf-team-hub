@@ -163,6 +163,23 @@ describe('WallView', () => {
     expect(root.querySelector('footer a')?.getAttribute('href')).toBe('/');
   });
 
+  it('shows nothing of a flag: everybody in the room can read this screen', async () => {
+    const flag = 'BIG{keep_this_off_the_wall}';
+    const statuses = ['OPEN', 'IN_PROGRESS', 'STUCK', 'SOLVED'] as const;
+    const board = (kept: string | null) =>
+      statuses.map((status, i) => challenge(i + 1, `Card ${i}`, { status, flag: kept }));
+    await open();
+    await answer(2, events(), board(null));
+    const without = root.querySelector('.columns')!.innerHTML;
+
+    await tick();
+    await answer(2, events(), board(flag));
+
+    expect(column('SOLVED')).toContain('Card 3');
+    expect(root.querySelector('.columns')!.innerHTML).toBe(without);
+    expect(root.innerHTML).not.toContain(flag);
+  });
+
   it('is one main with nothing to fill in or press, and announces nothing', async () => {
     await open();
     await answer();

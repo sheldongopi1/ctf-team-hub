@@ -33,6 +33,18 @@ const quoted = (note: string) =>
     .split(/\r?\n/)
     .map((line) => (line.trim() ? `> ${line}` : '>'));
 
+/**
+ * The flag exactly as it is, as code. The fence is longer than any run of backticks in the flag,
+ * and the spaces keep one at the edge apart from it; Markdown leaves those two spaces out.
+ */
+const codeSpan = (flag: string) => {
+  const text = flag.trim().replace(/[\r\n]+/g, ' ');
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  const space = /^`|`$/.test(text) ? ' ' : '';
+  return fence + space + text + space + fence;
+};
+
 function section(challenge: Challenge, note: string | undefined): string[] {
   const facts = [
     challenge.category,
@@ -48,6 +60,7 @@ function section(challenge: Challenge, note: string | undefined): string[] {
     facts.join(' · '),
     '',
     ...(link ? [`Link: <${link}>`, ''] : []),
+    ...(challenge.flag?.trim() ? [`Flag: ${codeSpan(challenge.flag)}`, ''] : []),
     '### Notes',
     '',
     ...(note?.trim() ? quoted(note) : ['No notes were kept.']),

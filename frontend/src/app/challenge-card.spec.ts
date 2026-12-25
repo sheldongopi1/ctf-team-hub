@@ -494,3 +494,149 @@ describe('ChallengeCard compact', () => {
     expect(open()).toBe(false);
   });
 });
+
+describe('ChallengeCard flag', () => {
+  const FLAG = 'BIG{some_text}';
+  let fixture: ComponentFixture<ChallengeCard>;
+  let el: HTMLElement;
+  let changes: Partial<ChallengeUpdate>[];
+
+  const show = async (extra: Partial<Challenge>, inputs: Record<string, unknown> = {}) => {
+    fixture.componentRef.setInput('challenge', { ...challenge, ...extra });
+    for (const [name, value] of Object.entries(inputs)) {
+      fixture.componentRef.setInput(name, value);
+    }
+    await fixture.whenStable();
+  };
+  const field = () => el.querySelector<HTMLInputElement>('input.flag')!;
+  const type = async (value: string) => {
+    field().focus();
+    field().value = value;
+    field().dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  };
+  const enter = async (value: string) => {
+    await type(value);
+    field().dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+  };
+  const copyButton = () => el.querySelector<HTMLButtonElement>('.copy-flag');
+  const copied = () => el.querySelector('[aria-live]')!.textContent;
+  const copy = async () => {
+    copyButton()!.click();
+    await fixture.whenStable();
+  };
+
+  beforeEach(() => {
+    fixture = TestBed.createComponent(ChallengeCard);
+    el = fixture.nativeElement;
+    document.body.append(el);
+    fixture.componentRef.setInput('players', []);
+    changes = [];
+    fixture.componentInstance.changed.subscribe((change) => changes.push(change));
+  });
+
+  afterEach(() => {
+    el.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['OPEN', 'IN_PROGRESS', 'STUCK', 'SOLVED'] as const)(
+    'has a field for it when %s',
+    async (status) => {
+      await show({ status, flag: FLAG });
+
+      expect(field().value).toBe(FLAG);
+      expect(field().maxLength).toBe(200);
+      expect(field().getAttribute('autocomplete')).toBe('off');
+      expect(field().getAttribute('spellcheck')).toBe('false');
+      expect(field().getAttribute('aria-label')).toBe('Flag of Baby RSA');
+    },
+  );
+
+  it('reports a new flag trimmed, and goes back to the saved one until it is accepted', async () => {
+    await show({});
+    expect(field().value).toBe('');
+
+    await enter(` ${FLAG} `);
+    expect(changes).toEqual([{ flag: FLAG }]);
+    expect(field().value).toBe('');
+
+    // Still in the field after Enter: the accepted flag shows all the same.
+    await show({ flag: FLAG });
+    expect(document.activeElement).toBe(field());
+    expect(field().value).toBe(FLAG);
+  });
+
+  it('clears with an empty field, and reports nothing for the same flag', async () => {
+    await show({ flag: FLAG });
+    await enter(`${FLAG} `);
+    expect(changes).toEqual([]);
+    expect(field().value).toBe(FLAG);
+
+    await enter('  ');
+    expect(changes).toEqual([{ flag: null }]);
+
+    await show({ flag: null });
+    await enter(' ');
+    expect(changes).toHaveLength(1);
+  });
+
+  it("keeps what is typed when a teammate's flag arrives, and shows that one after", async () => {
+    await show({});
+    await type('BIG{ha');
+    await show({ flag: FLAG });
+    expect(field().value).toBe('BIG{ha');
+
+    // Left without a change to save: the browser sends no change event then.
+    field().blur();
+    await fixture.whenStable();
+    expect(field().value).toBe(FLAG);
+    expect(changes).toEqual([]);
+  });
+
+  it('copies a saved flag and says so for two seconds', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    await show({});
+    expect(copyButton()).toBeNull();
+    await show({ flag: FLAG });
+    expect(copyButton()!.getAttribute('aria-label')).toBe('Copy the flag of Baby RSA');
+    expect(copied()).toBe('');
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    copyButton()!.click();
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(writeText).toHaveBeenCalledWith(FLAG);
+    fixture.detectChanges();
+    expect(copied()).toBe('Copied');
+
+    await vi.advanceTimersByTimeAsync(200);
+    fixture.detectChanges();
+    expect(copied()).toBe('');
+  });
+
+  it.each([
+    ['is missing', {}],
+    ['refuses', { clipboard: { writeText: () => Promise.reject(new Error('No')) } }],
+  ])('selects the flag when the clipboard %s', async (_, navigator) => {
+    vi.stubGlobal('navigator', navigator);
+    await show({ flag: FLAG });
+    await copy();
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+    expect([field().selectionStart, field().selectionEnd]).toEqual([0, FLAG.length]);
+    expect(copied()).toBe('');
+  });
+
+  it('is a word on a compact card, and does not open it', async () => {
+    await show({ flag: FLAG }, { compact: true });
+    expect(el.querySelector('.facts .has-flag')!.textContent).toBe('flag');
+    expect(el.innerHTML).not.toContain(FLAG);
+    expect(field()).toBeNull();
+
+    await show({ flag: null });
+    expect(el.querySelector('.has-flag')).toBeNull();
+  });
+});

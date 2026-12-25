@@ -140,6 +140,33 @@ No challenge was solved.
     expect(text).not.toContain('Link:');
     expect(text).not.toContain('# Fake');
   });
+
+  it('puts the flag of a solved challenge on a line of its own, after the link', () => {
+    const text = write([
+      challenge({ link: 'https://ctf.example/a', flag: 'BIG{__some_<b>_text}' }),
+      challenge({ name: 'Locked', status: 'STUCK', flag: 'BIG{not_solved}' }),
+    ]);
+
+    expect(text).toContain(
+      '1 h spent\n\nLink: <https://ctf.example/a>\n\nFlag: `BIG{__some_<b>_text}`\n\n### Notes',
+    );
+    expect(text).not.toContain('not_solved');
+  });
+
+  it.each([
+    ['a`b', '``a`b``'],
+    ['a``b`c', '```a``b`c```'],
+    ['`a', '`` `a ``'],
+    ['a``', '``` a`` ```'],
+    ['a\n# b', '`a # b`'],
+  ])('keeps the flag %j inside its code span', (flag, span) => {
+    expect(write([challenge({ flag })])).toContain(`\n\nFlag: ${span}\n\n### Notes`);
+  });
+
+  it.each([undefined, null, ''])('writes the same as before for the flag %j', (flag) => {
+    expect(write([challenge({ flag })])).toContain('1 h spent\n\n### Notes');
+  });
+
   it('puts the note of a solved challenge in a quote block', () => {
     const solved = challenge({ id: 7, name: 'Heap', status: 'SOLVED' });
     const text = writeupMarkdown(event, [solved], period, {

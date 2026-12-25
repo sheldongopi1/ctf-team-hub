@@ -139,6 +139,12 @@ export class ChallengeCard {
     return gone ? assignee : null;
   });
   protected readonly href = computed(() => webLink(this.challenge().link));
+  protected readonly savedFlag = computed(() => this.challenge().flag ?? '');
+  /** The saved flag from when typing started: a teammate's flag must not replace what is typed. */
+  protected readonly heldFlag = signal<string | null>(null);
+  /** True for a moment after the flag was copied. */
+  protected readonly copied = signal(false);
+  private copiedTimer?: ReturnType<typeof setTimeout>;
   /** The category art lives in public/art, one file per category. */
   protected readonly iconUrl = computed(
     () => `art/cat-${this.challenge().category.toLowerCase()}.png`,
@@ -274,6 +280,31 @@ export class ChallengeCard {
     if (Number.isFinite(hoursSpent) && hoursSpent >= 0) {
       this.changed.emit({ hoursSpent });
     }
+  }
+
+  protected onFlag(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const flag = input.value.trim();
+    this.heldFlag.set(null);
+    input.value = this.savedFlag();
+    if (flag !== this.savedFlag()) {
+      this.changed.emit({ flag: flag || null });
+    }
+  }
+
+  protected async copyFlag(field: HTMLInputElement): Promise<void> {
+    try {
+      // Without https there is no clipboard at all; that lands in the catch too.
+      await navigator.clipboard.writeText(this.savedFlag());
+    } catch {
+      // Selected, so Ctrl+C is all that is left to do.
+      field.focus();
+      field.select();
+      return;
+    }
+    this.copied.set(true);
+    clearTimeout(this.copiedTimer);
+    this.copiedTimer = setTimeout(() => this.copied.set(false), 2000);
   }
 
   protected onNotesToggled(event: Event): void {
