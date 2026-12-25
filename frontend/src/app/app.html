@@ -161,6 +161,7 @@
               [players]="players()"
               [celebrate]="celebrationFor(challenge)"
               [admin]="admin()"
+              [draftHint]="draftHintFor(challenge.id)"
               [note]="notes()[challenge.id] ?? ''"
               [details]="detailsFor(challenge.id)"
               [history]="histories().get(challenge.id)"

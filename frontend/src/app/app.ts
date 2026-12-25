@@ -1105,7 +1105,7 @@ export class App {
   /** What the card says under a kept note; undefined leaves the card its own text. */
   protected draftHintFor(challengeId: number): string | undefined {
     return this.unsavedNotes().has(challengeId)
-      ? 'This note is not saved yet. Change it or leave the field to try again.'
+      ? 'Not saved yet. Change the note or leave the field to try again.'
       : undefined;
   }
 

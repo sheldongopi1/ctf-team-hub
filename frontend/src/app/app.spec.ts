@@ -1740,7 +1740,7 @@ describe('App', () => {
       expect(page['draftHintFor'](4)).toBeUndefined();
       await fail();
       expect(page['draftHintFor'](4)).toBe(
-        'This note is not saved yet. Change it or leave the field to try again.',
+        'Not saved yet. Change the note or leave the field to try again.',
       );
       expect(page['draftHintFor'](2)).toBeUndefined();
 
