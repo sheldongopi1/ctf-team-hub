@@ -188,9 +188,17 @@
           <button type="button" class="keep-theirs" (click)="keepTheirs(flagField)">
             Keep theirs<span class="visually-hidden"> for {{ challenge().name }}</span>
           </button>
-          <button type="button" class="save-mine" (click)="saveMine(flagField)">
-            Save mine<span class="visually-hidden"> for {{ challenge().name }}</span>
-          </button>
+          <!-- Read from the field itself: typing in it redraws the card. -->
+          @let empty = !flagField.value.trim();
+          <!-- Removed there and empty here: nothing is left to decide. -->
+          @if (!empty || otherFlag() !== null) {
+            <button type="button" class="save-mine" (click)="saveMine(flagField)">
+              {{ empty ? 'Remove the flag' : 'Save mine'
+              }}<span class="visually-hidden">
+                {{ empty ? 'of' : 'for' }} {{ challenge().name }}</span
+              >
+            </button>
+          }
         </div>
       }
       @if (challenge().status === 'SOLVED') {

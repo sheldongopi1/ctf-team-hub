@@ -707,6 +707,36 @@ describe('ChallengeCard flag', () => {
     expect([field().value, left]).toEqual([FLAG, 1]);
   });
 
+  const second = () => el.querySelector<HTMLButtonElement>('.save-mine');
+  const label = () => second()?.textContent!.replace(/\s+/g, ' ').trim();
+
+  it("says that an empty field removes the teammate's flag, as long as it is empty", async () => {
+    const forced: (string | null)[] = [];
+    fixture.componentInstance.flagForced.subscribe((flag) => forced.push(flag));
+    await show({ flag: FLAG }, { flagDraft: '', otherFlag: FLAG });
+    expect(label()).toBe('Remove the flag of Baby RSA');
+
+    // Every keystroke counts, without leaving the field.
+    await type('B');
+    expect(label()).toBe('Save mine for Baby RSA');
+    await type('  ');
+    expect(label()).toBe('Remove the flag of Baby RSA');
+
+    second()!.click();
+    expect(forced).toEqual([null]);
+  });
+
+  it('offers only "Keep theirs" when the flag was removed and the field is empty', async () => {
+    await show({ flag: null }, { flagDraft: '', otherFlag: null });
+    expect(second()).toBeNull();
+    expect(el.querySelector('.keep-theirs')).not.toBeNull();
+
+    await type('BIG{mine}');
+    expect(label()).toBe('Save mine for Baby RSA');
+    await type('');
+    expect(second()).toBeNull();
+  });
+
   it('is a word on a compact card, and does not open it', async () => {
     await show({ flag: FLAG }, { compact: true });
     expect(el.querySelector('.facts .has-flag')!.textContent).toBe('flag');
