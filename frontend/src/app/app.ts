@@ -90,6 +90,8 @@ interface StopGoal {
   solve: boolean;
   refocus: boolean;
   added: number;
+  /** Its place in the queue of the card, so a later solve knows what was asked in between. */
+  send?: (card: Challenge) => void;
 }
 
 /** How long the last change can be taken back, and how long "Undone." stays. */
@@ -160,6 +162,7 @@ type PanelKey = keyof typeof PANEL_NOUNS;
     '(document:pointerdown)': 'settle(null)',
     // Back on the tab: what is on screen can be hours old, so do not wait for the next round.
     '(document:visibilitychange)': 'refresh()',
+    '(window:storage)': 'followMe()',
   },
 })
 export class App {
@@ -167,6 +170,7 @@ export class App {
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly assistant = viewChild(AssistantPanel);
   private readonly adminPanel = viewChild(AdminPanel);
+  private readonly cards = viewChildren(ChallengeCard);
   /** The panels on the page right now, in page order. */
   protected readonly panels = viewChildren(PanelSection);
 
@@ -588,7 +592,7 @@ export class App {
         if (this.selectedEventId() !== eventId) {
           return;
         }
-        this.challenges.set(challenges);
+        this.showBoard(challenges);
         this.lastLoaded.set(new Date());
         if (this.offline()) {
           this.offline.set(false);
@@ -665,6 +669,14 @@ export class App {
   private setMe(name: string): void {
     this.me.set(name);
     writeStored('local', ME_KEY, name);
+  }
+
+  /**
+   * "I am" was picked in another tab. Every change is sent under the stored name, so the one on
+   * this page has to be the same.
+   */
+  protected followMe(): void {
+    this.me.set(readStored('local', ME_KEY) ?? '');
   }
 
   protected onThemeToggled(event: Event): void {
@@ -812,27 +824,38 @@ export class App {
   private stopAndSave(challenge: Challenge, solve: boolean, refocus = false): void {
     const waiting = this.stopping.get(challenge.id);
     if (waiting) {
-      // A solve during a plain stop is not a second stop: it goes along with this one.
-      if (solve) {
+      const last = this.saving.get(challenge.id)?.at(-1);
+      if (solve && (last === undefined || last === waiting.send)) {
+        // A solve during a plain stop is not a second stop: it goes along with this one.
         Object.assign(waiting, { solve, refocus });
+      } else if (solve) {
+        // Another change was made in between; the solve has to come after it, or it is undone.
+        this.inTurn(challenge, (card) => {
+          const goal = { solve, refocus, added: 0 };
+          this.stopping.set(card.id, goal);
+          this.sendStop(card, goal);
+        });
       }
       return;
     }
-    const goal = { solve, refocus, added: 0 };
+    const goal: StopGoal = { solve, refocus, added: 0 };
+    goal.send = (card) => this.sendStop(card, goal);
     this.stopping.set(challenge.id, goal);
     this.error.set('');
-    this.inTurn(challenge, (card) => {
-      const timer = this.timers()[card.id];
-      const start = timer ? Date.parse(timer.startedAt) : null;
-      const now = Date.now();
-      if (start === null || !ranTooLong(start, now)) {
-        this.countTimer(card, goal, LONG_HOURS);
-      } else if (confirmLongTimer(start, now)) {
-        this.countTimer(card, goal);
-      } else {
-        this.dropTimer(card, goal);
-      }
-    });
+    this.inTurn(challenge, goal.send);
+  }
+
+  private sendStop(challenge: Challenge, goal: StopGoal): void {
+    const timer = this.timers()[challenge.id];
+    const start = timer ? Date.parse(timer.startedAt) : null;
+    const now = Date.now();
+    if (start === null || !ranTooLong(start, now)) {
+      this.countTimer(challenge, goal, LONG_HOURS);
+    } else if (confirmLongTimer(start, now)) {
+      this.countTimer(challenge, goal);
+    } else {
+      this.dropTimer(challenge, goal);
+    }
   }
 
   /** @param maxHours left out once the user agreed to a very long time */
@@ -851,7 +874,10 @@ export class App {
         this.showSaved(saved, goal.refocus);
         if (solve || added > 0) {
           // The hours on this page can be old, and an undo needs the total from before.
-          const hoursSpent = Math.round((saved.hoursSpent - goal.added) * 100) / 100;
+          // Not rounded when nothing was added: typed hours can have more decimals.
+          const hoursSpent = goal.added
+            ? Math.round((saved.hoursSpent - goal.added) * 100) / 100
+            : saved.hoursSpent;
           const change: ChallengePatch = {
             ...(solve && { status: 'SOLVED' }),
             addHours: goal.added,
@@ -1003,6 +1029,8 @@ export class App {
       delete rest[challengeId];
       return timer ? { ...rest, [challengeId]: timer } : rest;
     });
+    // The start and the stop button replace each other.
+    this.holdFocus(challengeId);
   }
 
   private loadTimers(eventId: number): void {
@@ -1071,9 +1099,16 @@ export class App {
       this.putNote(challenge, text, seen);
       return;
     }
+    const asked = ++this.clock;
+    this.noteSentAt.set(challenge.id, asked);
+    // A newer text can be on its way by the time of the answer, and must not be overwritten.
+    const latest = () => this.noteSentAt.get(challenge.id) === asked;
     // Asked again now: the board does not refresh while somebody is typing.
     this.hub.getNoteDetails(challenge.eventId).subscribe({
       next: (details) => {
+        if (!latest()) {
+          return;
+        }
         if (this.mayOverwrite(details[challenge.id], seen)) {
           this.putNote(challenge, text, seen);
         } else {
@@ -1083,7 +1118,11 @@ export class App {
         }
       },
       // Saving reports what is wrong.
-      error: () => this.putNote(challenge, text, seen),
+      error: () => {
+        if (latest()) {
+          this.putNote(challenge, text, seen);
+        }
+      },
     });
   }
 
@@ -1149,8 +1188,8 @@ export class App {
       next: (saved) => {
         this.markChanged('notes', challenge.eventId);
         this.markChanged('noteDetails', challenge.eventId);
-        this.notes.update((notes) => ({ ...notes, [saved.challengeId]: saved.text }));
         if (latest()) {
+          this.notes.update((notes) => ({ ...notes, [saved.challengeId]: saved.text }));
           this.dropDraft(saved.challengeId);
         }
         this.announcement.set(`Note for ${challenge.name} ${saved.text ? 'saved' : 'cleared'}.`);
@@ -1177,6 +1216,38 @@ export class App {
     const draft = field && field === document.activeElement ? field.value : text;
     this.unsavedNotes.update((unsaved) => new Map(unsaved).set(challengeId, { seen }));
     this.drafts.update((drafts) => ({ ...drafts, [challengeId]: draft }));
+  }
+
+  /**
+   * A card that changes column is rebuilt, also while a note is typed on it. The text goes along
+   * as a draft and the cursor goes back in it: on the card, the next letters would be shortcuts.
+   */
+  private showBoard(next: Challenge[]): void {
+    const field = document.activeElement;
+    const card = field?.closest<HTMLElement>('app-challenge-card article');
+    const id = Number(card?.dataset['id']);
+    const statusIn = (list: Challenge[] | null) => list?.find((c) => c.id === id)?.status;
+    const moves = statusIn(next) !== statusIn(this.challenges());
+    this.challenges.set(next);
+    if (!moves || !(field instanceof HTMLTextAreaElement)) {
+      return;
+    }
+    if (field.value.trim() !== (this.notes()[id] ?? '')) {
+      const failed = this.unsavedNotes().get(id);
+      const typedOn = this.cards().find((c) => c.challenge().id === id);
+      this.keepNote(id, field.value, failed ? failed.seen : typedOn?.seen);
+      // The answer to an earlier save of this note must not take the draft away.
+      this.noteSentAt.set(id, ++this.clock);
+    }
+    const caret = field.selectionStart;
+    setTimeout(() => {
+      const again = this.card(id)?.querySelector('textarea');
+      if (again && this.focusLost()) {
+        again.closest('details')!.open = true;
+        again.focus();
+        again.setSelectionRange(caret, caret);
+      }
+    });
   }
 
   /** Saves a new name or new dates for the event on screen. */
@@ -1545,15 +1616,33 @@ export class App {
   /** Puts the answer to a save on the board, and keeps the focus on the card. */
   private showSaved(saved: Challenge, refocus: boolean): void {
     this.markChanged('board', saved.eventId);
-    const held = this.card(saved.id)?.contains(document.activeElement)
-      ? (document.activeElement as HTMLElement)
-      : null;
-    this.challenges.update((list) => list?.map((c) => (c.id === saved.id ? saved : c)) ?? null);
+    const list = this.challenges();
+    if (list) {
+      this.showBoard(list.map((c) => (c.id === saved.id ? saved : c)));
+    }
     if (refocus) {
       // Wait one tick, so the card exists in its new column before it gets the focus.
-      setTimeout(() => this.card(saved.id)?.focus());
-    } else if (held) {
-      setTimeout(() => this.restoreFocus(saved.id, held));
+      setTimeout(() => {
+        // Not away from where the user went meanwhile: typing there would become shortcuts here.
+        if (this.focusLost() || document.activeElement?.matches('.notices')) {
+          this.card(saved.id)?.focus();
+        }
+      });
+    } else {
+      this.holdFocus(saved.id);
+    }
+  }
+
+  /** The control that had the focus is gone, and the user did not go anywhere else. */
+  private focusLost(): boolean {
+    return document.activeElement === null || document.activeElement === document.body;
+  }
+
+  /** Call it right after a change that can replace the control with the focus on this card. */
+  private holdFocus(id: number): void {
+    const held = document.activeElement;
+    if (held && this.card(id)?.contains(held)) {
+      setTimeout(() => this.restoreFocus(id, held as HTMLElement));
     }
   }
 
@@ -1565,7 +1654,7 @@ export class App {
   /** A new status rebuilds the card in another column: go back to the same control there. */
   private restoreFocus(id: number, held: HTMLElement): void {
     // Still there, or the user went somewhere else meanwhile.
-    if (document.activeElement !== null && document.activeElement !== document.body) {
+    if (!this.focusLost()) {
       return;
     }
     const card = this.card(id);
@@ -1972,7 +2061,8 @@ export class App {
   /** The message itself is on the page, so it never replaces a warning that says more. */
   private warnOfPin(): void {
     const open = this.notice();
-    if (!open || open === PIN_CHANGED) {
+    // After yet another message, what the notice says about the text in the field is untrue.
+    if (!open || open === PIN_CHANGED || open === this.pinNotice) {
       this.warn(PIN_CHANGED);
     } else if (this.announcement() !== open) {
       this.announcement.set(PIN_CHANGED);

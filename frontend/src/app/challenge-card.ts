@@ -95,7 +95,7 @@ export class ChallengeCard {
   /** Replaces the hint under a draft, for when reloading the page would lose the typed text. */
   readonly draftHint = input<string | undefined>(undefined);
   readonly notesOpened = output<void>();
-  private seen: string | null | undefined;
+  seen: string | null | undefined;
   protected readonly lastChanged = computed(() => {
     const details = this.details();
     if (!details?.updatedAt) {

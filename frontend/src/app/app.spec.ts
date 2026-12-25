@@ -3288,6 +3288,100 @@ describe('App', () => {
       flushNumbers();
     });
 
+    const later = () => new Promise((done) => setTimeout(done));
+    const cardOf = (id: number) => el.querySelector<HTMLElement>(`article[data-id="${id}"]`)!;
+
+    it('leaves the focus where the user went while a shortcut was being saved', async () => {
+      cardOf(2).focus();
+      press('x');
+      const question = el.querySelector<HTMLElement>('app-assistant-panel input, textarea')!;
+      question.focus();
+      http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
+      flushNumbers();
+      await fixture.whenStable();
+      await later();
+      expect(document.activeElement).toBe(question);
+
+      // Without going anywhere, the focus still follows the card to its new column.
+      cardOf(2).focus();
+      press('p');
+      http.expectOne('/api/challenges/2').flush(baby());
+      flushNumbers();
+      await fixture.whenStable();
+      await later();
+      expect(document.activeElement).toBe(cardOf(2));
+    });
+
+    it.each(['own save', 'refresh'])(
+      'keeps a half-typed note and its cursor when a card moves by %s',
+      async (how) => {
+        const area = () => cardOf(2).querySelector('textarea')!;
+        const moved = baby({ status: 'STUCK' });
+        if (how === 'refresh') {
+          refresh();
+        } else {
+          cardOf(2).focus();
+          press('x');
+        }
+        const first = area();
+        first.focus();
+        first.value = 'Half a no';
+        if (how === 'refresh') {
+          board().flush([moved]);
+        } else {
+          http.expectOne('/api/challenges/2').flush(moved);
+        }
+        flushNumbers();
+        await fixture.whenStable();
+        await later();
+
+        expect(area()).not.toBe(first);
+        expect(area().value).toBe('Half a no');
+        expect(document.activeElement).toBe(area());
+        // The section is open again, and asks who wrote the note.
+        const details = '/api/events/1/notes/details';
+        await vi.waitFor(() => http.expectOne(details).flush({}));
+
+        area().blur();
+        http.expectOne('/api/challenges/2/notes').flush({ challengeId: 2, text: 'Half a no' });
+        http.expectOne(details).flush({});
+      },
+    );
+
+    it('saves the newest note when the check of an older one answers last', () => {
+      const save = (text: string) => {
+        fixture.componentInstance['saveNote'](baby(), { text, seen: null });
+        return http.expectOne('/api/events/1/notes/details');
+      };
+      const older = save('Older');
+      save('Newer').flush({});
+      http.expectOne('/api/challenges/2/notes').flush({ challengeId: 2, text: 'Newer' });
+
+      // afterEach verifies that the older text is not sent any more.
+      older.flush({});
+    });
+
+    it('keeps the newest note on the card when an older save answers last', () => {
+      const put = (text: string) => {
+        fixture.componentInstance['putNote'](baby(), text);
+        return http.expectOne('/api/challenges/2/notes');
+      };
+      const older = put('Older');
+      put('Newer').flush({ challengeId: 2, text: 'Newer' });
+      older.flush({ challengeId: 2, text: 'Older' });
+
+      expect(fixture.componentInstance['notes']()[2]).toBe('Newer');
+    });
+
+    it('follows "I am" when it is changed in another tab, as every change is sent under it', async () => {
+      change('.me-picker', 'Sheldon');
+      localStorage.setItem('ctfhub.me', 'Maya');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'ctfhub.me' }));
+      await fixture.whenStable();
+
+      expect(el.querySelector<HTMLSelectElement>('.me-picker')!.value).toBe('Maya');
+    });
+
     it('takes the undo bar away with the deleted card', async () => {
       change('article[data-id="2"] .status', 'STUCK');
       http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
@@ -3789,6 +3883,15 @@ describe('the pinned message on the page', () => {
       await refresh((url) => http.expectOne(url).flush(stamped('Newer', 3)));
 
       expect(area().value).toBe('Newer');
+    });
+
+    it('no longer says that the text is in the field once a later message replaced it', async () => {
+      type('Mine');
+      await refuse(submit(), stamped('From Maya', 2));
+      await refresh((url) => http.expectOne(url).flush(stamped('Newer', 3)));
+
+      expect(notice()).toContain('Pinned message changed.');
+      expect(notice()).not.toContain('Your text is still in the field');
     });
 
     it('does not remove a message that was not seen yet', async () => {
@@ -4389,6 +4492,48 @@ describe('work timers on the server', () => {
     flushCount(COUNT, 0.5, 1.5);
     flushNumbers();
     flushSave({ status: 'STUCK' }, 1.5, 'STUCK');
+  });
+
+  it('solves last when something else was changed between the stop and the solve', async () => {
+    await open({ 2: ago(30 * 60_000) });
+    press('t');
+    press('x');
+    press('s');
+
+    flushCount(COUNT, 0.5, 1.5);
+    flushNumbers();
+    flushSave({ status: 'STUCK' }, 1.5, 'STUCK');
+    flushCount(COUNT_AND_SOLVE, 0, 1.5, 'SOLVED');
+    flushNumbers();
+  });
+
+  it('leaves the hours alone in an undo when the timer added nothing', async () => {
+    await open({ 2: ago(10_000) });
+    await solve(0, 1.333);
+    flushNumbers();
+    await fixture.whenStable();
+
+    el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
+    flushSave({ status: 'IN_PROGRESS' }, 1.333);
+  });
+
+  it('keeps the focus on the timer button when it changes', async () => {
+    await open();
+    document.body.append(el);
+    const later = () => new Promise((done) => setTimeout(done));
+    button().focus();
+    await click();
+    http.expectOne(URL).flush(ago(0));
+    await fixture.whenStable();
+    await later();
+    expect(button().textContent).toContain('Stop timer');
+    expect(document.activeElement).toBe(button());
+
+    await stop(0, 1);
+    await later();
+    expect(button().textContent).toContain('Start timer');
+    expect(document.activeElement).toBe(button());
+    el.remove();
   });
 
   it('still adds the time itself for a backend that only stops the timer', async () => {
