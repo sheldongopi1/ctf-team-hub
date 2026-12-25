@@ -156,7 +156,9 @@
         <section [attr.data-status]="column.status">
           <h2>{{ column.title }} ({{ countIn(column.status) }})</h2>
           @for (challenge of inColumn(column.status); track challenge.id) {
+            @let flagDraft = flagDrafts()[challenge.id];
             <app-challenge-card
+              #card
               [challenge]="challenge"
               [players]="players()"
               [celebrate]="celebrationFor(challenge)"
@@ -167,7 +169,8 @@
               [details]="detailsFor(challenge.id)"
               [history]="histories().get(challenge.id)"
               [draft]="drafts()[challenge.id] ?? null"
-              [flagDraft]="flagDrafts()[challenge.id] ?? null"
+              [flagDraft]="flagDraft?.text ?? null"
+              [otherFlag]="flagDraft?.asked ? flagDraft?.seen : undefined"
               [timer]="timers()[challenge.id] ?? null"
               [me]="me()"
               [countsTimer]="false"
@@ -176,8 +179,10 @@
               (notesOpened)="showNoteDetails()"
               (noteChanged)="saveNote(challenge, $event)"
               (focusout)="retryNote(challenge, $event)"
-              (changed)="save(challenge, $event)"
+              (changed)="saveCard(challenge, $event, card.heldFlag())"
               (flagLeft)="leaveFlag(challenge)"
+              (flagEdited)="editFlag(challenge, $event)"
+              (flagForced)="forceFlag(challenge, $event)"
               (edit)="startEditing(challenge)"
               (remove)="removeChallenge(challenge)"
             />

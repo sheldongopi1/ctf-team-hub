@@ -95,6 +95,15 @@ interface StopGoal {
   send?: (card: Challenge) => void;
 }
 
+/** A flag that is typed but not saved. */
+interface FlagDraft {
+  text: string;
+  /** The saved flag that was in view when typing started, or since the question; null for none. */
+  seen: string | null;
+  /** The server refused it, because a teammate changed the flag to `seen`: the card asks. */
+  asked?: boolean;
+}
+
 /** How long the last change can be taken back, and how long "Undone." stays. */
 const UNDO_MS = 15_000;
 const UNDONE_MS = 4_000;
@@ -254,8 +263,13 @@ export class App {
   protected readonly noteDetails = signal<Record<number, NoteDetails> | null>(null);
   /** Note texts that were not saved, because the player did not want to overwrite a teammate. */
   protected readonly drafts = signal<Record<number, string>>({});
-  /** Half-typed flags of cards that were rebuilt; gone once the field is left. */
-  protected readonly flagDrafts = signal<Record<number, string>>({});
+  /** Half-typed flags of rebuilt cards, and refused ones; gone once the user is done with them. */
+  protected readonly flagDrafts = signal<Record<number, FlagDraft | undefined>>({});
+  /**
+   * Per challenge the last flag sent from here, and what was in view when it was typed. Text typed
+   * before its answer came was typed on top of it, so it is not a teammate's flag.
+   */
+  private readonly ownFlags = new Map<number, { seen: string | null; flag: string | null }>();
   /** Set once a note section was opened; only there the details show, so only then they load. */
   private noteDetailsWanted = false;
   /** Notes whose last save failed, with what the writer had seen; leaving the field retries. */
@@ -1240,6 +1254,93 @@ export class App {
     });
   }
 
+  /** The question stays with the text as it is now, also when the card is rebuilt. */
+  protected editFlag({ id }: Challenge, text: string): void {
+    const draft = this.flagDrafts()[id];
+    if (draft) {
+      this.flagDrafts.update((drafts) => ({ ...drafts, [id]: { ...draft, text } }));
+    }
+  }
+
+  /** The user saw the teammate's flag and wants this one instead. */
+  protected forceFlag(challenge: Challenge, flag: string | null): void {
+    const question = this.flagDrafts()[challenge.id];
+    if (question) {
+      this.leaveFlag(challenge);
+      this.saveFlag(challenge, flag, question.seen, true);
+    }
+  }
+
+  /**
+   * @param seen the flag the user saw when typing started, null for none
+   * @param answered this is the answer to the question, so it is always checked and never lost
+   */
+  private saveFlag(
+    challenge: Challenge,
+    flag: string | null,
+    seen: string | null,
+    answered = false,
+  ): void {
+    // Typed back to what was there: that must not undo what a teammate saved meanwhile.
+    if (flag === seen && !answered) {
+      return;
+    }
+    this.error.set('');
+    this.inTurn(challenge, (card) => {
+      const now = card.flag ?? null;
+      const own = this.ownFlags.get(card.id);
+      const expectedFlag = own?.seen === seen && own.flag === now ? now : seen;
+      this.ownFlags.set(card.id, { seen, flag });
+      // Left out for a first flag as far as this page knows, so two of those are not caught yet.
+      const checked = answered || expectedFlag !== null || now !== null;
+      const change = checked ? { flag, expectedFlag } : { flag };
+      const failed = () => this.askAboutFlag(card, flag, seen);
+      this.sendSave(card, change, false, false, answered ? failed : undefined);
+    });
+  }
+
+  /** @returns false when the save failed for another reason than a teammate's flag */
+  private flagRefused(
+    challenge: Challenge,
+    { flag }: ChallengePatch,
+    response: HttpErrorResponse,
+  ): boolean {
+    if (flag === undefined || response.status !== 409) {
+      return false;
+    }
+    if (this.onPage(challenge)) {
+      const theirs: string | null = response.error?.flag ?? null;
+      this.askAboutFlag(challenge, flag, theirs);
+      this.markChanged('board', challenge.eventId);
+      this.challenges.update(
+        (list) => list?.map((c) => (c.id === challenge.id ? { ...c, flag: theirs } : c)) ?? null,
+      );
+    } else {
+      // In our own words: the server's could have the flag in them.
+      this.error.set(`${challenge.name}: flag not saved, a teammate changed it first`);
+    }
+    return true;
+  }
+
+  /** Puts the text back in the field, with the teammate's flag and the two buttons under it. */
+  private askAboutFlag(challenge: Challenge, flag: string | null, theirs: string | null): void {
+    if (!this.onPage(challenge)) {
+      return;
+    }
+    const { id } = challenge;
+    const draft = this.flagDrafts()[id];
+    const field = this.card(id)?.querySelector<HTMLInputElement>('input.flag');
+    const held =
+      this.cards()
+        .find((c) => c.challenge().id === id)
+        ?.heldFlag() ?? null;
+    // Not over what was typed since.
+    const newer =
+      field && ((draft && !draft.asked) || (held !== null && field.value.trim() !== held));
+    const text = newer ? field.value : (flag ?? '');
+    this.flagDrafts.update((drafts) => ({ ...drafts, [id]: { text, seen: theirs, asked: true } }));
+  }
+
   /** True for a card that is about to be rebuilt: its removal can still report a half-typed flag. */
   private changedColumn({ id, status }: Challenge): boolean {
     const now = this.challenges()?.find((c) => c.id === id);
@@ -1314,6 +1415,7 @@ export class App {
     }
     const moves = statusIn(next) !== statusIn(this.challenges());
     const flagIn = (list: Challenge[] | null) => list?.find((c) => c.id === id)?.flag ?? '';
+    const typedOn = this.cards().find((c) => c.challenge().id === id);
     // Typed text equal to either has nothing left to save: a teammate can have sent the same flag.
     const savedFlags = [flagIn(this.challenges()), flagIn(next)];
     this.challenges.set(next);
@@ -1322,13 +1424,14 @@ export class App {
       return;
     }
     if (inFlag) {
+      const seen = (typedOn?.heldFlag() ?? savedFlags[0]) || null;
+      const draft = { ...(this.flagDrafts()[id] ?? { seen }), text: field.value };
       this.dropFlagDraft(id);
       if (!savedFlags.includes(field.value.trim())) {
-        this.flagDrafts.update((drafts) => ({ ...drafts, [id]: field.value }));
+        this.flagDrafts.update((drafts) => ({ ...drafts, [id]: draft }));
       }
     } else if (field.value.trim() !== (this.notes()[id] ?? '')) {
       const failed = this.unsavedNotes().get(id);
-      const typedOn = this.cards().find((c) => c.challenge().id === id);
       this.keepNote(id, field.value, failed ? failed.seen : typedOn?.seen);
       // The answer to an earlier save of this note must not take the draft away.
       this.noteSentAt.set(id, ++this.clock);
@@ -1695,6 +1798,17 @@ export class App {
   /** Cards with a save on its way, and the changes to them that wait for its answer. */
   private readonly saving = new Map<number, ((card: Challenge) => void)[]>();
 
+  /** @param heldFlag what the card had as saved flag when typing started; null: what it has now */
+  protected saveCard(challenge: Challenge, change: ChallengePatch, heldFlag: string | null): void {
+    if (change.flag === undefined) {
+      this.save(challenge, change);
+    } else if (!this.changedColumn(challenge)) {
+      const draft = this.flagDrafts()[challenge.id];
+      const seen = draft ? draft.seen : (heldFlag ?? challenge.flag) || null;
+      this.saveFlag(challenge, change.flag, seen);
+    }
+  }
+
   /**
    * One save per card at a time, so the changes arrive in the order they were made and each undo
    * step starts from the answer before it.
@@ -1711,9 +1825,6 @@ export class App {
     if (change.status === 'SOLVED' && !undoing && this.timers()[challenge.id]) {
       // Solving ends the work, so the running timer is counted in the same go.
       this.stopAndSave(challenge, true, refocus);
-      return;
-    }
-    if ('flag' in change && this.changedColumn(challenge)) {
       return;
     }
     this.error.set('');
@@ -1768,8 +1879,10 @@ export class App {
         if (this.challengeGone(challenge, response)) {
           return;
         }
-        this.saveFailed(response, challenge.name, 'could not save the change');
-        failed?.();
+        if (!this.flagRefused(challenge, change, response)) {
+          this.saveFailed(response, challenge.name, 'could not save the change');
+          failed?.();
+        }
         this.saveNext(this.challenges()?.find((c) => c.id === challenge.id) ?? challenge);
       },
     });
@@ -1795,6 +1908,7 @@ export class App {
     this.forgetUnsaved(id);
     this.dropDraft(id);
     this.dropFlagDraft(id);
+    this.ownFlags.delete(id);
   }
 
   /**

@@ -109,6 +109,19 @@ input[type='number'] {
   font-family: monospace;
 }
 
+.flag-question {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 0.5rem;
+}
+
+.flag-question p {
+  flex-basis: 100%;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
 /* On the line of the label, so nothing moves when it comes and goes. */
 .copied {
   position: absolute;

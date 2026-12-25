@@ -233,7 +233,14 @@ export interface ChallengeUpdate {
  * this page cannot undo what a teammate changed in the others. `addHours` goes on top of the hours
  * the server has, and is never sent together with `hoursSpent`.
  */
-export type ChallengePatch = Partial<ChallengeUpdate> & { addHours?: number };
+export type ChallengePatch = Partial<ChallengeUpdate> & {
+  addHours?: number;
+  /**
+   * Goes with `flag`: the flag the user saw before typing, null for none. When another one is
+   * there now, the server changes nothing and answers 409 with that one as `flag`.
+   */
+  expectedFlag?: string | null;
+};
 
 /**
  * What one change does to a card as this page knows it, with the fields that move along. The

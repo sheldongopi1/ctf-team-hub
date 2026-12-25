@@ -98,6 +98,15 @@ export class ChallengeCard {
   readonly flagDraft = input<string | null>(null);
   /** The typed flag was reported or dropped, so its draft can go. */
   readonly flagLeft = output<void>();
+  /**
+   * The flag a teammate saved instead of the draft, null when it was removed. While it is set,
+   * leaving the field saves nothing: the two buttons under it decide.
+   */
+  readonly otherFlag = input<string | null>();
+  /** The draft was changed while the question is open. */
+  readonly flagEdited = output<string>();
+  /** "Save mine": this flag replaces the teammate's. */
+  readonly flagForced = output<string | null>();
   readonly notesOpened = output<void>();
   seen: string | null | undefined;
   protected readonly lastChanged = computed(() => {
@@ -146,7 +155,7 @@ export class ChallengeCard {
   protected readonly href = computed(() => webLink(this.challenge().link));
   protected readonly savedFlag = computed(() => this.challenge().flag ?? '');
   /** The saved flag from when typing started: a teammate's flag must not replace what is typed. */
-  protected readonly heldFlag = signal<string | null>(null);
+  readonly heldFlag = signal<string | null>(null);
   /** True for a moment after the flag was copied. */
   protected readonly copied = signal(false);
   private copiedTimer?: ReturnType<typeof setTimeout>;
@@ -289,13 +298,37 @@ export class ChallengeCard {
 
   protected onFlag(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const flag = input.value.trim();
-    this.heldFlag.set(null);
-    input.value = this.savedFlag();
+    if (this.otherFlag() !== undefined) {
+      this.heldFlag.set(null);
+      this.flagEdited.emit(input.value);
+      return;
+    }
+    const flag = this.takeFlag(input);
     if (flag !== this.savedFlag()) {
+      // Before heldFlag goes: the parent reads there what was in view when typing started.
       this.changed.emit({ flag: flag || null });
     }
+    this.heldFlag.set(null);
     this.flagLeft.emit();
+  }
+
+  /** The typed flag; the field goes back to the saved one. */
+  private takeFlag(field: HTMLInputElement): string {
+    const flag = field.value.trim();
+    field.value = this.savedFlag();
+    return flag;
+  }
+
+  protected keepTheirs(field: HTMLInputElement): void {
+    this.takeFlag(field);
+    this.heldFlag.set(null);
+    this.flagLeft.emit();
+  }
+
+  protected saveMine(field: HTMLInputElement): void {
+    const flag = this.takeFlag(field);
+    this.heldFlag.set(null);
+    this.flagForced.emit(flag || null);
   }
 
   /** Enter or leaving: the browser sends no change event for a draft that was filled in by code. */

@@ -176,6 +176,23 @@
           copied() ? 'Copied' : flagDraft() !== null ? 'Not saved yet' : ''
         }}</span>
       </div>
+      @if (otherFlag() !== undefined) {
+        <div class="flag-question">
+          <p role="alert">
+            @if (otherFlag(); as flag) {
+              A teammate saved another flag: <code>{{ flag }}</code>
+            } @else {
+              A teammate removed the flag.
+            }
+          </p>
+          <button type="button" class="keep-theirs" (click)="keepTheirs(flagField)">
+            Keep theirs<span class="visually-hidden"> for {{ challenge().name }}</span>
+          </button>
+          <button type="button" class="save-mine" (click)="saveMine(flagField)">
+            Save mine<span class="visually-hidden"> for {{ challenge().name }}</span>
+          </button>
+        </div>
+      }
       @if (challenge().status === 'SOLVED') {
         <label class="check">
           <input

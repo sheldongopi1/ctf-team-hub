@@ -3806,6 +3806,253 @@ describe('App', () => {
       });
     });
 
+    describe('a flag that a teammate changed', () => {
+      const field = () => cardOf(2).querySelector<HTMLInputElement>('.flag')!;
+      const question = () => cardOf(2).querySelector('.flag-question');
+      const asked = () => question()?.querySelector('[role=alert]')?.textContent?.trim();
+      const click = (button: string) =>
+        cardOf(2).querySelector<HTMLButtonElement>(`.${button}`)!.click();
+      const type = (text: string) => {
+        field().focus();
+        field().value = text;
+        field().dispatchEvent(new Event('input'));
+      };
+      const commit = () => field().dispatchEvent(new Event('change'));
+      const settled = async () => {
+        await fixture.whenStable();
+        await later();
+        await fixture.whenStable();
+      };
+      const show = async (extra: Partial<Challenge>) => {
+        fixture.componentInstance['showBoard']([baby(extra)]);
+        await settled();
+      };
+      const patch = () => http.expectOne('/api/challenges/2');
+      const refuse = async (flag: string | null, save = patch()) => {
+        save.flush({ detail: `Now ${flag}`, flag }, { status: 409, statusText: 'Conflict' });
+        await settled();
+      };
+      const accept = async (flag: string | null, extra: Partial<Challenge> = {}) => {
+        patch().flush(baby({ flag, ...extra }));
+        flushNumbers();
+        await settled();
+      };
+      /** Typed over OLD, refused because THEIRS is there now. */
+      const conflict = async (theirs: string | null = 'THEIRS') => {
+        await show({ flag: 'OLD' });
+        type('MINE');
+        commit();
+        await refuse(theirs);
+      };
+
+      it('sends the flag that was in view when typing started, not a later one', async () => {
+        await show({ flag: 'OLD' });
+        type('MI');
+        await show({ flag: 'THEIRS' });
+        type('MINE');
+        commit();
+
+        const save = patch();
+        expect(save.request.body).toEqual({ flag: 'MINE', expectedFlag: 'OLD' });
+        await refuse('THEIRS', save);
+        expect(field().value).toBe('MINE');
+      });
+
+      it('sends it as none when the flag came in while the first one was typed', async () => {
+        type('MINE');
+        await show({ flag: 'THEIRS' });
+        commit();
+        const save = patch();
+        expect(save.request.body).toEqual({ flag: 'MINE', expectedFlag: null });
+        await refuse('THEIRS', save);
+      });
+
+      it('remembers it for text that went along to another column', async () => {
+        await show({ flag: 'OLD' });
+        type('MINE');
+        await show({ flag: 'THEIRS', status: 'STUCK' });
+        await show({ flag: 'THEIRS', status: 'SOLVED' });
+        expect(field().value).toBe('MINE');
+        field().blur();
+
+        const save = patch();
+        expect(save.request.body).toEqual({ flag: 'MINE', expectedFlag: 'OLD' });
+        await refuse('THEIRS', save);
+        expect(asked()).toContain('THEIRS');
+      });
+
+      it('does not take the own flag that was on its way for one of a teammate', async () => {
+        await show({ flag: 'OLD' });
+        type('FIRST');
+        commit();
+        type('SECOND');
+        commit();
+        type('THIRD');
+        await accept('FIRST');
+        const second = patch();
+        expect(second.request.body).toEqual({ flag: 'SECOND', expectedFlag: 'FIRST' });
+        second.flush(baby({ flag: 'SECOND' }));
+        flushNumbers();
+        await settled();
+        commit();
+        const third = patch();
+        expect(third.request.body).toEqual({ flag: 'THIRD', expectedFlag: 'SECOND' });
+        third.flush(baby({ flag: 'THIRD' }));
+        flushNumbers();
+      });
+
+      it('keeps the text and shows the other flag, on the card only', async () => {
+        const log = vi.spyOn(console, 'error');
+        await conflict();
+
+        expect(field().value).toBe('MINE');
+        expect(asked()).toBe('A teammate saved another flag: THEIRS');
+        const elsewhere = el.cloneNode(true) as HTMLElement;
+        elsewhere.querySelector('article[data-id="2"]')!.remove();
+        expect(elsewhere.textContent).not.toContain('THEIRS');
+        expect(JSON.stringify({ ...localStorage })).not.toContain('THEIRS');
+        expect(log).not.toHaveBeenCalled();
+        expect(el.querySelector('app-undo-bar')).toBeNull();
+        expect(
+          [...question()!.querySelectorAll('button')].map((b) => b.textContent!.trim()),
+        ).toEqual(['Keep theirs for Baby RSA', 'Save mine for Baby RSA']);
+      });
+
+      it('drops the text on "Keep theirs"', async () => {
+        await conflict();
+        cardOf(2).querySelector<HTMLButtonElement>('.keep-theirs')!.focus();
+        click('keep-theirs');
+        await settled();
+
+        expect(field().value).toBe('THEIRS');
+        expect(question()).toBeNull();
+        expect(document.activeElement).toBe(cardOf(2));
+      });
+
+      it('sends the text again on "Save mine", and asks again after a third change', async () => {
+        await conflict();
+        click('save-mine');
+        const again = patch();
+        expect(again.request.body).toEqual({ flag: 'MINE', expectedFlag: 'THEIRS' });
+        await refuse('THIRD', again);
+        expect(asked()).toContain('THIRD');
+
+        click('save-mine');
+        await settled();
+        await accept('MINE');
+        expect(field().value).toBe('MINE');
+        expect(question()).toBeNull();
+      });
+
+      it('says so when the flag was removed, and still checks "Save mine"', async () => {
+        await conflict(null);
+        expect(asked()).toBe('A teammate removed the flag.');
+
+        click('save-mine');
+        const save = patch();
+        expect(save.request.body).toEqual({ flag: 'MINE', expectedFlag: null });
+        save.flush(baby({ flag: 'MINE' }));
+        flushNumbers();
+      });
+
+      it('asks again when "Save mine" does not arrive', async () => {
+        await conflict();
+        click('save-mine');
+        await settled();
+        patch().flush({ detail: 'Not now' }, { status: 400, statusText: 'Bad Request' });
+        await settled();
+
+        expect(alert()).toContain('Not now');
+        expect(field().value).toBe('MINE');
+        expect(asked()).toContain('THEIRS');
+      });
+
+      it('keeps the question and the changed text, and saves nothing by leaving', async () => {
+        await conflict();
+        type('MINE2');
+        commit();
+        press('Enter');
+        field().blur();
+        await show({ flag: 'THEIRS' });
+        await show({ flag: 'THEIRS', status: 'STUCK' });
+
+        expect(field().value).toBe('MINE2');
+        expect(asked()).toContain('THEIRS');
+        // Also when the card moves while the field has the focus.
+        type('MINE3');
+        await show({ flag: 'THEIRS' });
+        expect(field().value).toBe('MINE3');
+        expect(asked()).toContain('THEIRS');
+        http.expectNone('/api/challenges/2');
+      });
+
+      it('leaves alone what was typed since', async () => {
+        await show({ flag: 'OLD' });
+        type('MINE');
+        commit();
+        type('NEWER');
+        await refuse('THEIRS');
+        expect(field().value).toBe('NEWER');
+        expect(asked()).toContain('THEIRS');
+      });
+
+      it('asks about the last of two flags that were both refused', async () => {
+        await show({ flag: 'OLD' });
+        type('FIRST');
+        commit();
+        type('SECOND');
+        commit();
+        await refuse('THEIRS');
+        const second = patch();
+        expect(second.request.body).toEqual({ flag: 'SECOND', expectedFlag: 'OLD' });
+        await refuse('THEIRS', second);
+        expect(field().value).toBe('SECOND');
+      });
+
+      it('drops the question with the card', async () => {
+        await conflict();
+        expect(question()).not.toBeNull();
+        fixture.componentInstance['showBoard']([]);
+        await settled();
+        await show({ flag: 'THEIRS' });
+        expect(question()).toBeNull();
+        expect(field().value).toBe('THEIRS');
+      });
+
+      it('names no flag when the answer comes on another event', async () => {
+        await show({ flag: 'OLD' });
+        type('MINE');
+        commit();
+        const save = patch();
+        pickSecondEvent();
+        await refuse('THEIRS', save);
+
+        expect(fixture.componentInstance['flagDrafts']()).toEqual({});
+        expect(alert()).toContain('Baby RSA: flag not saved, a teammate changed it first');
+        expect(el.textContent).not.toContain('THEIRS');
+      });
+
+      it('empties only a flag the user saw', async () => {
+        await show({ flag: 'OLD' });
+        type('');
+        commit();
+        const save = patch();
+        expect(save.request.body).toEqual({ flag: null, expectedFlag: 'OLD' });
+        save.flush(baby({ flag: null }));
+        flushNumbers();
+        await settled();
+
+        // Own text discarded while a teammate's flag came in: there is nothing to erase.
+        type('MI');
+        await show({ flag: 'THEIRS' });
+        type('');
+        commit();
+        http.expectNone('/api/challenges/2');
+        await settled();
+        expect(field().value).toBe('THEIRS');
+      });
+    });
+
     it('saves the newest note when the check of an older one answers last', () => {
       const save = (text: string) => {
         fixture.componentInstance['saveNote'](baby(), { text, seen: null });

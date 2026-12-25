@@ -685,6 +685,28 @@ describe('ChallengeCard flag', () => {
     expect(copied()).toBe('');
   });
 
+  it('leaves the choice to the two buttons while a teammate has another flag', async () => {
+    const edited: string[] = [];
+    const forced: (string | null)[] = [];
+    let left = 0;
+    const card = fixture.componentInstance;
+    card.flagEdited.subscribe((text) => edited.push(text));
+    card.flagForced.subscribe((flag) => forced.push(flag));
+    card.flagLeft.subscribe(() => left++);
+    await show({ flag: FLAG }, { flagDraft: 'BIG{mine}', otherFlag: FLAG, compact: true });
+    expect(el.querySelector('.flag-question code')!.textContent).toBe(FLAG);
+
+    await enter('BIG{mine2}');
+    field().blur();
+    expect(edited[0]).toBe('BIG{mine2}');
+    expect([changes, left]).toEqual([[], 0]);
+
+    el.querySelector<HTMLButtonElement>('.save-mine')!.click();
+    expect(forced).toEqual(['BIG{mine2}']);
+    el.querySelector<HTMLButtonElement>('.keep-theirs')!.click();
+    expect([field().value, left]).toEqual([FLAG, 1]);
+  });
+
   it('is a word on a compact card, and does not open it', async () => {
     await show({ flag: FLAG }, { compact: true });
     expect(el.querySelector('.facts .has-flag')!.textContent).toBe('flag');
