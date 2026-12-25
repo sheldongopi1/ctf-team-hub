@@ -96,11 +96,12 @@ describe('WallView', () => {
     items = challenges,
     timers: Record<number, Timer> | null = {},
     scores = game,
+    log = activities,
   ) {
     http.expectOne('/api/events').flush(list);
     http.expectOne(`/api/events/${eventId}/challenges`).flush(items);
     http.expectOne(`/api/events/${eventId}/game`).flush(scores);
-    http.expectOne(`/api/events/${eventId}/activity`).flush(activities);
+    http.expectOne(`/api/events/${eventId}/activity`).flush(log);
     http.expectOne(`/api/events/${eventId}/pin`).flush(pin);
     const request = http.expectOne(`/api/events/${eventId}/timers`);
     if (timers) {
@@ -178,6 +179,25 @@ describe('WallView', () => {
     expect(column('SOLVED')).toContain('Card 3');
     expect(root.querySelector('.columns')!.innerHTML).toBe(without);
     expect(root.innerHTML).not.toContain(flag);
+  });
+
+  it('leaves flag entries out of the latest changes, and fills their place', async () => {
+    const entry = (id: number, kind: Activity['kind'], line: string): Activity => ({
+      ...activities[0],
+      id,
+      kind,
+      text: line,
+    });
+    await open();
+    await answer(2, events(), challenges, {}, game, [
+      entry(9, 'FLAG_REMOVED', 'Maya removed the flag from C1'),
+      entry(8, 'FLAG_SAVED', 'Maya saved the flag for C1'),
+      ...activities,
+    ]);
+
+    expect(text('.latest')).not.toContain('flag');
+    expect(root.querySelectorAll('.latest li').length).toBe(5);
+    expect(text('.latest')).toContain('Entry 5.');
   });
 
   it('is one main with nothing to fill in or press, and announces nothing', async () => {

@@ -218,6 +218,14 @@ export class WallView {
         timeout(REFRESH_MS),
         catchError(() => of(null)),
       ),
-    }).pipe(map((parts) => ({ event, ...parts, at: new Date() })));
+    }).pipe(
+      map(({ activities, ...parts }) => ({
+        event,
+        ...parts,
+        // Everybody in the room can read this screen, so not even that a flag was found.
+        activities: activities.filter((a) => a.kind !== 'FLAG_SAVED' && a.kind !== 'FLAG_REMOVED'),
+        at: new Date(),
+      })),
+    );
   }
 }
