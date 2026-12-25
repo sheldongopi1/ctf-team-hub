@@ -3,7 +3,15 @@
   <p class="hint">What the team should look at now.</p>
 
   @if (items().length === 0) {
-    <p class="empty">Nothing needs attention right now.</p>
+    <p class="empty">
+      @if (ended()) {
+        The event has ended.
+      } @else if (notStarted()) {
+        The event has not started yet.
+      } @else {
+        Nothing needs attention right now.
+      }
+    </p>
   } @else {
     <ol>
       <!-- Names are not unique, so the position identifies an entry. -->

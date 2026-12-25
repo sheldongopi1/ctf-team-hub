@@ -41,6 +41,31 @@ describe('AttentionPanel', () => {
     expect(el.querySelector('ol')).toBeNull();
   });
 
+  const empty = () => el.querySelector('.empty')?.textContent?.trim();
+
+  it('says the event has not started, not that all is well', async () => {
+    fixture.componentRef.setInput('notStarted', true);
+    await show([]);
+
+    expect(empty()).toBe('The event has not started yet.');
+  });
+
+  it('says the event has ended, not that all is well', async () => {
+    fixture.componentRef.setInput('ended', true);
+    await show([]);
+
+    expect(empty()).toBe('The event has ended.');
+  });
+
+  it('lists entries even outside the window', async () => {
+    fixture.componentRef.setInput('ended', true);
+    fixture.componentRef.setInput('notStarted', true);
+    await show([{ kind: 'STUCK_LONG', subject: 'Heap', text: 'Heap is stuck.' }]);
+
+    expect(empty()).toBeUndefined();
+    expect(el.querySelectorAll('li')).toHaveLength(1);
+  });
+
   it('lets a long name without spaces wrap', async () => {
     await show([]);
     expect(getComputedStyle(el.querySelector('aside')!).overflowWrap).toBe('anywhere');

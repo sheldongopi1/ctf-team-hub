@@ -6,7 +6,15 @@
   </p>
 
   @if (plan().suggestions.length === 0 && plan().leftOver.length === 0) {
-    <p class="empty">No open challenges to plan.</p>
+    <p class="empty">
+      @if (ended()) {
+        The event has ended: there is nothing left to plan.
+      } @else if (notStarted()) {
+        The event has not started yet. The plan appears once it does.
+      } @else {
+        No open challenges to plan.
+      }
+    </p>
   }
   @if (plan().suggestions.length > 0) {
     <ol class="suggestions">

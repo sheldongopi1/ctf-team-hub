@@ -236,7 +236,11 @@
           />
         }
         @if (attention(); as attention) {
-          <app-attention-panel [items]="attention" />
+          <app-attention-panel
+            [items]="attention"
+            [ended]="endedEvent() !== null"
+            [notStarted]="notStarted()"
+          />
         }
       </app-panel-section>
     }
@@ -250,7 +254,12 @@
           />
         }
         @if (plan(); as plan) {
-          <app-plan-panel [plan]="plan" (assign)="assignSuggested($event)" />
+          <app-plan-panel
+            [plan]="plan"
+            [ended]="endedEvent() !== null"
+            [notStarted]="notStarted()"
+            (assign)="assignSuggested($event)"
+          />
         }
       </app-panel-section>
     }

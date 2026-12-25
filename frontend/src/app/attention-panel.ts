@@ -18,6 +18,9 @@ const LABELS: Record<AttentionItem['kind'], string> = {
 })
 export class AttentionPanel {
   readonly items = input.required<AttentionItem[]>();
+  /** Outside the event's window the backend reports nothing, which is not an all-clear. */
+  readonly ended = input(false);
+  readonly notStarted = input(false);
 
   protected readonly labels = LABELS;
 }

@@ -1580,6 +1580,10 @@ describe('App', () => {
   });
 
   it('assigns a suggested player, and ignores a challenge that is gone', async () => {
+    // The last check is about a running event, so do not depend on today's date.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2027-01-16T10:00:00Z'));
+    onTestFinished(() => void vi.useRealTimers());
     const flushNumbers = (plan: Plan) => {
       http.expectOne('/api/events/1/capacity').flush(capacity);
       http.expectOne('/api/events/1/progress').flush(progress(100));
@@ -4909,6 +4913,36 @@ describe('work timers on the server', () => {
 
     await at('2027-01-17T09:00:00Z');
     expect(hint()).toBe('The event has ended: this is what you did.');
+  });
+
+  it('tells the plan and attention panels whether the event has started or ended', async () => {
+    vi.setSystemTime(Date.parse('2027-01-16T08:00:00Z'));
+    await open();
+    const empty = (panel: string) => el.querySelector(`${panel} .empty`)?.textContent?.trim();
+    const sentences = () => [empty('app-plan-panel'), empty('app-attention-panel')];
+    const at = async (time: string) => {
+      vi.setSystemTime(Date.parse(time));
+      fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
+      flushBoard({});
+      await fixture.whenStable();
+    };
+    expect(sentences()).toEqual([
+      'The event has not started yet. The plan appears once it does.',
+      'The event has not started yet.',
+    ]);
+
+    await at('2027-01-16T09:00:00Z');
+    expect(sentences()).toEqual([
+      'No open challenges to plan.',
+      'Nothing needs attention right now.',
+    ]);
+
+    await at('2027-01-17T09:00:00Z');
+    expect(sentences()).toEqual([
+      'The event has ended: there is nothing left to plan.',
+      'The event has ended.',
+    ]);
   });
 
   it('names the running timers and stops the own one once the end passes', async () => {

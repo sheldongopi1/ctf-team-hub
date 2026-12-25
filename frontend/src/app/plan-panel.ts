@@ -20,5 +20,8 @@ export class PlanPanel {
   });
 
   readonly plan = input.required<Plan>();
+  /** Outside the event's window the backend leaves the plan empty on purpose, so say why. */
+  readonly ended = input(false);
+  readonly notStarted = input(false);
   readonly assign = output<{ challengeId: number; player: string }>();
 }

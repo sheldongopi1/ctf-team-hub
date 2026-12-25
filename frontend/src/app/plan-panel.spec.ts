@@ -60,6 +60,32 @@ describe('PlanPanel', () => {
     expect(el.querySelector('ol, ul, h3')).toBeNull();
   });
 
+  const none: Plan = { suggestions: [], leftOver: [] };
+  const empty = () => el.querySelector('.empty')?.textContent?.trim();
+
+  it('says the plan comes once the event starts', async () => {
+    fixture.componentRef.setInput('notStarted', true);
+    await show(none);
+
+    expect(empty()).toBe('The event has not started yet. The plan appears once it does.');
+  });
+
+  it('says nothing is left to plan once the event has ended', async () => {
+    fixture.componentRef.setInput('ended', true);
+    await show(none);
+
+    expect(empty()).toBe('The event has ended: there is nothing left to plan.');
+  });
+
+  it('shows the entries of a plan even outside the window', async () => {
+    fixture.componentRef.setInput('ended', true);
+    fixture.componentRef.setInput('notStarted', true);
+    await show(plan);
+
+    expect(empty()).toBeUndefined();
+    expect(el.querySelectorAll('li')).toHaveLength(2);
+  });
+
   it('asks to assign the suggested player when Assign is pressed', async () => {
     const asked = vi.fn();
     fixture.componentInstance.assign.subscribe(asked);
