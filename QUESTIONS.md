@@ -931,6 +931,41 @@ tests pass, build OK. Docker image from HEAD: smoke script 83 passed twice in a 
   those expectations) or leave it. New: after an event switch the question is no longer
   asked for a card that is not on the page; a notice says the timer is still running.
 
+### Q38. Round twenty-seven (25 Dec 2026)
+
+Built, checked and pushed: R90 to R92. Backend tests pass (eval 88 of 88), frontend 627
+tests pass, build OK.
+
+- **"Lint" is only a formatting check.** `npm run lint` runs `prettier --check`. Every
+  "lint clean" in this file and in my reports meant "formatted". The project has no real
+  linter; type errors are caught by the build and the tests. **Decision for you:** add
+  ESLint (a new dev dependency, free) or leave it. My pick: add it after the deadline, as
+  its own step, because the first run will flag a lot.
+- **Assistant lists (R91).** More than ten items: ten lines and `…and 8 more. Ask again
+  with "show all" to see every one.` Seen through the API and in the panel on the
+  54-challenge event. The words "all", "every", "full" anywhere in a question lift the cut.
+- **Assistant review (R91, Opus).** About 500 phrasings against five events. Fixed, among
+  others: "Which challenges are in progress?" answered with the team score; "not solved",
+  "no notes", "unassigned" answered with the opposite list; a challenge named like a rule
+  word ("Next Level", "Time Left") pulled the wrong rule; questions about one player ("Is
+  Maya stuck?") got team lists; "What am I on?" got the help text. The diff is about 310
+  lines, more than a small fix; I took it because all 78 old eval cases and all old tests
+  pass unchanged and 10 eval cases were added. Seen through the API after a restart: eight
+  of the fixed questions answer right.
+  Reported, not changed: "yesterday"/"today"/"last week" are ignored without saying so (a
+  test pins one form); "show all" sent on its own gives the help text; "Who solved the
+  most?" lists challenges; one-word challenge names that are ordinary words stay ambiguous;
+  a Dutch question with an English keyword gets an English answer.
+- **Review of the day's page changes (R92, Opus).** Eight more defects fixed with tests.
+  Seen in the browser: a card deleted while you type its note sends the focus to the
+  notices area, not to the neighbouring card (where `s` would have solved it). Found by me
+  while checking: with the focus on a BUTTON in the card it still lands on the neighbour; a
+  builder is on it.
+  Reported, not changed: any 404 on a challenge request counts as "deleted" (a proxy error
+  would show an untrue notice until the reload); typed note text is lost when its
+  challenge is deleted and the notice does not say so.
+- **README (R90):** seventeen statements corrected or added, by reading the code.
+
 ## Answered
 
 (none yet)

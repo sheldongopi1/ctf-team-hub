@@ -398,3 +398,11 @@
 - Een wijziging die uit twee delen bestaat schreef het bestand twee keer, waardoor de reservekopie een halve wijziging bevatte. Opslaan hoort één keer te gebeuren, aan het eind van de hele wijziging.
 - Een bouwer ging één bestand buiten zijn lijst omdat de fout daar zat. Dat was een goede keuze, en hij meldde het zelf, zodat ik het kon beoordelen.
 - Volgende keer schrijf ik bij een taak op welke teksten door tests vastliggen, zodat een bouwer niet halverwege ontdekt dat een punt niet kan.
+
+## Ronde zevenentwintig: de assistent en mijn eigen woorden nagekeken (25 december 2026)
+
+- De assistent houdt lange lijsten nu op tien regels, een review met ongeveer vijfhonderd formuleringen heeft verkeerde antwoorden hersteld, en een review van de wijzigingen van vandaag vond nog acht fouten in de pagina.
+- Regels op trefwoorden gaan mis zodra een challenge zelf zo'n woord in de naam heeft. De oplossing was de naam eerst afdekken en dan pas naar trefwoorden zoeken.
+- Ik schreef steeds "lint is schoon", maar dat commando controleert alleen de opmaak. Ik had moeten kijken wat het commando doet voordat ik de naam overnam in mijn verslag.
+- Een wijziging in het lastigste bestand laat ik voortaan altijd door een tweede lezer nakijken, ook als alle tests slagen. Dat leverde vandaag twee keer acht fouten op.
+- Volgende keer test ik een vraag aan de assistent met het echte veld uit de code. Mijn eigen proef gebruikte een verkeerde veldnaam en leek daardoor een fout te tonen die er niet was.
