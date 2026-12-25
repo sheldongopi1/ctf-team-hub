@@ -241,6 +241,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R74 | Second backend review: negative zero hours, assistant names (Q33) | `Challenge`, `RuleBasedAssistant` | done |
 | R75 | Failed note kept; deleted event without error flash; empty hub (Q33) | `app.ts`, `app.html` | done |
 | R76 | Wall view stays one screen on a full board (Q33) | `wall-view.*` | done |
+| R77 | Timer stop counts on the server, exactly once (Q34) | `EventStore`, `StoppedTimer`, `app.ts` | done |
+| R78 | Small fixes: card hint, Caps Lock, blank names, years, rate (Q34) | `challenge-card.*`, `shortcuts.ts`, `admin-panel.*` | done |
+| R79 | Colour contrast measured by script and adjusted (Q34) | `scripts/contrast.mjs`, `styles.css` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

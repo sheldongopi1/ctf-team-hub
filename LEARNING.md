@@ -366,3 +366,11 @@
 - Ik liet een scherm bouwen voor een hub zonder events. Daarna bleek dat de backend het laatste event niet laat verwijderen. Dat scherm is dus onbereikbaar.
 - De muurweergave rekent in code uit hoeveel kaarten passen, met dezelfde maten als de opmaak. Dat werkt, maar de twee moeten samen veranderen.
 - Volgende keer controleer ik eerst in de browser of een toestand echt kan ontstaan, voordat ik er werk voor uitzet.
+
+## Ronde drieëntwintig: één stap in plaats van twee (25 december 2026)
+
+- Een timer stoppen is nu één verzoek waarin de server de timer weghaalt en de tijd bijtelt. Het kleurcontrast is gemeten met een script, en vijf kleine fouten zijn hersteld.
+- Twee verzoeken na elkaar kunnen halverwege misgaan. Dan is de tijd kwijt of telt hij dubbel. Eén stap op de server kan dat niet.
+- Een herhaald verzoek doet nu niets meer, omdat de timer al weg is. Zo is opnieuw proberen altijd veilig.
+- Contrast is uit te rekenen. Het script vond vijf paren die ik met het oog niet had gezien, vooral tekst die de browser zelf kleurt.
+- Volgende keer ontwerp ik een handeling die twee dingen wijzigt meteen als één verzoek.

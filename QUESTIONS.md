@@ -783,6 +783,41 @@ Built, checked and pushed: R74 to R76.
   with 55 challenges at 1280x720, 1920x1080 and 1024x768: one screen, no scrolling.
   Not seen: 4K, and windows under about 600 px high.
 
+### Q34. Round twenty-three (25 Dec 2026)
+
+Built, checked and pushed: R77 to R79.
+
+- **Stopping a timer counts its time exactly once (R77).** The stop is one request now
+  (`DELETE /api/challenges/{id}/timer?count=true`, optionally with `solve=true` and
+  `maxHours`): the server removes the timer and adds the time in one step. A repeated stop
+  adds nothing; a closed tab between two requests can no longer lose the time. A solve
+  through any other route with a timer still running now counts that timer too (it used
+  to be dropped). Seen in the browser: a 30-minute timer stopped on the page gave 2 -> 2.5
+  h, a repeated stop added 0, undo gave 2 again; a solve from a "stale page" with a
+  60-minute timer counted it; a 7-hour timer with `maxHours=5` was refused with 409.
+  **Your decision:** the old two-step stop code is still in the page, because five
+  existing tests pin its outcomes ("starts the timer again when the save after a stop
+  fails" and four like it). The server can no longer produce those situations, so it is
+  close to dead code. My recommendation: remove that code and those five tests. I do not
+  delete expectations without your word.
+  Remaining: a solve from a page that does not show the timer yet counts a timer over
+  8 hours without the question; removing a player or deleting a challenge still drops a
+  running timer uncounted.
+- **Five small fixes (R78):** the card has its own hint for a note that failed to save
+  ("Not saved yet. Change the note or leave the field to try again."); shortcuts work with
+  Caps Lock on; a name of only spaces in an admin form gets a message under the field;
+  event dates are limited to 2000 to 2099; the chart shows a rate below 1 with one
+  decimal. Seen in the browser: the spaces message (red, field keeps focus, nothing
+  added) and an upper-case `J` moving the focus.
+  Note: an event outside 2000 to 2099 from a loaded file can only be saved after its
+  dates are changed.
+- **Colour contrast measured (R79).** `npm run contrast` computes 72 pairs per theme
+  against WCAG AA. Before: 2 failed in dark, 3 in light. After: none. Changed: the dark
+  border (a hair), the pulsing "Loading…" text, placeholders and text areas (they used
+  the browser's own colours). Seen in the browser: the light theme with a note field.
+  Limits: the script checks only the pairs listed in it; shown by colour alone: a newly
+  earned badge (green border only).
+
 ## Answered
 
 (none yet)
