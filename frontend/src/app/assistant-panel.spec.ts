@@ -281,8 +281,8 @@ describe('AssistantPanel', () => {
     await askCut('What is open?');
 
     expect(el.querySelectorAll('.show-all')).toHaveLength(1);
-    expect(showAll()!.textContent?.trim()).toBe('Show all');
-    expect(showAll()!.getAttribute('aria-label')).toBe('Show all for: What is open?');
+    expect(showAll()!.textContent?.trim()).toBe('List them all');
+    expect(showAll()!.getAttribute('aria-label')).toBe('List them all for: What is open?');
   });
 
   it('asks the same question with "show all" added, from the same asker and zone', async () => {
