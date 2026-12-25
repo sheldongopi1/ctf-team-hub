@@ -10,6 +10,8 @@ export interface BoardFilter {
   /** A player's name, or null for unassigned cards; left out means everybody. */
   assignee?: string | null;
   hideSolved?: boolean;
+  /** Short cards on the board; left out until the visitor has chosen. */
+  compact?: boolean;
 }
 
 export const NO_FILTER: BoardFilter = { category: 'ALL', onlyMine: false, search: '' };
@@ -22,6 +24,14 @@ export function isFiltering(filter: BoardFilter): boolean {
     filter.assignee !== undefined ||
     filter.hideSolved === true
   );
+}
+
+/** A board larger than this starts with compact cards. */
+const COMPACT_ABOVE = 20;
+
+/** @param total every challenge of the event, so filtering never changes the size of the cards */
+export function isCompact(filter: BoardFilter, total: number): boolean {
+  return filter.compact ?? total > COMPACT_ABOVE;
 }
 
 /** @param me the player picked under "I am"; "only mine" shows nothing while it is not set */
@@ -91,6 +101,7 @@ export class BoardFilterBar {
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   protected readonly categories = CATEGORIES;
   protected readonly isFiltering = isFiltering;
+  protected readonly isCompact = isCompact;
 
   protected set(change: Partial<BoardFilter>): void {
     this.changed.emit({ ...this.filter(), ...change });

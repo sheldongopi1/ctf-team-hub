@@ -316,3 +316,181 @@ describe('ChallengeCard history', () => {
     );
   });
 });
+
+describe('ChallengeCard compact', () => {
+  let fixture: ComponentFixture<ChallengeCard>;
+  let el: HTMLElement;
+
+  const set = async (inputs: Record<string, unknown>) => {
+    for (const [name, value] of Object.entries(inputs)) {
+      fixture.componentRef.setInput(name, value);
+    }
+    await fixture.whenStable();
+  };
+  const create = async (inputs: Record<string, unknown> = {}) => {
+    fixture = TestBed.createComponent(ChallengeCard);
+    el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    await set({ challenge, players: [{ name: 'Sheldon' }], compact: true, ...inputs });
+  };
+  const find = <T extends HTMLElement = HTMLElement>(selector: string) =>
+    el.querySelector<T>(selector)!;
+  const open = () => find('.name-toggle').getAttribute('aria-expanded') === 'true';
+  const text = (selector: string) => find(selector).textContent!.replace(/\s+/g, ' ').trim();
+  const key = async (selector: string, value: string, extra: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', {
+      key: value,
+      bubbles: true,
+      cancelable: true,
+      ...extra,
+    });
+    find(selector).dispatchEvent(event);
+    await fixture.whenStable();
+    return event;
+  };
+  const click = async (selector: string) => {
+    find(selector).click();
+    await fixture.whenStable();
+  };
+
+  afterEach(() => {
+    el.remove();
+    vi.useRealTimers();
+  });
+
+  it('shows two lines: the name, and the facts', async () => {
+    await create();
+
+    expect(find('h3 img').getAttribute('alt')).toBe('CRYPTO');
+    expect(text('.name-toggle')).toBe('Baby RSA');
+    expect(find('.name-toggle').title).toBe('Baby RSA');
+    expect(find('.name-toggle').getAttribute('aria-label')).toBe('Baby RSA, show controls');
+    expect(open()).toBe(false);
+    expect(text('.facts')).toBe('200 pts Sheldon 1 h');
+    expect(find('article').getAttribute('role')).toBeNull();
+    // The name is the only control, a native button, so the global 24 px rule covers it.
+    const controls = el.querySelectorAll('a, button, input, select, textarea, summary');
+    expect([...controls].map((c) => c.tagName)).toEqual(['BUTTON']);
+    expect(el.querySelector('.summary, .tags, details')).toBeNull();
+  });
+
+  it('marks a running timer with its ticking time, a note and first blood', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(12 * 60_000);
+    await create({
+      challenge: { ...challenge, assignee: null, firstBlood: true },
+      timer: { player: 'Maya', startedAt: new Date(0).toISOString() },
+      note: 'x',
+    });
+
+    expect(text('.facts')).toBe('200 pts nobody yet 1 h⏱Timer running 12 min note');
+    expect(find('.facts .first-blood img').getAttribute('alt')).toBe('First blood');
+
+    vi.advanceTimersByTime(60_000);
+    await fixture.whenStable();
+    expect(text('.running')).toContain('13 min');
+  });
+
+  it('still says that the assignee was removed', async () => {
+    await create({ players: [{ name: 'Maya' }] });
+
+    expect(text('.who')).toBe('Sheldon (removed)');
+  });
+
+  it('opens and closes by its name and by a click on the card', async () => {
+    await create();
+    const name = find('.name-toggle');
+
+    await click('.name-toggle');
+    expect(open()).toBe(true);
+    expect(find('.status')).not.toBeNull();
+    // The same button stays, so the keyboard focus is not lost.
+    expect(find('.name-toggle')).toBe(name);
+
+    await click('.summary');
+    expect(open()).toBe(false);
+    await click('.facts');
+    expect(open()).toBe(true);
+    // A click on a control is that control's business.
+    await click('.hours');
+    expect(open()).toBe(true);
+  });
+
+  it('opens and closes with Enter and Space on the card only', async () => {
+    await create();
+
+    expect((await key('article', 'Enter')).defaultPrevented).toBe(true);
+    expect(open()).toBe(true);
+    await key('article', ' ');
+    expect(open()).toBe(false);
+
+    await key('article', 'Enter', { repeat: true });
+    await key('.name-toggle', 'Enter');
+    expect(open()).toBe(false);
+  });
+
+  it('leaves the card as it was when compact cards are off', async () => {
+    await create({ compact: false });
+
+    expect(el.querySelector('.name-toggle, .facts')).toBeNull();
+    expect(find('h3').innerHTML).toBe('Baby RSA');
+    await click('.summary');
+    await key('article', 'Enter');
+    await set({ compact: true });
+    expect(open()).toBe(false);
+  });
+
+  it('stays open while a draft or a hint is unsaved', async () => {
+    await create({ draft: 'typed' });
+    expect(open()).toBe(true);
+    await click('.name-toggle');
+    expect(open()).toBe(true);
+
+    await set({ draft: null, draftHint: 'Not saved yet.' });
+    expect(open()).toBe(true);
+    await set({ draftHint: undefined });
+    expect(open()).toBe(false);
+  });
+
+  it('stays open while it celebrates', async () => {
+    await create({ celebrate: 'solved' });
+    expect(open()).toBe(true);
+
+    await set({ celebrate: null });
+    expect(open()).toBe(false);
+  });
+
+  it('stays open while Notes or History is open', async () => {
+    await create({ history: { entries: [], older: true, unlisted: true } });
+
+    for (const selector of ['.notes', '.history']) {
+      await click('.name-toggle');
+      const details = find<HTMLDetailsElement>(selector);
+      details.open = true;
+      details.dispatchEvent(new Event('toggle'));
+      // Closing by hand is remembered, and happens once the section is closed.
+      await click('.name-toggle');
+      expect(open()).toBe(true);
+
+      details.open = false;
+      details.dispatchEvent(new Event('toggle'));
+      await fixture.whenStable();
+      expect(open()).toBe(false);
+    }
+  });
+
+  it('stays open while one of its controls has the focus', async () => {
+    await create({ draft: 'typed' });
+    find('.status').focus();
+    await set({ draft: null });
+    expect(open()).toBe(true);
+
+    find('.hours').focus();
+    await fixture.whenStable();
+    expect(open()).toBe(true);
+
+    find('.hours').blur();
+    await fixture.whenStable();
+    expect(open()).toBe(false);
+  });
+});

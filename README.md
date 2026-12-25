@@ -49,6 +49,7 @@ The demo data has four players and two events: one that is running now and one t
 - Pick your name under "I am" to get **My work**: your cards, suggestions for you and what you solved.
 - A work timer per card, kept on the server, so the team sees who is working on what and for how long. Anyone can stop it. Stopping adds the time to the hours spent in one step on the server, so a lost answer or a second try never counts it twice. Solving a challenge counts its running timer too. For a timer over 8 hours the page asks first.
 - A note per card, with who changed it last. The page asks before you overwrite a teammate's newer note. A note that could not be saved stays in the field, and leaving the field tries again.
+- Compact cards: two lines per challenge, on by itself above 20 challenges; click the card, or press Enter, Space or `e`, for the controls.
 - The last change to a card can be undone for 15 seconds.
 - A history per card: everything the activity log still has about that challenge (the log keeps the newest 200 changes of an event).
 - A getting started card, a light theme, a skip link to the board and keyboard shortcuts.

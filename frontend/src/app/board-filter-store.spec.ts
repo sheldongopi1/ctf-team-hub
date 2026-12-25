@@ -58,4 +58,17 @@ describe('the stored board view', () => {
     expect(() => writeView(1, EMPTY)).not.toThrow();
     expect(readView(1)).toEqual(EMPTY);
   });
+  it('tells a choice about compact cards apart from none', () => {
+    // Stored before the field existed.
+    sessionStorage.setItem(FILTER_KEY, '{"1":{"category":"WEB","sort":"POINTS"}}');
+    expect(readView(1).filter.compact).toBeUndefined();
+
+    for (const compact of [true, false]) {
+      writeView(1, { filter: { ...NO_FILTER, compact }, sort: 'BOARD' });
+      expect(readView(1).filter.compact).toBe(compact);
+    }
+
+    sessionStorage.setItem(FILTER_KEY, '{"1":{"compact":"yes"}}');
+    expect(readView(1).filter.compact).toBeUndefined();
+  });
 });

@@ -161,6 +161,7 @@
               [players]="players()"
               [celebrate]="celebrationFor(challenge)"
               [admin]="admin()"
+              [compact]="compact() && editing()?.id !== challenge.id"
               [draftHint]="draftHintFor(challenge.id)"
               [note]="notes()[challenge.id] ?? ''"
               [details]="detailsFor(challenge.id)"

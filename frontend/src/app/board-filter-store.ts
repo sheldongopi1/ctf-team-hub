@@ -27,7 +27,7 @@ function readAll(): Record<string, unknown> {
  */
 export function readView(eventId: number): BoardView {
   const stored = { ...(readAll()[eventId] as object) } as Record<string, unknown>;
-  const { category, onlyMine, search, assignee, hideSolved, sort } = stored;
+  const { category, onlyMine, search, assignee, hideSolved, compact, sort } = stored;
   const filter: BoardFilter = {
     category: CATEGORIES.find((c) => c === category) ?? NO_FILTER.category,
     onlyMine: onlyMine === true,
@@ -38,6 +38,10 @@ export function readView(eventId: number): BoardView {
   }
   if (hideSolved === true) {
     filter.hideSolved = true;
+  }
+  // Missing means "never chosen", which is not the same as off.
+  if (typeof compact === 'boolean') {
+    filter.compact = compact;
   }
   return { filter, sort: SORTS.find((s) => s === sort) ?? 'BOARD' };
 }

@@ -58,4 +58,9 @@ describe('shortcutFor', () => {
     expect(press('?', { shiftKey: true })).toEqual({ kind: 'help' });
     expect(press('Escape', { shiftKey: false })).toEqual({ kind: 'close' });
   });
+  it('maps and documents the key for a compact card', () => {
+    expect(press('e')).toEqual({ kind: 'expand' });
+    expect(press('e', { target: document.createElement('textarea') })).toBeNull();
+    expect(SHORTCUT_HELP.flatMap((row) => row.keys)).toContain('e');
+  });
 });

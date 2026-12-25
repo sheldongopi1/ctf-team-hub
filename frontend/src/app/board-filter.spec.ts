@@ -258,4 +258,23 @@ describe('BoardFilterBar', () => {
 
     expect(order).toBe('VALUE');
   });
+
+  it('ticks compact cards by itself above 20 challenges, until there is a choice', async () => {
+    const box = el.querySelector<HTMLInputElement>('.compact-cards')!;
+    const show = async (total: number, filter: BoardFilter = NO_FILTER) => {
+      fixture.componentRef.setInput('total', total);
+      fixture.componentRef.setInput('filter', filter);
+      await fixture.whenStable();
+      return box.checked;
+    };
+
+    expect(box.parentElement!.textContent!.trim()).toBe('Compact cards');
+    expect(await show(20)).toBe(false);
+    expect(await show(21)).toBe(true);
+    expect(await show(55, { ...NO_FILTER, compact: false })).toBe(false);
+    expect(await show(2, { ...NO_FILTER, compact: true })).toBe(true);
+
+    box.click();
+    expect(changes).toEqual([{ ...NO_FILTER, compact: false }]);
+  });
 });

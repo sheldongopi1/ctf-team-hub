@@ -1,5 +1,15 @@
 import { formatDate } from '@angular/common';
-import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injectable,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { CardHistory, ChallengeHistory } from './card-history';
 import { Challenge, ChallengeUpdate, NoteDetails, Player, Status, Timer } from './hub.service';
 import { confirmLongTimer, formatRunning, ranTooLong, solvedChange } from './work-timer';
@@ -34,6 +44,31 @@ export function webLink(link: string | null | undefined): string | null {
 }
 
 /**
+ * The compact cards the visitor opened, by challenge id. Kept outside the card: a card is rebuilt
+ * when it changes column or the filter brings it back. A reload starts closed again.
+ */
+@Injectable({ providedIn: 'root' })
+export class ExpandedCards {
+  private readonly ids = signal<ReadonlySet<number>>(new Set());
+
+  has(id: number): boolean {
+    return this.ids().has(id);
+  }
+
+  set(id: number, open: boolean): void {
+    this.ids.update((ids) => {
+      const next = new Set(ids);
+      if (open) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  }
+}
+
+/**
  * One card on the board. It only reports what the user changed; the parent saves it.
  * Each control jumps back to the saved value right after a change, so the card never
  * shows something the server did not accept.
@@ -41,7 +76,7 @@ export function webLink(link: string | null | undefined): string | null {
 @Component({
   selector: 'app-challenge-card',
   imports: [CardHistory],
-  styleUrl: './challenge-card.css',
+  styleUrls: ['./challenge-card.css', './challenge-card-compact.css'],
   templateUrl: './challenge-card.html',
 })
 export class ChallengeCard {
@@ -75,6 +110,25 @@ export class ChallengeCard {
   readonly admin = input(false);
   readonly edit = output<void>();
   readonly remove = output<void>();
+
+  /** Two lines instead of the whole card, until it is opened or needs attention. */
+  readonly compact = input(false);
+  private readonly opened = inject(ExpandedCards);
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  /** Notes or History is open. */
+  private readonly sectionOpen = signal(false);
+  private readonly controlFocused = signal(false);
+  protected readonly collapsed = computed(
+    () =>
+      this.compact() &&
+      !this.opened.has(this.challenge().id) &&
+      // What the two lines cannot show keeps the card open by itself.
+      this.draft() === null &&
+      this.draftHint() === undefined &&
+      this.celebrate() === null &&
+      !this.sectionOpen() &&
+      !this.controlFocused(),
+  );
 
   protected readonly statuses = STATUSES;
   /** A solve keeps the name of a removed player; without an option it would read as "Nobody". */
@@ -119,6 +173,11 @@ export class ChallengeCard {
     const time = formatRunning(this.now() - start);
     return this.owner() ? `${this.owner()} · running ${time}` : `Running ${time}`;
   });
+  /** The running time without the owner, for the narrow compact line. */
+  protected readonly elapsed = computed(() => {
+    const start = this.start();
+    return start === null ? '' : formatRunning(this.now() - start);
+  });
   /** Ends the accessible name of the stop button, so it says whose timer it stops. */
   protected readonly startedBy = computed(() => {
     const owner = this.owner();
@@ -133,6 +192,54 @@ export class ChallengeCard {
     // Only redraws the text; the saved time is computed from the start time.
     const tick = setInterval(() => this.now.set(Date.now()), 1000);
     inject(DestroyRef).onDestroy(() => clearInterval(tick));
+    // "toggle" does not bubble, so only a capturing listener sees Notes and History.
+    this.host.addEventListener(
+      'toggle',
+      () => this.sectionOpen.set(this.host.querySelector('details[open]') !== null),
+      true,
+    );
+  }
+
+  protected toggle(): void {
+    this.opened.set(this.challenge().id, this.collapsed());
+  }
+
+  protected onCardClick(event: Event): void {
+    const control = 'a, button, input, select, textarea, label, details';
+    // Selecting text on the card is not a wish to close it.
+    if (
+      this.compact() &&
+      !(event.target as HTMLElement).closest(control) &&
+      !getSelection()?.toString()
+    ) {
+      this.toggle();
+    }
+  }
+
+  /** Enter and Space on the card itself; on a control they keep their own meaning. */
+  protected onCardKey(event: KeyboardEvent): void {
+    const { key, target, currentTarget, repeat, ctrlKey, altKey, metaKey } = event;
+    if (!this.compact() || target !== currentTarget || (key !== 'Enter' && key !== ' ')) {
+      return;
+    }
+    if (!repeat && !ctrlKey && !altKey && !metaKey) {
+      event.preventDefault(); // Space would scroll the page
+      this.toggle();
+    }
+  }
+
+  protected onFocusIn(event: FocusEvent): void {
+    const target = event.target as HTMLElement;
+    // The card and its name button are how it is closed, so they do not hold it open.
+    this.controlFocused.set(
+      target !== event.currentTarget && !target.classList.contains('name-toggle'),
+    );
+  }
+
+  protected onFocusOut(event: FocusEvent): void {
+    if (!this.host.contains(event.relatedTarget as Node | null)) {
+      this.controlFocused.set(false);
+    }
   }
 
   protected onStatus(event: Event): void {

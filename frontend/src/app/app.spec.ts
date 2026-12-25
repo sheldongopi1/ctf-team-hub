@@ -8,6 +8,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { App } from './app';
+import { readView } from './board-filter-store';
 import {
   Capacity,
   CapacityLine,
@@ -3297,6 +3298,101 @@ describe('App', () => {
       expect(page.componentInstance['selectedEventId']()).toBe(2);
       http.match(() => true);
       page.destroy();
+    });
+  });
+  describe('compact cards', () => {
+    /** As a refresh delivers it: new objects with the same ids. */
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, i) => challenge(i + 1, `Task ${i + 1}`, {}));
+    const load = async (count: number) => {
+      fixture.componentInstance['challenges'].set(many(count));
+      await fixture.whenStable();
+    };
+    const find = <T extends HTMLElement = HTMLElement>(selector: string) =>
+      el.querySelector<T>(selector)!;
+    const box = () => find<HTMLInputElement>('app-board-filter .compact-cards');
+    const open = (id: number) =>
+      find(`article[data-id="${id}"] .name-toggle`).getAttribute('aria-expanded') === 'true';
+    const press = async (key: string) => {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true }),
+      );
+      await fixture.whenStable();
+    };
+
+    beforeEach(() => document.body.appendChild(el));
+    afterEach(() => el.remove());
+
+    it('starts on above 20 challenges, and a choice wins from then on', async () => {
+      await load(20);
+      expect(box().checked).toBe(false);
+      expect(el.querySelector('.name-toggle')).toBeNull();
+
+      await load(21);
+      expect(box().checked).toBe(true);
+      expect(el.querySelectorAll('.name-toggle')).toHaveLength(21);
+
+      box().click();
+      await load(55);
+      expect(el.querySelector('.name-toggle')).toBeNull();
+      expect(readView(1).filter.compact).toBe(false);
+    });
+
+    it('keeps the choice when the filters are cleared', async () => {
+      await load(2);
+      box().click();
+      await fixture.whenStable();
+      change('app-board-filter .category', 'WEB');
+      await fixture.whenStable();
+      find('app-board-filter .clear').click();
+      await fixture.whenStable();
+
+      expect(box().checked).toBe(true);
+      expect(readView(1).filter.compact).toBe(true);
+    });
+
+    it('keeps a card open over a refresh and a filter change', async () => {
+      await load(21);
+      find('article[data-id="3"] .name-toggle').click();
+      await load(21);
+      expect(open(3)).toBe(true);
+
+      change('app-board-filter .category', 'WEB');
+      await fixture.whenStable();
+      expect(el.querySelector('article')).toBeNull();
+      change('app-board-filter .category', 'ALL');
+      await fixture.whenStable();
+
+      expect(open(3)).toBe(true);
+      expect(open(4)).toBe(false);
+    });
+
+    it('opens the focused card with e, and leaves it closed for other shortcuts', async () => {
+      await load(21);
+      find('article[data-id="2"]').focus();
+
+      await press('e');
+      expect(open(2)).toBe(true);
+      await press('e');
+      expect(open(2)).toBe(false);
+      expect(document.activeElement).toBe(find('article[data-id="2"]'));
+
+      await press('x');
+      const request = http.expectOne('/api/challenges/2');
+      expect(request.request.body).toMatchObject({ status: 'STUCK' });
+    });
+
+    it('shows the whole card while the edit form is open on it', async () => {
+      await load(21);
+      find<HTMLInputElement>('.admin-toggle input').click();
+      await fixture.whenStable();
+      find('article[data-id="2"] .name-toggle').click();
+      await fixture.whenStable();
+      find('article[data-id="2"] .edit').click();
+      find('article[data-id="2"] .name-toggle')?.click();
+      await fixture.whenStable();
+
+      expect(el.querySelector('article[data-id="2"] .status')).not.toBeNull();
     });
   });
 });

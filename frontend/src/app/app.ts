@@ -20,6 +20,7 @@ import {
   BoardFilter,
   BoardFilterBar,
   BoardSort,
+  isCompact,
   NO_FILTER,
   isFiltering,
   matches,
@@ -223,6 +224,9 @@ export class App {
     usableFilter(this.chosenFilter(), this.players(), this.me()),
   );
   protected readonly filtering = computed(() => isFiltering(this.filter()));
+  protected readonly compact = computed(() =>
+    isCompact(this.filter(), this.challenges()?.length ?? 0),
+  );
   protected readonly sort = signal<BoardSort>('BOARD');
   protected readonly shown = computed(() =>
     sorted(
@@ -1408,7 +1412,8 @@ export class App {
   }
 
   protected setFilter(filter: BoardFilter): void {
-    this.chosenFilter.set(filter);
+    // "Clear filters" empties the filter, not the choice of card size.
+    this.chosenFilter.set({ compact: this.chosenFilter().compact, ...filter });
     this.rememberView();
   }
 
@@ -1779,6 +1784,9 @@ export class App {
       }
     } else if (shortcut.kind === 'firstBlood' && challenge.status === 'SOLVED') {
       this.save(challenge, { firstBlood: !challenge.firstBlood }, true);
+    } else if (shortcut.kind === 'expand') {
+      // Only a compact card has this button.
+      cards[focused].querySelector<HTMLElement>('.name-toggle')?.click();
     }
   }
 

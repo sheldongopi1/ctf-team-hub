@@ -54,6 +54,15 @@
     />
     Hide solved
   </label>
+  <label class="check">
+    <input
+      class="compact-cards"
+      type="checkbox"
+      [checked]="isCompact(filter(), total())"
+      (change)="set({ compact: checked($event) })"
+    />
+    Compact cards
+  </label>
   <label>
     Sort
     <select class="sort" (change)="sortChanged.emit($any(value($event)))">

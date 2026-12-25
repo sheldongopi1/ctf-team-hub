@@ -7,164 +7,222 @@
     challenge().name + ', ' + challenge().category + ', ' + challenge().points + ' points'
   "
   [class.celebrate]="celebrate() !== null"
+  [class.compact]="collapsed()"
+  (click)="onCardClick($event)"
+  (keydown)="onCardKey($event)"
+  (focusin)="onFocusIn($event)"
+  (focusout)="onFocusOut($event)"
 >
-  <p class="tags">
-    <span class="category">
-      <!-- Decorative: the category name next to it says the same in text. -->
-      <img class="icon" [src]="iconUrl()" alt="" width="24" height="24" />
-      {{ challenge().category }}
-    </span>
-    @if (challenge().firstBlood) {
-      <span class="first-blood">
-        <img src="art/first-blood.png" alt="" width="20" height="20" />
-        First blood
+  @if (!collapsed()) {
+    <p class="tags">
+      <span class="category">
+        <!-- Decorative: the category name next to it says the same in text. -->
+        <img class="icon" [src]="iconUrl()" alt="" width="24" height="24" />
+        {{ challenge().category }}
       </span>
-    }
-  </p>
-  <h3>{{ challenge().name }}</h3>
-  <p class="summary">
-    {{ challenge().points }} points · {{ challenge().assignee ?? 'nobody yet' }} ·
-    {{ challenge().hoursSpent }} h spent
-  </p>
-  @if (href(); as url) {
-    <a
-      class="open-link"
-      [href]="url"
-      target="_blank"
-      rel="noopener noreferrer"
-      [attr.aria-label]="'Open challenge: ' + challenge().name + ' (opens in a new tab)'"
-    >
-      Open challenge
-    </a>
-  }
-
-  <div class="controls">
-    <label>
-      Status
-      <select
-        class="status"
-        [attr.aria-label]="'Status of ' + challenge().name"
-        (change)="onStatus($event)"
-      >
-        @for (option of statuses; track option.status) {
-          <option [value]="option.status" [selected]="option.status === challenge().status">
-            {{ option.title }}
-          </option>
-        }
-      </select>
-    </label>
-    <label>
-      Assignee
-      <select
-        class="assignee"
-        [attr.aria-label]="'Assignee of ' + challenge().name"
-        (change)="onAssignee($event)"
-      >
-        <option value="" [selected]="challenge().assignee === null">Nobody</option>
-        @if (formerAssignee(); as name) {
-          <option [value]="name" selected>{{ name }} (removed)</option>
-        }
-        @for (player of players(); track player.name) {
-          <option [value]="player.name" [selected]="player.name === challenge().assignee">
-            {{ player.name }}
-          </option>
-        }
-      </select>
-    </label>
-    <label>
-      Hours spent
-      <input
-        class="hours"
-        [attr.aria-label]="'Hours spent on ' + challenge().name"
-        type="number"
-        min="0"
-        step="0.25"
-        [value]="challenge().hoursSpent"
-        (change)="onHours($event)"
-      />
-    </label>
-    @if (challenge().status === 'SOLVED') {
-      <label class="check">
-        <input
-          class="first-blood-toggle"
-          [attr.aria-label]="'First blood on ' + challenge().name"
-          type="checkbox"
-          [checked]="challenge().firstBlood"
-          (change)="onFirstBlood($event)"
-        />
-        First blood
-      </label>
-    }
-  </div>
-
-  @if (challenge().status !== 'SOLVED') {
-    <div class="timer">
-      @if (timer() === null) {
-        <button type="button" class="timer-toggle" (click)="timerStarted.emit()">
-          Start timer <span class="visually-hidden">for {{ challenge().name }}</span>
-        </button>
-      } @else {
-        <button type="button" class="timer-toggle" (click)="timerStopped.emit()">
-          Stop timer
-          <span class="visually-hidden">for {{ challenge().name }}{{ startedBy() }}</span>
-        </button>
-        <!-- No aria-live: a screen reader must not read out every change. -->
-        <span class="elapsed">{{ running() }}</span>
+      @if (challenge().firstBlood) {
+        <span class="first-blood">
+          <img src="art/first-blood.png" alt="" width="20" height="20" />
+          First blood
+        </span>
       }
-      @if (tooLong()) {
-        <span class="too-long">running for over 8 h</span>
-      }
-    </div>
-  }
-
-  <details class="notes" (toggle)="onNotesToggled($event)">
-    <summary [attr.aria-label]="'Notes for ' + challenge().name + (note() ? ', 1 note' : '')">
-      Notes
-      @if (note()) {
-        <!-- A mark in words, so it does not depend on color: this card has a note. -->
-        <span class="has-note">· 1 note</span>
-      }
-    </summary>
-    <label>
-      <span class="visually-hidden">Notes for {{ challenge().name }}</span>
-      <textarea
-        rows="3"
-        maxlength="2000"
-        placeholder="What was tried, where the files are…"
-        [attr.aria-describedby]="'notes-hint-' + challenge().id"
-        [attr.aria-invalid]="draft() !== null"
-        [value]="draft() ?? note()"
-        (focus)="onNoteFocus()"
-        (change)="onNote($event)"
-      ></textarea>
-    </label>
-    @if (lastChanged()) {
-      <p class="notes-changed">{{ lastChanged() }}</p>
-    }
-    <p class="notes-hint" [id]="'notes-hint-' + challenge().id">
-      {{
-        draft() === null
-          ? 'Saved when you leave the field.'
-          : (draftHint() ?? 'Not saved. Reload the page to see the newer note.')
-      }}
     </p>
-  </details>
-
-  <app-card-history
-    [history]="history()"
-    [name]="challenge().name"
-    [challengeId]="challenge().id"
-  />
-
-  @if (admin()) {
-    <div class="admin-actions">
-      <button type="button" class="edit" (click)="edit.emit()">
-        Edit<span class="visually-hidden"> {{ challenge().name }}</span>
+  }
+  <!-- Outside the blocks around it: the name button must stay, or it would lose the focus. -->
+  @if (compact()) {
+    <h3>
+      @if (collapsed()) {
+        <img
+          class="icon"
+          [src]="iconUrl()"
+          [alt]="challenge().category"
+          [title]="challenge().category"
+          width="20"
+          height="20"
+        />
+      }
+      <button
+        type="button"
+        class="name-toggle"
+        [title]="challenge().name"
+        [attr.aria-expanded]="!collapsed()"
+        [attr.aria-label]="challenge().name + ', show controls'"
+        (click)="toggle()"
+      >
+        {{ challenge().name }}
       </button>
-      <button type="button" class="delete" (click)="remove.emit()">
-        Delete<span class="visually-hidden"> {{ challenge().name }}</span>
-      </button>
+    </h3>
+  } @else {
+    <h3>{{ challenge().name }}</h3>
+  }
+  @if (collapsed()) {
+    <p class="facts">
+      <span>{{ challenge().points }} pts</span>
+      <span class="who">
+        {{ challenge().assignee ?? 'nobody yet' }}{{ formerAssignee() ? ' (removed)' : '' }}
+      </span>
+      <span>{{ challenge().hoursSpent }} h</span>
+      @if (timer() && challenge().status !== 'SOLVED') {
+        <span class="running" [class.too-long]="tooLong()" [title]="running()">
+          <span aria-hidden="true">⏱</span>
+          <span class="visually-hidden">Timer running</span>
+          {{ elapsed() }}
+        </span>
+      }
+      @if (note()) {
+        <span class="has-note">note</span>
+      }
+      @if (challenge().firstBlood) {
+        <span class="first-blood" title="First blood">
+          <img src="art/first-blood.png" alt="First blood" width="16" height="16" />
+        </span>
+      }
+    </p>
+  } @else {
+    <p class="summary">
+      {{ challenge().points }} points · {{ challenge().assignee ?? 'nobody yet' }} ·
+      {{ challenge().hoursSpent }} h spent
+    </p>
+    @if (href(); as url) {
+      <a
+        class="open-link"
+        [href]="url"
+        target="_blank"
+        rel="noopener noreferrer"
+        [attr.aria-label]="'Open challenge: ' + challenge().name + ' (opens in a new tab)'"
+      >
+        Open challenge
+      </a>
+    }
+
+    <div class="controls">
+      <label>
+        Status
+        <select
+          class="status"
+          [attr.aria-label]="'Status of ' + challenge().name"
+          (change)="onStatus($event)"
+        >
+          @for (option of statuses; track option.status) {
+            <option [value]="option.status" [selected]="option.status === challenge().status">
+              {{ option.title }}
+            </option>
+          }
+        </select>
+      </label>
+      <label>
+        Assignee
+        <select
+          class="assignee"
+          [attr.aria-label]="'Assignee of ' + challenge().name"
+          (change)="onAssignee($event)"
+        >
+          <option value="" [selected]="challenge().assignee === null">Nobody</option>
+          @if (formerAssignee(); as name) {
+            <option [value]="name" selected>{{ name }} (removed)</option>
+          }
+          @for (player of players(); track player.name) {
+            <option [value]="player.name" [selected]="player.name === challenge().assignee">
+              {{ player.name }}
+            </option>
+          }
+        </select>
+      </label>
+      <label>
+        Hours spent
+        <input
+          class="hours"
+          [attr.aria-label]="'Hours spent on ' + challenge().name"
+          type="number"
+          min="0"
+          step="0.25"
+          [value]="challenge().hoursSpent"
+          (change)="onHours($event)"
+        />
+      </label>
+      @if (challenge().status === 'SOLVED') {
+        <label class="check">
+          <input
+            class="first-blood-toggle"
+            [attr.aria-label]="'First blood on ' + challenge().name"
+            type="checkbox"
+            [checked]="challenge().firstBlood"
+            (change)="onFirstBlood($event)"
+          />
+          First blood
+        </label>
+      }
     </div>
+
+    @if (challenge().status !== 'SOLVED') {
+      <div class="timer">
+        @if (timer() === null) {
+          <button type="button" class="timer-toggle" (click)="timerStarted.emit()">
+            Start timer <span class="visually-hidden">for {{ challenge().name }}</span>
+          </button>
+        } @else {
+          <button type="button" class="timer-toggle" (click)="timerStopped.emit()">
+            Stop timer
+            <span class="visually-hidden">for {{ challenge().name }}{{ startedBy() }}</span>
+          </button>
+          <!-- No aria-live: a screen reader must not read out every change. -->
+          <span class="elapsed">{{ running() }}</span>
+        }
+        @if (tooLong()) {
+          <span class="too-long">running for over 8 h</span>
+        }
+      </div>
+    }
+
+    <details class="notes" (toggle)="onNotesToggled($event)">
+      <summary [attr.aria-label]="'Notes for ' + challenge().name + (note() ? ', 1 note' : '')">
+        Notes
+        @if (note()) {
+          <!-- A mark in words, so it does not depend on color: this card has a note. -->
+          <span class="has-note">· 1 note</span>
+        }
+      </summary>
+      <label>
+        <span class="visually-hidden">Notes for {{ challenge().name }}</span>
+        <textarea
+          rows="3"
+          maxlength="2000"
+          placeholder="What was tried, where the files are…"
+          [attr.aria-describedby]="'notes-hint-' + challenge().id"
+          [attr.aria-invalid]="draft() !== null"
+          [value]="draft() ?? note()"
+          (focus)="onNoteFocus()"
+          (change)="onNote($event)"
+        ></textarea>
+      </label>
+      @if (lastChanged()) {
+        <p class="notes-changed">{{ lastChanged() }}</p>
+      }
+      <p class="notes-hint" [id]="'notes-hint-' + challenge().id">
+        {{
+          draft() === null
+            ? 'Saved when you leave the field.'
+            : (draftHint() ?? 'Not saved. Reload the page to see the newer note.')
+        }}
+      </p>
+    </details>
+
+    <app-card-history
+      [history]="history()"
+      [name]="challenge().name"
+      [challengeId]="challenge().id"
+    />
+
+    @if (admin()) {
+      <div class="admin-actions">
+        <button type="button" class="edit" (click)="edit.emit()">
+          Edit<span class="visually-hidden"> {{ challenge().name }}</span>
+        </button>
+        <button type="button" class="delete" (click)="remove.emit()">
+          Delete<span class="visually-hidden"> {{ challenge().name }}</span>
+        </button>
+      </div>
+    }
   }
 
   <!-- Decoration only: the first blood badge and a spoken message carry the meaning. -->
