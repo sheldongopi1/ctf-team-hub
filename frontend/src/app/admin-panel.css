@@ -144,3 +144,8 @@ button[type='submit'] {
   max-width: 100%;
   font: inherit;
 }
+
+/* A refused name reads as an error, like the bulk form's problems. */
+strong[aria-live] {
+  color: var(--danger);
+}
