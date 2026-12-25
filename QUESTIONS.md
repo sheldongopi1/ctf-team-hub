@@ -1131,6 +1131,23 @@ an event that starts in three hours and using it, next to the ended one.
   more.", which means changing those two expectations.
 - Capacity before the start is unchanged on purpose: planning ahead is still true.
 
+### Q44. After round thirty-three: review and tests that depend on the date (25 Dec 2026)
+
+- **Opus review of the event-window commits, merged and pushed** (backend eval 99 of 99,
+  frontend 720 tests, build OK; not seen in a browser, not yet in a Docker image). Fixed:
+  panels of an ended event said "No open challenges to plan" until the board loaded; the
+  plan panel says "The plan is empty right now." when the board has open challenges; the
+  assistant no longer rounds to a false 0% or 100%; "Will we finish before the end?" gets
+  the on-track answer. Reported, your decision: retrospective questions on an ended event
+  get no real answer; a paused refresh lets the header say "Ended" while panels show a
+  plan; the assistant's "Nothing needs attention right now." after the end (pinned).
+- **Five page tests in `app.spec.ts` will fail from 16 and 17 January 2027, 10:00 Dutch
+  time** (lines about 299, 347, 1356, 1573, 1764, 2926), because their event is on those
+  dates and they run on the real clock. Found by running the suite with a shifted date;
+  no backend test depends on the date. My pick, NOT done yet: one fixed clock
+  (2027-01-15T12:00Z, `Date` only) in the top `beforeEach` of `describe('App')`, no
+  expected value changed.
+
 ## Answered
 
 (none yet)
