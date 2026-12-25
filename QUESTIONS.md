@@ -1078,6 +1078,32 @@ pass, build OK. Docker image from HEAD: smoke script 90 passed. Docker Desktop s
   probably be logged; U+2028 and U+2029 inside a flag are still accepted; Enter in an
   input method editor on a restored flag draft may save too early (not tested).
 
+### Q42. Round thirty-two: an ended event tells one story (25 Dec 2026)
+
+Built, checked and pushed: R98. Backend tests pass (eval 96 of 96), frontend 704 tests
+pass, build OK. Found by ending the 54-challenge event as admin and using it as a member.
+
+- **Progress and score disagreed** (chart 1000 points, header and Summary 3550): a
+  challenge marked solved after the end was never in the chart, and the assistant said the
+  team had fewer points than its top solver. The final sample of an ended event now counts
+  everything solved. Seen in the browser: chart, Summary and assistant all say 3550.
+- **Timers still running after the end** were mentioned nowhere. The Summary now names
+  them (longest first, three names, "and N more") with "Stop my timer on …" for your own.
+  Seen: 5 timers named, my button stopped mine through the normal path (undo bar, focus
+  to the Summary heading), the line then said 4; no sideways scroll at 375 px.
+  My pick, your decision: no "stop all" button, although any member may stop any timer.
+- **Capacity warned "Overloaded by 71.5 h" after the end.** It now says "The event has
+  ended: this is the time the team spent." and shows hours spent only. Seen.
+- **New: the assistant answers "Are we on track?"** with points against time gone and a
+  straight-line projection, the same arithmetic as the chart's forecast. Seen through the
+  API on a running and an ended event. It answers for the whole event only.
+- Not done, your decision: "My work" still shows planned and free hours after the end;
+  hours of a running timer only enter the totals when it is stopped, so they jump; a timer
+  stopped after the end counts the time after the end too (my pick: count to the end only,
+  but that changes how hours are counted, so I left it).
+- Not seen in a browser: the switch at the moment the end passes with the page open
+  beyond the Summary appearing; a screen reader on the new line.
+
 ## Answered
 
 (none yet)

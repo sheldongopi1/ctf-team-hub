@@ -430,3 +430,11 @@
 - De flag van de teamgenoot staat alleen op de kaart, niet in een melding bovenaan en niet in de opslag van de browser. Een geheim hoort op zo min mogelijk plekken te komen.
 - Eén geval is bewust open gebleven: twee mensen die allebei een eerste flag opslaan. Dat sluiten betekent drie bestaande tests aanpassen, en dat doe ik niet zonder de eigenaar.
 - Volgende keer bouw ik zo'n controle meteen mee met het veld, in plaats van twee rondes later.
+
+## Ronde tweeëndertig: een afgelopen event (25 december 2026)
+
+- Ik heb het grote event als admin beëindigd en daarna als lid gebruikt. Dat leverde in tien minuten drie fouten op die geen enkele test had gevonden.
+- De grafiek en de score telden niet hetzelfde: wat na het einde als opgelost werd gemarkeerd, stond wel in de score maar niet in de grafiek. Het laatste punt van de grafiek telt nu alles.
+- De samenvatting noemt de timers die nog lopen, en het capaciteitspaneel waarschuwt na het einde niet meer voor overbelasting. Een waarschuwing waar je niets meer mee kunt doen is ruis.
+- De assistent beantwoordt nu of het team op koers ligt, met dezelfde rekensom als de grafiek, zodat ze elkaar niet tegenspreken.
+- Volgende keer loop ik elke toestand van een event (nog niet begonnen, bezig, afgelopen) meteen na bij een nieuwe functie, in plaats van alleen de toestand waarin ik hem bouw.
