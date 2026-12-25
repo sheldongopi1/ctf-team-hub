@@ -79,6 +79,9 @@ fail() {
 
 has() { grep -F -q -- "$1" body; }
 
+# An answer of the assistant: a text and its sources.
+answered() { [ "$STATUS" = 200 ] && grep -q '"text":"[^"]' body && has '"sources":['; }
+
 # A header line, whatever the case of its name.
 header() { tr -d '\r' <headers | grep -i -q -- "^$1: *$2"; }
 
@@ -223,6 +226,7 @@ E=/api/events/$EVENT_ID
 
 post "$E/challenges" '{"name":"smoke one","category":"WEB","points":100,"estimateHours":2,"link":"https://example.org/smoke"}'
 expect "POST challenges adds a challenge" 201 '"name":"smoke one"'
+expect "a new challenge has no flag" 201 '"flag":null'
 CHALLENGE_ID=
 [ "$STATUS" != 201 ] || CHALLENGE_ID=$(first_id)
 
@@ -355,6 +359,32 @@ PLAYER2_PATH="/api/players/smoke%20player%20$STAMP%20timer"
 post /api/players "{\"name\":\"$PLAYER2\",\"availableHours\":1}"
 expect "POST players adds a second player" 201 "\"name\":\"$PLAYER2\""
 
+# ---- the flag ----
+
+# Braces and capitals: a text that no answer holds by accident.
+FLAG='SMOKE{do_not_leak_83}'
+# The log only says "saved the flag" when it knows who did it.
+ACTOR="smoke%20player%20$STAMP%20timer"
+patch "$C" "{\"flag\":\"  $FLAG  \"}"
+expect "PATCH challenge saves a flag, trimmed" 200 "\"flag\":\"$FLAG\""
+patch "$C" "{\"flag\":\"  $FLAG  \"}"
+expect "the same flag again leaves it" 200 "\"flag\":\"$FLAG\""
+patch "$C" "{\"flag\":\"$(printf '%201s' '' | tr ' ' x)\"}"
+expect "a flag of 201 characters is refused" 400 '"detail":"A flag must be text of at most 200 characters."'
+
+# Both while the flag is still there, or they would prove nothing.
+get "$C/activity"
+log_without_flag() { [ "$STATUS" = 200 ] && has 'saved the flag' && ! has "$FLAG"; }
+verdict "the activity log says a flag was saved, without its text" log_without_flag
+# Answers can be shown on a shared screen. A local model may need longer.
+post "$E/assistant" '{"question":"what happened with smoke one?"}' 90
+answer_without_flag() { answered && ! has 'do_not_leak'; }
+verdict "the assistant answers about that challenge without the flag" answer_without_flag
+
+patch "$C" '{"flag":null}'
+expect "PATCH flag null clears the flag" 200 '"flag":null'
+ACTOR=
+
 own_challenge "smoke leaver"
 LEFT=$NEW
 L=/api/challenges/$LEFT
@@ -431,7 +461,6 @@ done
 
 # A local model (ASSISTANT_ADAPTER=ollama) may need longer than the other requests.
 post "$E/assistant" '{"question":"how are we doing?"}' 90
-answered() { [ "$STATUS" = 200 ] && grep -q '"text":"[^"]' body && has '"sources":['; }
 verdict "POST assistant answers with a text and sources" answered
 
 # ---- refusals ----

@@ -219,7 +219,7 @@ timer() {
         || printf 'WARNING: the hub did not take a start %s minutes ago; do the two clocks agree?\n' "$1" >&2
 }
 
-SOLVED=0 BLOODS=0 PROGRESS=0 TIMERS=0 STUCK=0 OPEN=0 line=0
+SOLVED=0 BLOODS=0 PROGRESS=0 TIMERS=0 STUCK=0 OPEN=0 FLAGS=0 line=0
 while IFS='|' read -r state category points estimate hours player link extra name; do
     line=$((line + 1))
     C=/api/challenges/$(sed -n "${line}p" ids)
@@ -230,6 +230,12 @@ while IFS='|' read -r state category points estimate hours player link extra nam
             [ "$extra" != stuck ] || change '{"status":"STUCK"}'
             blood=false
             [ "$extra" != fb ] || { blood=true; BLOODS=$((BLOODS + 1)); }
+            # Every other solve keeps its flag, saved just before solving; made from the name, so no two match.
+            if [ $((SOLVED % 2)) -eq 0 ]; then
+                flag=$(printf '%s' "$name" | tr 'A-Z' 'a-z' | tr 'aeio' '4310' | tr -cs 'a-z0-9' '_')
+                change "{\"flag\":\"BIG{${flag%_}}\"}"
+                FLAGS=$((FLAGS + 1))
+            fi
             change "{\"status\":\"SOLVED\",\"hoursSpent\":$hours,\"firstBlood\":$blood}"
             SOLVED=$((SOLVED + 1))
             ;;
@@ -259,8 +265,8 @@ send PUT "$E/pin" "{\"text\":\"Halfway there! Flags look like BIG{...}. Post wha
 
 # ---- what was made ----
 
-printf 'Made event %s "%s" with %s challenges: %s solved (%s first blood), %s in progress (%s timers), %s stuck, %s open.\n' \
-    "$EVENT_ID" "$EVENT_NAME" "$line" "$SOLVED" "$BLOODS" "$PROGRESS" "$TIMERS" "$STUCK" "$OPEN"
+printf 'Made event %s "%s" with %s challenges: %s solved (%s first blood), %s in progress (%s timers), %s stuck, %s open. %s flags saved.\n' \
+    "$EVENT_ID" "$EVENT_NAME" "$line" "$SOLVED" "$BLOODS" "$PROGRESS" "$TIMERS" "$STUCK" "$OPEN" "$FLAGS"
 printf 'All solves are dated now: the API does not take a solve time.\n'
 
 # The dev backend serves no page; that comes from the Angular server.
