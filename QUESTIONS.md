@@ -1067,6 +1067,11 @@ pass, build OK. Docker image from HEAD: smoke script 90 passed. Docker Desktop s
   both together, so this only matters after a backend rollback with pages still open.
 - The smoke script has 99 checks now (one-line rule, expected flag); 91 passed twice
   against the dev backend, where the 8 page checks are skipped.
+- **Built after the review:** with an empty field the second button reads "Remove the
+  flag" (seen in the browser: it switches back to "Save mine" as soon as the field holds
+  text); when the teammate removed the flag and your field is empty, only "Keep theirs"
+  shows. Frontend 695 tests pass. Docker image from that HEAD: smoke script 99 passed
+  twice in a row; Docker Desktop stopped again.
 - Still open from Q40: the silent cut at 200 characters, and a refused save losing the
   typed text.
 - Edges: with debug logging for Spring web on, the 409 body (which holds a flag) would
