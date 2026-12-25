@@ -154,7 +154,7 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | GET | `/api/events/{id}/notes/details` | notes with who wrote each one and when |
 | GET | `/api/events/{id}/pin` | the pinned message; 204 when there is none |
 | PUT | `/api/events/{id}/pin` | pin a message: `text` (at most 280 characters), optional `author`; a blank text removes it and gives 204. Optional `expected`: the `updatedAt` of the pin you last saw (`null` for none); when another one is there now, nothing changes and the answer is 409 with that `pin` |
-| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood`, and for admins `name`, `category`, `points`, `estimateHours`, `link` (`null` clears it). An empty body or an unknown field is refused |
+| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood`, and for admins `name`, `category`, `points`, `estimateHours`, `link` (`null` clears it), and `flag` (the flag the team found, at most 200 characters; `null` or empty clears it). An empty body or an unknown field is refused |
 | PUT | `/api/challenges/{id}` | the same with all four values at once: `status`, `assignee`, `hoursSpent`, `firstBlood` |
 | GET | `/api/events/{id}/timers` | running work timers per challenge id |
 | PUT | `/api/challenges/{id}/timer` | start the timer (a JSON body, `{}` will do; optional `player` and `startedAt`; a `startedAt` more than 8 hours ago or in the future becomes now); a running one is kept and returned; a solved challenge is refused |
@@ -210,6 +210,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - No login. Admin mode is a view, not security: anyone who can reach the API can change or replace everything. Do not put this on a public server as it is.
 - Security headers and input limits (including 1 MB per request) are in place; they do not replace a login, and there is no rate limit or HTTPS of its own.
 - Data lives in memory unless the state file is set.
+- A saved flag is stored as plain text like everything else and is shown to everyone who can open the hub.
 - A state file above 1 MB cannot be loaded through the page or API (about twenty events with a full activity log); the file read at startup has no such limit.
 - Run one backend instance: each instance has its own data.
 - An open page asks for changes every 10 seconds, the players and events included; it waits while the tab is hidden or a field has the focus.

@@ -357,6 +357,9 @@ public class EventStore {
                 ChallengeUpdate board = new ChallengeUpdate(c.status(), c.assignee(), c.hoursSpent(), c.firstBlood());
                 checkFields("challengeUpdate", board);
                 checkUpdate(board, c.status() == Status.SOLVED ? newKnown : newPlayers);
+                if (c.flag() != null && c.flag().length() > Challenge.MAX_FLAG_LENGTH) {
+                    throw new IllegalArgumentException(ApiErrors.fieldText("challengeUpdate", "flag"));
+                }
                 // Only for the board rules it throws on; the loaded challenge stays as it is.
                 c.apply(board, clock.instant());
                 // The progress chart would count it as solved.
@@ -964,7 +967,7 @@ public class EventStore {
         players.replaceAll(p -> p.name().equals(from) ? new Player(to, p.availableHours()) : p);
         challenges.replaceAll((id, c) -> from.equals(c.assignee())
                 ? new Challenge(id, c.eventId(), c.name(), c.category(), c.points(), c.status(), to,
-                        c.estimateHours(), c.hoursSpent(), c.solvedAt(), c.firstBlood(), c.link())
+                        c.estimateHours(), c.hoursSpent(), c.solvedAt(), c.firstBlood(), c.link(), c.flag())
                 : c);
         timers.replaceAll((id, t) -> from.equals(t.player()) ? new Timer(to, t.startedAt()) : t);
         noteStamps.replaceAll((id, s) -> from.equals(s.author()) ? new NoteStamp(to, s.updatedAt()) : s);
@@ -1109,9 +1112,24 @@ public class EventStore {
         if (patch.changesDetails()) {
             log(Kind.EDITED, updated, clock.instant());
         }
+        if (patch.setsFlag()) {
+            updated = keepFlag(updated, patch.flag());
+        }
         // One write: two would put a half applied patch in the backup.
         changed();
         return Optional.of(updated);
+    }
+
+    /** Puts the flag on the challenge and logs a change of it, never the flag itself. */
+    private Challenge keepFlag(Challenge current, String flag) {
+        Challenge updated = current.withFlag(flag);
+        // The same flag again is not news.
+        if (!Objects.equals(current.flag(), updated.flag())) {
+            challenges.put(updated.id(), updated);
+            Kind kind = updated.flag() == null ? Kind.FLAG_REMOVED : Kind.FLAG_SAVED;
+            log(kind, updated, clock.instant(), actor());
+        }
+        return updated;
     }
 
     /** Works out what an update meant for the team; a change of only the hours is not news. */
@@ -1144,7 +1162,7 @@ public class EventStore {
         log(kind, c, time, null);
     }
 
-    /** @param author who wrote the note, only used by the note kinds; null when unknown */
+    /** @param author who wrote the note or changed the flag, only used by those kinds; null when unknown */
     private void log(Kind kind, Challenge c, Instant time, String author) {
         // A deleted challenge has no assignee any more.
         String player = kind == Kind.DELETED ? null : c.assignee();
@@ -1198,6 +1216,10 @@ public class EventStore {
             case UNASSIGNED -> name + " is no longer assigned";
             case NOTE_CHANGED -> "Note on " + name + " changed" + byAuthor;
             case NOTE_CLEARED -> "Note on " + name + " cleared" + byAuthor;
+            case FLAG_SAVED -> author == null ? "The flag for " + name + " was saved"
+                    : author + " saved the flag for " + name;
+            case FLAG_REMOVED -> author == null ? "The flag was removed from " + name
+                    : author + " removed the flag from " + name;
         };
     }
 }

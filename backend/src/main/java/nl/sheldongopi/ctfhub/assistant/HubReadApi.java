@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
 
@@ -29,6 +30,7 @@ import nl.sheldongopi.ctfhub.progress.ProgressService;
 /**
  * The only door from an assistant to the hub data: eleven read-only functions. There is no
  * write method and no query language here, so an adapter cannot change or dig up anything else.
+ * Flags are left out, and the log entries about them: answers can be shown on a shared screen.
  */
 @Component
 public class HubReadApi {
@@ -76,7 +78,7 @@ public class HubReadApi {
 
         public List<Challenge> getChallenges() {
             used.add("getChallenges");
-            return store.challenges(eventId);
+            return store.challenges(eventId).stream().map(c -> c.withFlag(null)).toList();
         }
 
         public Capacity getCapacity() {
@@ -97,19 +99,19 @@ public class HubReadApi {
         /** The newest entries only, so the prompt of a model stays small. */
         public List<Activity> getActivity() {
             used.add("getActivity");
-            return store.activity(eventId).stream().limit(EventStore.FEED_SIZE).toList();
+            return withoutFlags(store.activity(eventId)).limit(EventStore.FEED_SIZE).toList();
         }
 
         /** Everything the log still has about the event, newest first: for questions about a player or a period. */
         public List<Activity> getActivityLog() {
             used.add("getActivityLog");
-            return store.activity(eventId);
+            return withoutFlags(store.activity(eventId)).toList();
         }
 
         /** Everything the log still has about one challenge, newest first. */
         public List<Activity> getChallengeActivity(long challengeId) {
             used.add("getChallengeActivity");
-            return store.challengeActivity(challengeId).orElse(List.of());
+            return withoutFlags(store.challengeActivity(challengeId).orElse(List.of())).toList();
         }
 
         /** Challenge id to note, only for challenges that have one. */
@@ -142,6 +144,11 @@ public class HubReadApi {
                     })
                     .sorted(Comparator.comparing(RunningTimer::startedAt))
                     .toList();
+        }
+
+        private Stream<Activity> withoutFlags(List<Activity> log) {
+            return log.stream()
+                    .filter(a -> a.kind() != Activity.Kind.FLAG_SAVED && a.kind() != Activity.Kind.FLAG_REMOVED);
         }
 
         public List<String> used() {

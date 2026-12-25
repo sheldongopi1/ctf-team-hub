@@ -18,7 +18,7 @@ public record Activity(long id, long eventId, Instant time, Kind kind, long chal
 
     public enum Kind { ADDED, EDITED, DELETED, ASSIGNED, STARTED, STUCK, UNSTUCK, SOLVED, FIRST_BLOOD, REOPENED,
         // Added later. New kinds go at the end, so older state files keep loading.
-        UNASSIGNED, NOTE_CHANGED, NOTE_CLEARED }
+        UNASSIGNED, NOTE_CHANGED, NOTE_CLEARED, FLAG_SAVED, FLAG_REMOVED }
 
     /** An entry that does not know who made the change. */
     public Activity(long id, long eventId, Instant time, Kind kind, long challengeId, String challengeName,

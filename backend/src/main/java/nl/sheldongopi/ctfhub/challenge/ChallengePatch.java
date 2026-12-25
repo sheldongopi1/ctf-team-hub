@@ -10,16 +10,17 @@ import tools.jackson.databind.JsonNode;
 /**
  * Only the fields that somebody changed, so a page with an old copy of the card cannot put old
  * values back in the others. Null means "not sent"; {@code setsAssignee} is there because a null
- * assignee can also mean "nobody", and {@code setsLink} because a null link can mean "no link".
+ * assignee can also mean "nobody"; {@code setsLink} and {@code setsFlag} because a null there can mean
+ * "clear it".
  *
  * @param addHours hours to put on top of the stored ones; never together with hoursSpent
  */
 public record ChallengePatch(Status status, boolean setsAssignee, String assignee, Double hoursSpent,
         Double addHours, Boolean firstBlood, String name, Category category, Integer points, Double estimateHours,
-        boolean setsLink, String link) {
+        boolean setsLink, String link, boolean setsFlag, String flag) {
 
     private static final Set<String> FIELDS = Set.of("status", "assignee", "hoursSpent", "addHours", "firstBlood",
-            "name", "category", "points", "estimateHours", "link");
+            "name", "category", "points", "estimateHours", "link", "flag");
     private static final String BOARD = "challengeUpdate";
     private static final String DETAILS = "challengeDetails";
 
@@ -47,12 +48,16 @@ public record ChallengePatch(Status status, boolean setsAssignee, String assigne
         check(points.isMissingNode() || points.isIntegralNumber() && points.canConvertToInt(), DETAILS, "points");
         JsonNode link = body.path("link");
         check(link.isMissingNode() || link.isNull() || link.isString(), DETAILS, "link");
+        JsonNode flag = body.path("flag");
+        check(flag.isMissingNode() || flag.isNull()
+                || flag.isString() && flag.stringValue().strip().length() <= Challenge.MAX_FLAG_LENGTH, BOARD, "flag");
         return new ChallengePatch(choice(body, Status.class, BOARD, "status"), body.has("assignee"),
                 assignee.isString() ? assignee.stringValue() : null, hoursSpent, addHours,
                 firstBlood.isBoolean() ? firstBlood.booleanValue() : null,
                 name.isString() ? name.stringValue() : null, choice(body, Category.class, DETAILS, "category"),
                 points.isMissingNode() ? null : points.intValue(), hours(body, DETAILS, "estimateHours"),
-                body.has("link"), link.isString() ? link.stringValue() : null);
+                body.has("link"), link.isString() ? link.stringValue() : null, body.has("flag"),
+                flag.isString() ? flag.stringValue() : null);
     }
 
     /** What every partial update asks of its body, whatever the fields are. */

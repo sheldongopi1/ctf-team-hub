@@ -48,6 +48,7 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
             Map.entry("challengeUpdate.hoursSpent", "Hours spent must be a number from 0 to 1000."),
             Map.entry("challengeUpdate.addHours", "Hours to add must be a number above 0."),
             Map.entry("challengeUpdate.firstBlood", "First blood must be true or false."),
+            Map.entry("challengeUpdate.flag", "A flag must be text of at most 200 characters."),
             Map.entry("playerHours.availableHours", "Available hours must be a number from 0 to 48."),
             Map.entry("newPlayer.name", PLAYER_NAME),
             Map.entry("newPlayer.availableHours", "Available hours must be a number from 0 to 48."),
