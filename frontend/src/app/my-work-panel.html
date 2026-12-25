@@ -1,22 +1,38 @@
 <aside aria-labelledby="mine-title">
   <h2 id="mine-title">My work</h2>
-  <p class="headline">
-    {{ line().name }}: {{ line().spentHours | number: '1.0-2' }} h spent,
-    {{ line().plannedHours | number: '1.0-2' }} h planned, {{ work().free | number: '1.0-2' }} h
-    free
-  </p>
-  @if (work().overBy > 0) {
-    <p class="warning">
-      <span aria-hidden="true">⚠</span> over capacity by {{ work().overBy | number: '1.0-2' }} h
+  @if (ended()) {
+    <p class="hint">The event has ended: this is what you did.</p>
+    <p class="headline">{{ line().name }}: {{ line().spentHours | number: '1.0-2' }} h spent</p>
+  } @else {
+    @if (notStarted()) {
+      <p class="hint">The event has not started yet.</p>
+    }
+    <p class="headline">
+      {{ line().name }}: {{ line().spentHours | number: '1.0-2' }} h spent,
+      {{ line().plannedHours | number: '1.0-2' }} h planned, {{ work().free | number: '1.0-2' }} h
+      free
     </p>
+    @if (work().overBy > 0) {
+      <p class="warning">
+        <span aria-hidden="true">⚠</span> over capacity by {{ work().overBy | number: '1.0-2' }} h
+      </p>
+    }
   }
 
-  <h3>On your plate</h3>
+  <!-- After the end nothing is on a plate any more, and an empty list has nothing to tell. -->
+  @if (!ended() || work().plate.length > 0) {
+    <h3>{{ ended() ? 'Left unfinished' : 'On your plate' }}</h3>
+  }
   @if (work().plate.length === 0) {
-    @if (allSolved()) {
-      <p class="empty">Nothing in progress: every challenge is solved.</p>
-    } @else {
-      <p class="empty">Nothing in progress. Pick something from the plan.</p>
+    @if (!ended()) {
+      @if (allSolved()) {
+        <p class="empty">Nothing in progress: every challenge is solved.</p>
+      } @else if (notStarted()) {
+        <!-- The plan stays empty until the start, so do not point at it. -->
+        <p class="empty">Nothing in progress.</p>
+      } @else {
+        <p class="empty">Nothing in progress. Pick something from the plan.</p>
+      }
     }
   } @else {
     <ul class="plate">
@@ -25,7 +41,12 @@
           <button type="button" class="name" (click)="open.emit(item.id)">{{ item.name }}</button>
           <span class="facts">
             {{ item.status === 'STUCK' ? 'Stuck' : 'In progress' }} · {{ item.points }} points ·
-            {{ item.hoursSpent | number: '1.0-2' }} of {{ item.estimateHours | number: '1.0-2' }} h
+            @if (ended()) {
+              {{ item.hoursSpent | number: '1.0-2' }} h spent
+            } @else {
+              {{ item.hoursSpent | number: '1.0-2' }} of
+              {{ item.estimateHours | number: '1.0-2' }} h
+            }
             @if (notes()[item.id]) {
               · has a note
             }
@@ -38,27 +59,30 @@
     </ul>
   }
 
-  <h3>Suggested for you</h3>
-  @if (work().suggestions.length === 0) {
-    <p class="empty">The plan has nothing for you right now.</p>
-  } @else {
-    <ul class="suggested">
-      @for (item of work().suggestions; track item.challengeId) {
-        <li>
-          <div>
-            <p>{{ item.challenge }}</p>
-            <p class="facts">{{ item.reason }}</p>
-          </div>
-          <button
-            type="button"
-            [attr.aria-label]="'Assign to me: ' + item.challenge"
-            (click)="assign.emit({ challengeId: item.challengeId, player: line().name })"
-          >
-            Assign to me
-          </button>
-        </li>
-      }
-    </ul>
+  <!-- Suggestions are only for a running event; before it, an empty list is by design. -->
+  @if (!ended() && (!notStarted() || work().suggestions.length > 0)) {
+    <h3>Suggested for you</h3>
+    @if (work().suggestions.length === 0) {
+      <p class="empty">The plan has nothing for you right now.</p>
+    } @else {
+      <ul class="suggested">
+        @for (item of work().suggestions; track item.challengeId) {
+          <li>
+            <div>
+              <p>{{ item.challenge }}</p>
+              <p class="facts">{{ item.reason }}</p>
+            </div>
+            <button
+              type="button"
+              [attr.aria-label]="'Assign to me: ' + item.challenge"
+              (click)="assign.emit({ challengeId: item.challengeId, player: line().name })"
+            >
+              Assign to me
+            </button>
+          </li>
+        }
+      </ul>
+    }
   }
 
   <h3>Solved by you</h3>

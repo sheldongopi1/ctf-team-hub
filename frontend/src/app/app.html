@@ -217,6 +217,8 @@
               [plan]="plan"
               [notes]="notes()"
               [timers]="timers()"
+              [ended]="endedEvent() !== null"
+              [notStarted]="notStarted()"
               (open)="openCard($event)"
               (assign)="assignSuggested($event)"
             />

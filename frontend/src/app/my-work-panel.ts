@@ -35,6 +35,10 @@ export class MyWorkPanel {
   readonly notes = input<Record<number, string>>({});
   /** Running work timers per challenge id. */
   readonly timers = input<Record<number, Timer>>({});
+  /** After the end there is nothing left to plan or pick up, only what was done. */
+  readonly ended = input(false);
+  /** Before the start there is nothing to pick up yet; planned hours still count. */
+  readonly notStarted = input(false);
   readonly open = output<number>();
   readonly assign = output<{ challengeId: number; player: string }>();
 

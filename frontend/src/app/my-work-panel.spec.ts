@@ -166,4 +166,45 @@ describe('MyWorkPanel', () => {
 
     expect(text('.empty')).toBe('Nothing in progress: every challenge is solved.');
   });
+
+  const headings = () => [...el.querySelectorAll('h3')].map((h) => h.textContent);
+  const over = { ...line, plannedHours: 7.5, overloaded: true };
+
+  it('keeps the plan, the warning and the suggestions while the event runs', async () => {
+    await show({ line: over });
+
+    expect(el.querySelector('.hint')).toBeNull();
+    expect(text('.headline')).toContain('7.5 h planned');
+    expect(text('.warning')).toContain('over capacity');
+    expect(headings()).toEqual(['On your plate', 'Suggested for you', 'Solved by you']);
+    expect(text('.plate li:last-child')).toContain('1.5 of 3 h');
+  });
+
+  it('shows only what I did once the event has ended', async () => {
+    await show({ line: over, ended: true, timers: { 2: { player: 'Maya', startedAt: '' } } });
+
+    expect(text('.hint')).toBe('The event has ended: this is what you did.');
+    expect(text('.headline')).toBe('Maya: 2 h spent');
+    expect(headings()).toEqual(['Left unfinished', 'Solved by you']);
+    expect(text('.plate li')).toBe('Challenge 2 Stuck · 100 points · 0 h spent · timer running');
+    expect(text('.solved')).toBe('2 solved, 450 points');
+    expect(el.textContent).not.toMatch(/planned|free|over capacity|⚠|Assign to me/);
+  });
+
+  it('asks nothing of me after the end when I left nothing unfinished', async () => {
+    await show({ challenges: [], plan: noPlan, ended: true });
+
+    expect(headings()).toEqual(['Solved by you']);
+    expect(el.querySelector('.empty')).toBeNull();
+  });
+
+  it('does not send me to an empty plan before the start', async () => {
+    await show({ challenges: [], plan: noPlan, line: over, notStarted: true });
+
+    expect(text('.hint')).toBe('The event has not started yet.');
+    expect(text('.empty')).toBe('Nothing in progress.');
+    expect(headings()).toEqual(['On your plate', 'Solved by you']);
+    // Planning ahead is real, so the hours and the warning stay.
+    expect(text('.warning')).toContain('over capacity by 1.5 h');
+  });
 });

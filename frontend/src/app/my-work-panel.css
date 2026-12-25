@@ -53,7 +53,8 @@ li {
 }
 
 .facts,
-.empty {
+.empty,
+.hint {
   color: var(--muted);
   font-size: 0.75rem;
 }

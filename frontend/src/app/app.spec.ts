@@ -4890,6 +4890,27 @@ describe('work timers on the server', () => {
     expect(el.querySelector('app-my-work-panel .facts')!.textContent).toContain('timer running');
   });
 
+  it('tells "My work" whether the event has started or ended', async () => {
+    localStorage.setItem('ctfhub.me', 'Sheldon');
+    vi.setSystemTime(Date.parse('2027-01-16T08:00:00Z'));
+    await open();
+    const hint = () => el.querySelector('app-my-work-panel .hint')?.textContent;
+    const at = async (time: string) => {
+      vi.setSystemTime(Date.parse(time));
+      fixture.componentInstance.refresh();
+      samePlayers(http, fixture);
+      flushBoard({});
+      await fixture.whenStable();
+    };
+    expect(hint()).toBe('The event has not started yet.');
+
+    await at('2027-01-16T09:00:00Z');
+    expect(hint()).toBeUndefined();
+
+    await at('2027-01-17T09:00:00Z');
+    expect(hint()).toBe('The event has ended: this is what you did.');
+  });
+
   it('names the running timers and stops the own one once the end passes', async () => {
     localStorage.setItem('ctfhub.me', 'Sheldon');
     await open({ 2: ago(60 * 60_000, 'Sheldon') });

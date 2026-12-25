@@ -1767,6 +1767,12 @@ export class App {
     return over && this.challenges() !== null ? event : null;
   }
 
+  /** The same moment the header stops saying "Starts in"; not a computed, as above. */
+  protected notStarted(): boolean {
+    const event = this.selectedEvent();
+    return event !== undefined && Date.now() < Date.parse(event.start);
+  }
+
   protected setFilter(filter: BoardFilter): void {
     // "Clear filters" empties the filter, not the choice of card size.
     this.chosenFilter.set({ compact: this.chosenFilter().compact, ...filter });
