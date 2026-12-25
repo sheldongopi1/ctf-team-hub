@@ -238,6 +238,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R71 | Log records who made a change; assistant in local time (Q32) | `Activity`, `ActorHeader`, `actor-interceptor.ts` | done |
 | R72 | Open page follows the event list (Q32) | `app.ts` | done |
 | R73 | Review of the components: fourteen defects fixed (Q32) | `admin-panel.*` and others | done |
+| R74 | Second backend review: negative zero hours, assistant names (Q33) | `Challenge`, `RuleBasedAssistant` | done |
+| R75 | Failed note kept; deleted event without error flash; empty hub (Q33) | `app.ts`, `app.html` | done |
+| R76 | Wall view stays one screen on a full board (Q33) | `wall-view.*` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

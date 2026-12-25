@@ -358,3 +358,11 @@
 - Het formulier voor een challenge toonde soms de waarde van de vorige challenge. Een veld dat zijn eigen kopie bijhoudt moet opnieuw beginnen als het onderwerp wisselt, ook als de nieuwe waarde toevallig gelijk is aan de oude.
 - Een verwijderd event gaf elke tien seconden de melding dat de backend weg was. De echte oorzaak tonen is beter dan een algemene foutmelding.
 - Volgende keer laat ik een review meteen na het bouwen van een onderdeel doen, niet twintig rondes later.
+
+## Ronde tweeëntwintig: eerst kijken of het kan gebeuren (25 december 2026)
+
+- Een tweede review van de backend vond een fout waardoor de hub zijn eigen bestand weigerde, de muurweergave past nu bij een vol bord, en een mislukte notitie blijft bewaard.
+- Min nul is voor Java een ander getal dan nul. De opslag liet het door en de controle bij het laden keurde het af. Twee regels die elk kloppen kunnen samen toch fout zijn.
+- Ik liet een scherm bouwen voor een hub zonder events. Daarna bleek dat de backend het laatste event niet laat verwijderen. Dat scherm is dus onbereikbaar.
+- De muurweergave rekent in code uit hoeveel kaarten passen, met dezelfde maten als de opmaak. Dat werkt, maar de twee moeten samen veranderen.
+- Volgende keer controleer ik eerst in de browser of een toestand echt kan ontstaan, voordat ik er werk voor uitzet.

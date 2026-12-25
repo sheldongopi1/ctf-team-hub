@@ -751,6 +751,38 @@ Built, checked and pushed: R71 to R73.
   Two small reported defects are handed to the next round: a note that fails to save can be
   lost, and "Overloaded by 0 h" from a rounding error.
 
+### Q33. Round twenty-two (25 Dec 2026)
+
+Built, checked and pushed: R74 to R76.
+
+- **Second backend review (R74).** One serious defect: a PATCH with hours of negative zero
+  was saved as such and the hub then refused its own file at the next start. Fixed, and a
+  file already saved that way loads again. Four wrong assistant answers with confusing
+  names fixed ("Not Today", "Baby RSA 2" next to "Baby RSA", "Stuck on You", names without
+  letters). The random restart test now covers the new endpoints through real JSON.
+  **Reported, not changed; your decision:**
+  1. A timer stop that is sent again after a lost answer adds its hours twice. A fix needs
+     a request id, or the page re-reading before it retries.
+  2. A save that changes nothing still writes the state file, so two of them make the
+     backup equal to the main file. Skipping it is small but changes what "last saved" means.
+  3. Two challenges with the same name: the assistant's history covers only the first.
+  4. An invalid `HUB_STATE_FILE` path stops the start (clear cause, defensible).
+- **Page states (R75).** A note that fails to save is kept as a draft and retried when you
+  leave the field. Panels of an event deleted elsewhere no longer flash an error.
+  **Honest note on the "empty hub" state:** I asked for a screen for a hub without events.
+  It is built and unit-tested, but when I tried it in the browser the backend turned out
+  to refuse deleting the last event and to refuse a state file without events. So that
+  screen cannot be reached through the hub today. It is harmless and correct if that rule
+  ever changes; I should have checked the backend before asking for it.
+  Not seen in a browser: the failed note (needs the backend down mid-edit; unit tests only).
+  Left: the card's hint for a draft still says "Reload the page to see the newer note",
+  which is wrong for a failed save. The card needs a hint input; next round.
+- **Wall on a full board (R76).** Cards are two fixed lines, each column shows what fits
+  and then "+ N more", In progress and Stuck put running timers and high points first, and
+  above 30 challenges the Open column becomes a count per category. Seen in the browser
+  with 55 challenges at 1280x720, 1920x1080 and 1024x768: one screen, no scrolling.
+  Not seen: 4K, and windows under about 600 px high.
+
 ## Answered
 
 (none yet)
