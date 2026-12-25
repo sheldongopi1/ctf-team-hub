@@ -208,6 +208,8 @@ export interface Answer {
   /** The read-only functions the answer is based on, for example "getCapacity". */
   sources: string[];
   adapter: string;
+  /** True when the text ends with "…and N more": a list in it was cut. */
+  cut?: boolean;
 }
 
 /** The fields a team member can change on the board. */

@@ -1,5 +1,15 @@
 import { DatePipe } from '@angular/common';
-import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Answer, HubService } from './hub.service';
 
 interface Exchange {
@@ -75,6 +85,8 @@ export function writeLogs(logs: Logs): void {
 })
 export class AssistantPanel {
   private readonly hub = inject(HubService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly eventId = input.required<number>();
   /** The "I am" name, empty when not set. */
@@ -138,7 +150,12 @@ export class AssistantPanel {
     box.value = '';
   }
 
-  protected ask(text: string): void {
+  /** The same question again, asking for the whole list. */
+  protected showAll(question: string): void {
+    this.ask(`${question} show all`, true);
+  }
+
+  protected ask(text: string, reveal = false): void {
     const question = text.trim();
     if (!question || this.waiting()) {
       return;
@@ -151,6 +168,17 @@ export class AssistantPanel {
     const finish = (change: Partial<Exchange>) => {
       this.change(eventId, (list) => list.map((e) => (e === exchange ? { ...e, ...change } : e)));
       this.waiting.set(false);
+      // The button sits under an older answer, so the new one can start out of sight.
+      // "nearest" puts the start of a tall answer at the top and moves no more than needed.
+      if (reveal && eventId === this.eventId()) {
+        afterNextRender(
+          () => {
+            const newest = this.host.nativeElement.querySelector('.log > li:last-child');
+            newest?.scrollIntoView?.({ block: 'nearest' });
+          },
+          { injector: this.injector },
+        );
+      }
     };
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
     this.hub.askAssistant(eventId, question, this.asker(), timeZone).subscribe({

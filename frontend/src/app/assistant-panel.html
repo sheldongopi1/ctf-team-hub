@@ -35,6 +35,18 @@
                 {{ isExpanded(exchange) ? 'Show less' : 'Show all' }}
               </button>
             }
+            @if (answer.cut) {
+              <!-- aria-disabled, as on the examples: the focus stays on the pressed button. -->
+              <button
+                type="button"
+                class="show-all"
+                [attr.aria-disabled]="waiting()"
+                [attr.aria-label]="'Show all for: ' + exchange.question"
+                (click)="showAll(exchange.question)"
+              >
+                Show all
+              </button>
+            }
             <div class="meta">
               Based on:
               @if (answer.sources.length) {

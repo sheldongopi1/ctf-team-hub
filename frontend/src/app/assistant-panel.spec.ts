@@ -263,6 +263,69 @@ describe('AssistantPanel', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(el.querySelector('.collapsed')).toBeNull();
   });
+
+  const showAll = () => el.querySelector<HTMLButtonElement>('.show-all');
+  const askCut = async (question: string) => {
+    typeAndSubmit(question);
+    http.expectOne('/api/events/1/assistant').flush({ ...answer('…and 8 more.'), cut: true });
+    await fixture.whenStable();
+  };
+
+  it('offers "Show all" only under a cut answer', async () => {
+    await ask('no field');
+    typeAndSubmit('not cut');
+    http.expectOne('/api/events/1/assistant').flush({ ...answer('ok'), cut: false });
+    await fixture.whenStable();
+    expect(showAll()).toBeNull();
+
+    await askCut('What is open?');
+
+    expect(el.querySelectorAll('.show-all')).toHaveLength(1);
+    expect(showAll()!.textContent?.trim()).toBe('Show all');
+    expect(showAll()!.getAttribute('aria-label')).toBe('Show all for: What is open?');
+  });
+
+  it('asks the same question with "show all" added, from the same asker and zone', async () => {
+    timeZone = 'Europe/Amsterdam';
+    fixture.componentRef.setInput('asker', 'Maya');
+    await askCut('What is open?');
+    document.body.appendChild(el);
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+
+    showAll()!.focus();
+    showAll()!.click();
+    await fixture.whenStable();
+
+    expect(showAll()!.getAttribute('aria-disabled')).toBe('true');
+    showAll()!.click();
+    const request = http.expectOne('/api/events/1/assistant');
+    expect(request.request.body).toEqual({
+      question: 'What is open? show all',
+      asker: 'Maya',
+      timeZone: 'Europe/Amsterdam',
+    });
+    request.flush(answer('everything'));
+    await fixture.whenStable();
+
+    expect(questions()).toEqual(['What is open?', 'What is open? show all']);
+    expect(showAll()!.getAttribute('aria-disabled')).toBe('false');
+    expect(document.activeElement).toBe(showAll());
+    expect(scroll.mock.contexts).toEqual([el.querySelector('.log > li:last-child')]);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+    el.remove();
+  });
+
+  it('shows the normal error when "Show all" fails', async () => {
+    await askCut('What is open?');
+
+    showAll()!.click();
+    http.expectOne('/api/events/1/assistant').error(new ProgressEvent('error'));
+    await fixture.whenStable();
+
+    expect(el.querySelector('.failed')?.textContent).toContain('could not be reached');
+    expect(showAll()!.getAttribute('aria-disabled')).toBe('false');
+  });
 });
 
 describe('assistant log storage', () => {
