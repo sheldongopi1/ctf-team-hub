@@ -1735,6 +1735,20 @@ describe('App', () => {
       expect(hint()).toContain('Not saved');
     });
 
+    it('has a hint of its own until the save succeeds', async () => {
+      const page = fixture.componentInstance;
+      expect(page['draftHintFor'](4)).toBeUndefined();
+      await fail();
+      expect(page['draftHintFor'](4)).toBe(
+        'This note is not saved yet. Change it or leave the field to try again.',
+      );
+      expect(page['draftHintFor'](2)).toBeUndefined();
+
+      leave();
+      await succeed('My text');
+      expect(page['draftHintFor'](4)).toBeUndefined();
+    });
+
     it('is sent again when the field is left without a change, until it is saved', async () => {
       await fail();
 
@@ -2279,7 +2293,9 @@ describe('App', () => {
       await page.whenStable();
       expect(find('.timer-toggle').textContent).toContain('Stop timer');
       await act('.timer-toggle');
-      http.expectOne('/api/challenges/3/timer').flush(null, { status: 204, statusText: 'None' });
+      http
+        .expectOne('/api/challenges/3/timer?count=true&maxHours=8')
+        .flush({ challenge: challenge(3, 'Stack Smash', { status: 'OPEN' }), added: 0 });
       await page.whenStable();
       expect(find('.timer-toggle').textContent).toContain('Start timer');
 
@@ -3564,6 +3580,10 @@ describe('work timers on the server', () => {
     startedAt: new Date(NOW - ms).toISOString(),
   });
   const URL = '/api/challenges/2/timer';
+  /** The stop that counts; without the limit once the user agreed to a very long time. */
+  const COUNT_ALL = `${URL}?count=true`;
+  const COUNT = `${COUNT_ALL}&maxHours=8`;
+  const COUNT_AND_SOLVE = `${COUNT}&solve=true`;
   const card = () => el.querySelector<HTMLElement>('app-challenge-card article[data-id="2"]')!;
   const button = () => card().querySelector<HTMLButtonElement>('.timer-toggle')!;
   const running = () => card().querySelector('.elapsed')?.textContent;
@@ -3597,6 +3617,9 @@ describe('work timers on the server', () => {
     expect(save.request.method).toBe('PATCH');
     expect(save.request.body).toEqual(sent);
     save.flush(baby({ status, hoursSpent }));
+    flushNumbers();
+  };
+  const flushNumbers = () => {
     for (const path of [
       'capacity',
       'progress',
@@ -3629,18 +3652,32 @@ describe('work timers on the server', () => {
     button().click();
     await fixture.whenStable();
   };
-  /** After a stop with a timer the page reads the board again, then saves. */
-  const stop = async (stopped: object | null, hoursOnServer = 1) => {
+  /** Answers the one request of a stop: what it added, and the card as the server has it now. */
+  const flushCount = (
+    url: string,
+    added: number,
+    hoursSpent: number,
+    status: Challenge['status'] = 'IN_PROGRESS',
+  ) => {
+    const request = http.expectOne(url);
+    expect(request.request.method).toBe('DELETE');
+    request.flush({ challenge: baby({ hoursSpent, status }), added });
+  };
+  const stop = async (added: number, hoursSpent: number, url = COUNT) => {
     await click();
+    flushCount(url, added, hoursSpent);
+    await fixture.whenStable();
+  };
+  /** The timer goes without being counted. */
+  const flushDrop = (stopped: object) => {
     const request = http.expectOne(URL);
     expect(request.request.method).toBe('DELETE');
-    if (stopped) {
-      request.flush(stopped);
-      http.expectOne('/api/events/1/challenges').flush([baby({ hoursSpent: hoursOnServer })]);
-    } else {
-      request.flush(null, { status: 204, statusText: 'No Content' });
-    }
-    await fixture.whenStable();
+    request.flush(stopped);
+  };
+  /** A backend from before the counting stop only returns the timer; the page then reads the board. */
+  const flushOldStop = (url: string, stopped: object) => {
+    http.expectOne(url).flush(stopped);
+    http.expectOne('/api/events/1/challenges').flush([baby()]);
   };
   const press = (key: string) => {
     card().focus();
@@ -3714,42 +3751,45 @@ describe('work timers on the server', () => {
 
   it('adds the elapsed hours, rounded, when the timer is stopped', async () => {
     await open({ 2: ago(725_000) });
-    await stop(ago(725_000));
+    await stop(0.2, 1.2);
 
-    flushSave({ addHours: 725 / 3600 }, 1.2);
+    flushNumbers();
     await fixture.whenStable();
     expect(button().textContent).toContain('Start timer');
   });
 
   it('saves nothing for less than 36 seconds', async () => {
     await open({ 2: ago(35_000) });
-    await stop(ago(35_000));
+    await stop(0, 1);
 
     expect(button().textContent).toContain('Start timer');
   });
 
   it('adds nothing when somebody else stopped the timer first', async () => {
     await open({ 2: ago(3_600_000) });
-    await stop(null);
+    await stop(0, 1);
 
     expect(button().textContent).toContain('Start timer');
   });
 
+  const tooLong = { status: 409, statusText: 'Conflict' };
   const question = 'This timer ran for 13 h 20 min. Add all of it to the hours spent?';
 
   it('adds a very long time on stop after OK', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     await open({ 2: ago(48_000_000) });
-    await stop(ago(48_000_000));
+    await stop(13.33, 14.33, COUNT_ALL);
 
     expect(confirm).toHaveBeenCalledExactlyOnceWith(question);
-    flushSave({ addHours: 48_000 / 3600 }, 14.33);
+    flushNumbers();
   });
 
   it('drops a very long timer on stop after Cancel', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     await open({ 2: ago(48_000_000) });
-    await stop(ago(48_000_000));
+    await click();
+    flushDrop(ago(48_000_000));
+    await fixture.whenStable();
 
     expect(running()).toBeUndefined();
   });
@@ -3758,9 +3798,8 @@ describe('work timers on the server', () => {
     await open({ 2: ago(30 * 60_000) });
     press('s');
 
-    http.expectOne(URL).flush(ago(30 * 60_000));
-    http.expectOne('/api/events/1/challenges').flush([baby()]);
-    flushSave({ status: 'SOLVED', addHours: 0.5 }, 1.5, 'SOLVED');
+    flushCount(COUNT_AND_SOLVE, 0.5, 1.5, 'SOLVED');
+    flushNumbers();
   });
 
   it('stops a refused long timer when the "s" key solves the card', async () => {
@@ -3768,46 +3807,48 @@ describe('work timers on the server', () => {
     await open({ 2: ago(48_000_000) });
     press('s');
 
-    http.expectOne(URL).flush(ago(48_000_000));
-    http.expectOne('/api/events/1/challenges').flush([baby()]);
+    flushDrop(ago(48_000_000));
     flushSave({ status: 'SOLVED' }, 1, 'SOLVED');
   });
 
-  /** Sets the card to solved; the server stops the timer and then sends the board. */
-  const solve = async (stopped: object | null, hoursOnServer: number) => {
+  const pickSolved = () => {
     const select = card().querySelector<HTMLSelectElement>('select.status')!;
     select.value = 'SOLVED';
     select.dispatchEvent(new Event('change'));
-    const request = http.expectOne(URL);
-    expect(request.request.method).toBe('DELETE');
-    if (stopped) {
-      request.flush(stopped);
-    } else {
-      request.flush(null, { status: 204, statusText: 'No Content' });
-    }
-    http.expectOne('/api/events/1/challenges').flush([baby({ hoursSpent: hoursOnServer })]);
+  };
+  /** Sets the card to solved; the server counts the timer in the same request. */
+  const solve = async (added: number, hoursSpent: number) => {
+    pickSolved();
+    flushCount(COUNT_AND_SOLVE, added, hoursSpent, 'SOLVED');
     await fixture.whenStable();
   };
 
   it("keeps the server's hours when a teammate stopped the timer before the solve", async () => {
     await open({ 2: ago(3_600_000) });
-    await solve(null, 2);
+    await solve(0, 2);
 
-    flushSave({ status: 'SOLVED' }, 2, 'SOLVED');
+    flushNumbers();
+    await fixture.whenStable();
+    expect(card().textContent).toContain('2 h spent');
   });
 
   it('counts the time from the start the server returns, on top of its hours', async () => {
     await open({ 2: ago(3_600_000) });
     // A teammate restarted the timer and changed the hours since the last refresh.
-    await solve(ago(30 * 60_000), 3);
+    await solve(0.5, 3.5);
 
-    flushSave({ status: 'SOLVED', addHours: 0.5 }, 3.5, 'SOLVED');
+    flushNumbers();
+    await fixture.whenStable();
+    expect(card().textContent).toContain('3.5 h spent');
   });
 
   it('asks about a long timer that only the server knows, and adds nothing after Cancel', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await open({ 2: ago(60_000) });
-    await solve(ago(48_000_000), 1);
+    pickSolved();
+    http.expectOne(COUNT_AND_SOLVE).flush({ elapsedHours: 48_000 / 3600 }, tooLong);
+    flushDrop(ago(48_000_000));
+    await fixture.whenStable();
 
     expect(confirm).toHaveBeenCalledExactlyOnceWith(question);
     flushSave({ status: 'SOLVED' }, 1, 'SOLVED');
@@ -3818,7 +3859,7 @@ describe('work timers on the server', () => {
     press('s');
     // A second try while the first waits sends nothing.
     press('s');
-    http.expectOne(URL).flush({}, { status: 500, statusText: 'Error' });
+    http.expectOne(COUNT_AND_SOLVE).flush({}, { status: 500, statusText: 'Error' });
     await fixture.whenStable();
 
     expect(alert()).toContain('Baby RSA: could not save the change');
@@ -3828,8 +3869,8 @@ describe('work timers on the server', () => {
 
   it('takes the timer hours back with an undo of the solve', async () => {
     await open({ 2: ago(30 * 60_000) });
-    await solve(ago(30 * 60_000), 2);
-    flushSave({ status: 'SOLVED', addHours: 0.5 }, 2.5, 'SOLVED');
+    await solve(0.5, 2.5);
+    flushNumbers();
     await fixture.whenStable();
 
     el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
@@ -3855,7 +3896,7 @@ describe('work timers on the server', () => {
     flushBoard({ 2: ago(60_000) });
     await fixture.whenStable();
     await click();
-    http.expectOne(URL).error(new ProgressEvent('error'));
+    http.expectOne(COUNT).error(new ProgressEvent('error'));
     await fixture.whenStable();
     expect(alert()).toContain('Baby RSA: could not stop the timer');
     expect(running()).toBe('Maya · running 1 min');
@@ -3863,9 +3904,10 @@ describe('work timers on the server', () => {
 
   it("adds the time to the server's hours when a teammate changed them before the stop", async () => {
     await open({ 2: ago(30 * 60_000) });
-    await stop(ago(30 * 60_000), 3);
+    await stop(0.5, 3.5);
 
-    flushSave({ addHours: 0.5 }, 3.5);
+    flushNumbers();
+    expect(card().textContent).toContain('3.5 h spent');
   });
 
   const lost = 'Could not save 42 min on Baby RSA. Add it by hand.';
@@ -3880,7 +3922,9 @@ describe('work timers on the server', () => {
   };
   const failSave = async () => {
     await open({ 2: ago(42 * 60_000) });
-    await stop(ago(42 * 60_000));
+    await click();
+    flushOldStop(COUNT, ago(42 * 60_000));
+    await fixture.whenStable();
     http.expectOne('/api/challenges/2').flush({}, refused);
   };
 
@@ -3916,7 +3960,7 @@ describe('work timers on the server', () => {
   it('starts the timer again when the board cannot be read after a stop', async () => {
     await open({ 2: ago(42 * 60_000) });
     await click();
-    http.expectOne(URL).flush(ago(42 * 60_000));
+    http.expectOne(COUNT).flush(ago(42 * 60_000));
     http.expectOne('/api/events/1/challenges').flush({}, refused);
     restart().flush(ago(42 * 60_000));
     await fixture.whenStable();
@@ -3927,7 +3971,9 @@ describe('work timers on the server', () => {
 
   it('starts the timer again when a solve cannot be saved', async () => {
     await open({ 2: ago(42 * 60_000) });
-    await solve(ago(42 * 60_000), 1);
+    pickSolved();
+    flushOldStop(COUNT_AND_SOLVE, ago(42 * 60_000));
+    await fixture.whenStable();
     http.expectOne('/api/challenges/2').flush({}, refused);
     restart().flush(ago(42 * 60_000));
     await fixture.whenStable();
@@ -3939,7 +3985,9 @@ describe('work timers on the server', () => {
   it('does not bring back refused hours when the solve cannot be saved', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     await open({ 2: ago(48_000_000) });
-    await solve(ago(48_000_000), 1);
+    pickSolved();
+    flushDrop(ago(48_000_000));
+    await fixture.whenStable();
 
     // afterEach verifies that no timer is started.
     http.expectOne('/api/challenges/2').flush({}, refused);
@@ -3956,9 +4004,8 @@ describe('work timers on the server', () => {
     press('t');
     // A second press while the first waits sends nothing.
     press('t');
-    http.expectOne(URL).flush(ago(30 * 60_000));
-    http.expectOne('/api/events/1/challenges').flush([baby()]);
-    flushSave({ addHours: 0.5 }, 1.5);
+    flushCount(COUNT, 0.5, 1.5);
+    flushNumbers();
   });
 
   it('solves the card when "s" follows "t" before the timer has stopped', async () => {
@@ -3966,9 +4013,76 @@ describe('work timers on the server', () => {
     press('t');
     press('s');
 
-    http.expectOne(URL).flush(ago(30 * 60_000));
-    http.expectOne('/api/events/1/challenges').flush([baby()]);
-    flushSave({ status: 'SOLVED', addHours: 0.5 }, 1.5, 'SOLVED');
+    flushCount(COUNT, 0.5, 1.5);
+    flushNumbers();
+    flushCount(COUNT_AND_SOLVE, 0, 1.5, 'SOLVED');
+    flushNumbers();
+    await fixture.whenStable();
+
+    // One undo takes back both.
+    el.querySelector<HTMLButtonElement>('app-undo-bar .undo')!.click();
+    flushSave({ status: 'IN_PROGRESS', hoursSpent: 1 }, 1);
+  });
+
+  it('does not count twice when the answer to a stop was lost', async () => {
+    await open({ 2: ago(30 * 60_000) });
+    await click();
+    http.expectOne(COUNT).error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    expect(running()).toBe('Maya · running 30 min');
+
+    // The server had counted it, so now no timer runs there.
+    await stop(0, 1.5);
+
+    expect(card().textContent).toContain('1.5 h spent');
+    expect(button().textContent).toContain('Start timer');
+  });
+
+  it('counts a long timer that only the server knows after OK, without a limit', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await open({ 2: ago(60_000) });
+    await click();
+    http.expectOne(COUNT).flush({ elapsedHours: 48_000 / 3600 }, tooLong);
+    flushCount(COUNT_ALL, 13.33, 14.33);
+    flushNumbers();
+    await fixture.whenStable();
+
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(question);
+    expect(card().textContent).toContain('14.33 h spent');
+  });
+
+  it('shows why the server refused a stop, and leaves the timer running', async () => {
+    await open({ 2: ago(60_000) });
+    press('s');
+    http
+      .expectOne(COUNT_AND_SOLVE)
+      .flush(
+        { detail: 'Hours spent must be a number from 0 to 1000.' },
+        { ...tooLong, status: 400 },
+      );
+    await fixture.whenStable();
+
+    expect(alert()).toContain('Baby RSA: Hours spent must be a number from 0 to 1000.');
+    expect(running()).toBe('Maya · running 1 min');
+  });
+
+  it('sends a change made during a stop after it, so no older answer replaces a newer one', async () => {
+    await open({ 2: ago(30 * 60_000) });
+    press('t');
+    press('x');
+    http.expectNone('/api/challenges/2');
+
+    flushCount(COUNT, 0.5, 1.5);
+    flushNumbers();
+    flushSave({ status: 'STUCK' }, 1.5, 'STUCK');
+  });
+
+  it('still adds the time itself for a backend that only stops the timer', async () => {
+    await open({ 2: ago(30 * 60_000) });
+    await click();
+    flushOldStop(COUNT, ago(30 * 60_000));
+
+    flushSave({ addHours: 0.5 }, 1.5);
   });
 
   it('keeps a started timer when an older refresh answers after it', async () => {
@@ -4015,8 +4129,8 @@ describe('work timers on the server', () => {
 
   it('puts the old hours back with an undo after a stop, and leaves the timer stopped', async () => {
     await open({ 2: ago(30 * 60_000) });
-    await stop(ago(30 * 60_000), 2);
-    flushSave({ addHours: 0.5 }, 2.5);
+    await stop(0.5, 2.5);
+    flushNumbers();
     await fixture.whenStable();
     expect(el.querySelector('app-undo-bar')!.textContent).toContain('Baby RSA hours set to 2.5.');
 

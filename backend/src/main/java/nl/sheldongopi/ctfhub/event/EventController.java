@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -153,9 +154,20 @@ public class EventController {
                 .orElseThrow(() -> unknown("Challenge", challengeId));
     }
 
-    /** 204 when no timer ran. */
+    /**
+     * With {@code count} the time goes to the hours in the same step, and the answer is a
+     * {@link StoppedTimer}. Without it the answer is the timer, or 204 when none ran, and its time
+     * is dropped or added by the caller.
+     */
     @DeleteMapping("/challenges/{challengeId}/timer")
-    public ResponseEntity<Timer> stopTimer(@PathVariable long challengeId) {
+    public ResponseEntity<?> stopTimer(@PathVariable long challengeId,
+            @RequestParam(defaultValue = "false") boolean count,
+            @RequestParam(defaultValue = "false") boolean solve,
+            @RequestParam(required = false) Double maxHours) {
+        if (count) {
+            return ResponseEntity.ok(store.countTimer(challengeId, solve, maxHours)
+                    .orElseThrow(() -> unknown("Challenge", challengeId)));
+        }
         if (!store.hasChallenge(challengeId)) {
             throw unknown("Challenge", challengeId);
         }

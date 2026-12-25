@@ -1,4 +1,4 @@
-import { EMPTY, Observable, Subscription, filter, finalize, of, switchMap } from 'rxjs';
+import { Observable, Subscription, filter, finalize, of, switchMap } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -67,13 +67,28 @@ import { PlanPanel } from './plan-panel';
 import { SaveStatus } from './save-status';
 import { SHORTCUT_HELP, shortcutFor } from './shortcuts';
 import { UndoBar, changeSentence, undoPatch, withoutChange } from './undo-bar';
-import { formatRunning, solvedChange, takeOldTimers } from './work-timer';
+import {
+  HOUR_MS,
+  LONG_HOURS,
+  confirmLongTimer,
+  formatRunning,
+  ranTooLong,
+  solvedChange,
+  takeOldTimers,
+} from './work-timer';
 
 const UNREACHABLE = 'Could not load the board. Is the backend running?';
 const NOTES_FAILED =
   'Could not load the notes. The board still works; reload the page to try again.';
 /** How often the board asks the backend for changes made by teammates. */
 const REFRESH_MS = 10_000;
+/** What a stop of a timer is for. `added` is what it has put on the hours so far. */
+interface StopGoal {
+  solve: boolean;
+  refocus: boolean;
+  added: number;
+}
+
 /** How long the last change can be taken back, and how long "Undone." stays. */
 const UNDO_MS = 15_000;
 const UNDONE_MS = 4_000;
@@ -229,7 +244,7 @@ export class App {
   /** Set once a note section was opened; only there the details show, so only then they load. */
   private noteDetailsWanted = false;
   /** Notes whose last save failed, with what the writer had seen; leaving the field retries. */
-  private readonly unsavedNotes = new Map<number, Pick<NoteChange, 'seen'>>();
+  private readonly unsavedNotes = signal<ReadonlyMap<number, Pick<NoteChange, 'seen'>>>(new Map());
   /** Per challenge: the number of the latest note save, so an older answer leaves its text alone. */
   private readonly noteSentAt = new Map<number, number>();
   /** The newest changes on the board; null until loaded. */
@@ -765,22 +780,19 @@ export class App {
     });
   }
 
-  /** Stops the timer on the server and adds its time to the hours through the usual save. */
   protected stopTimer(challenge: Challenge): void {
     this.stopAndSave(challenge, false);
   }
 
   /** Challenges whose stop waits for the server, so a second try cannot overtake it. */
-  private readonly stopping = new Map<number, { solve: boolean; refocus: boolean }>();
+  private readonly stopping = new Map<number, StopGoal>();
 
   /**
-   * The one way to end a timer, for "Stop timer" and for a solve. The timer on screen can be old,
-   * so the server stops it first and only the one it returns is counted. The board is read again
-   * too: the server adds the time to its own hours, but an undo needs the total from before.
+   * The one way to end a timer, for "Stop timer" and for a solve. The server stops it, adds the
+   * time and solves in one step, so nothing is lost or counted twice when an answer gets lost.
    */
   private stopAndSave(challenge: Challenge, solve: boolean, refocus = false): void {
-    const { id, eventId } = challenge;
-    const waiting = this.stopping.get(id);
+    const waiting = this.stopping.get(challenge.id);
     if (waiting) {
       // A solve during a plain stop is not a second stop: it goes along with this one.
       if (solve) {
@@ -788,70 +800,160 @@ export class App {
       }
       return;
     }
-    const goal = { solve, refocus };
-    this.stopping.set(id, goal);
+    const goal = { solve, refocus, added: 0 };
+    this.stopping.set(challenge.id, goal);
     this.error.set('');
-    let stopped: Timer | null = null;
-    let stoppedAt = 0;
-    this.hub
-      .stopTimer(id)
-      .pipe(
-        switchMap((timer) => {
-          stopped = timer;
-          stoppedAt = Date.now();
-          // Somebody else stopped it first and added the time: only a solve is left to save.
-          if (!timer && !goal.solve) {
-            this.setTimer(id, null);
-            return EMPTY;
-          }
-          return this.hub.getChallenges(eventId);
-        }),
-        finalize(() => this.stopping.delete(id)),
-      )
-      .subscribe({
-        next: (list) => {
-          // Gone first, or the save below would stop it again.
-          this.setTimer(id, null);
-          const current = list.find((c) => c.id === id) ?? challenge;
-          const timer = stopped;
-          let refused = false;
-          const solved = solvedChange(
-            current,
-            timer ? Date.parse(timer.startedAt) : null,
-            stoppedAt,
-            () => (refused = true),
-          );
-          // Hours the user refused are not lost, so there is nothing to bring back then.
-          const failed = () => {
-            if (timer && !refused) {
-              this.restartTimer(challenge, timer, stoppedAt);
-            }
+    this.inTurn(challenge, (card) => {
+      const timer = this.timers()[card.id];
+      const start = timer ? Date.parse(timer.startedAt) : null;
+      const now = Date.now();
+      if (start === null || !ranTooLong(start, now)) {
+        this.countTimer(card, goal, LONG_HOURS);
+      } else if (confirmLongTimer(start, now)) {
+        this.countTimer(card, goal);
+      } else {
+        this.dropTimer(card, goal);
+      }
+    });
+  }
+
+  /** @param maxHours left out once the user agreed to a very long time */
+  private countTimer(challenge: Challenge, goal: StopGoal, maxHours?: number): void {
+    const { id } = challenge;
+    const { solve } = goal;
+    this.hub.countTimer(id, solve, maxHours).subscribe({
+      next: (answer) => {
+        if (answer === null || 'startedAt' in answer) {
+          this.countHere(challenge, goal, answer, maxHours === undefined);
+          return;
+        }
+        const { challenge: saved, added } = answer;
+        goal.added += added;
+        this.setTimer(id, null);
+        this.showSaved(saved, goal.refocus);
+        if (solve || added > 0) {
+          // The hours on this page can be old, and an undo needs the total from before.
+          const hoursSpent = Math.round((saved.hoursSpent - goal.added) * 100) / 100;
+          const change: ChallengePatch = {
+            ...(solve && { status: 'SOLVED' }),
+            addHours: goal.added,
           };
-          // The time itself and not the new total, so hours a teammate adds meanwhile stay. Not
-          // rounded: the server rounds the sum.
-          const time: ChallengePatch =
-            timer && solved.hoursSpent !== undefined
-              ? { addHours: (stoppedAt - Date.parse(timer.startedAt)) / 3_600_000 }
-              : {};
-          if (goal.solve) {
-            this.save(current, { status: 'SOLVED', ...time }, goal.refocus, false, failed);
-          } else if (time.addHours !== undefined) {
-            this.save(current, time, false, false, failed);
-          }
-        },
-        error: (response: HttpErrorResponse) => {
-          const what =
-            goal.solve || stopped ? 'could not save the change' : 'could not stop the timer';
-          this.saveFailed(response, challenge.name, what);
-          if (stopped) {
-            this.restartTimer(challenge, stopped, stoppedAt);
-          }
-        },
-      });
+          this.offerUndoOf({ ...challenge, hoursSpent }, change, saved);
+          this.loadNumbers(challenge.eventId);
+        }
+        if (goal.solve && !solve) {
+          // Asked for while the stop was on its way.
+          this.countTimer(saved, goal, LONG_HOURS);
+        } else {
+          this.stopping.delete(id);
+          this.saveNext(saved);
+        }
+      },
+      error: (response: HttpErrorResponse) => {
+        const ranHours: unknown = response.status === 409 && response.error?.elapsedHours;
+        if (typeof ranHours !== 'number') {
+          this.stopFailed(challenge, goal, response);
+          return;
+        }
+        // The timer on this page was an older one, so only now it is clear that it ran very long.
+        const now = Date.now();
+        if (confirmLongTimer(now - Math.round(ranHours * HOUR_MS), now)) {
+          this.countTimer(challenge, goal);
+        } else {
+          this.dropTimer(challenge, goal);
+        }
+      },
+    });
+  }
+
+  /** The user does not want the hours: the timer goes without them, and a solve is all that is left. */
+  private dropTimer(challenge: Challenge, goal: StopGoal): void {
+    this.hub.stopTimer(challenge.id).subscribe({
+      next: () => {
+        this.stopping.delete(challenge.id);
+        this.setTimer(challenge.id, null);
+        if (goal.solve) {
+          this.sendSave(challenge, { status: 'SOLVED' }, goal.refocus, false);
+        } else {
+          this.saveNext(challenge);
+        }
+      },
+      error: (response: HttpErrorResponse) => this.stopFailed(challenge, goal, response),
+    });
+  }
+
+  private stopFailed(challenge: Challenge, goal: StopGoal, response: HttpErrorResponse): void {
+    this.stopping.delete(challenge.id);
+    const what = goal.solve ? 'could not save the change' : 'could not stop the timer';
+    this.saveFailed(response, challenge.name, what);
+    this.saveNext(challenge);
   }
 
   /**
-   * The time of a stopped timer was not saved, so the timer goes on from its old start. The
+   * For a backend from before the counting stop: it has only stopped the timer, so the page adds
+   * the time in a second request. The board is read again, because an undo needs the total from
+   * before.
+   */
+  private countHere(
+    challenge: Challenge,
+    goal: StopGoal,
+    timer: Timer | null,
+    agreed: boolean,
+  ): void {
+    const { id, eventId } = challenge;
+    const stoppedAt = Date.now();
+    // Somebody else stopped it first and added the time: only a solve is left to save.
+    if (!timer && !goal.solve) {
+      this.stopping.delete(id);
+      this.setTimer(id, null);
+      this.saveNext(challenge);
+      return;
+    }
+    this.hub.getChallenges(eventId).subscribe({
+      next: (list) => {
+        this.stopping.delete(id);
+        this.setTimer(id, null);
+        const current = list.find((c) => c.id === id) ?? challenge;
+        let refused = false;
+        const solved = solvedChange(
+          current,
+          timer ? Date.parse(timer.startedAt) : null,
+          stoppedAt,
+          () => (refused = true),
+          agreed ? () => true : undefined,
+        );
+        // The time itself and not the new total, so hours a teammate adds meanwhile stay.
+        const change: ChallengePatch = {
+          ...(goal.solve && { status: 'SOLVED' }),
+          ...(timer &&
+            solved.hoursSpent !== undefined && {
+              addHours: (stoppedAt - Date.parse(timer.startedAt)) / HOUR_MS,
+            }),
+        };
+        if (Object.keys(change).length === 0) {
+          this.saveNext(current);
+          return;
+        }
+        this.sendSave(current, change, goal.refocus, false, () => {
+          // Hours the user refused are not lost, so there is nothing to bring back then.
+          if (timer && !refused) {
+            this.restartTimer(challenge, timer, stoppedAt);
+          }
+        });
+      },
+      error: (response: HttpErrorResponse) => {
+        this.stopping.delete(id);
+        this.saveFailed(response, challenge.name, 'could not save the change');
+        if (timer) {
+          this.restartTimer(challenge, timer, stoppedAt);
+        }
+        this.saveNext(challenge);
+      },
+    });
+  }
+
+  /**
+   * Only after countHere. The time of a stopped timer was not saved, so the timer goes on from its old start. The
    * server may start it "now" instead, or not at all; then the user has to add the time.
    */
   private restartTimer(challenge: Challenge, stopped: Timer, stoppedAt: number): void {
@@ -942,10 +1044,10 @@ export class App {
     let { seen } = change;
     this.error.set('');
     // Typed on top of a text that never arrived: nothing newer has been in view since.
-    const failed = this.unsavedNotes.get(challenge.id);
+    const failed = this.unsavedNotes().get(challenge.id);
     if (failed) {
       seen = failed.seen;
-      this.unsavedNotes.delete(challenge.id);
+      this.forgetUnsaved(challenge.id);
     }
     if (seen === undefined) {
       this.putNote(challenge, text, seen);
@@ -986,18 +1088,31 @@ export class App {
    * kept one looks unchanged to the browser.
    */
   protected retryNote(challenge: Challenge, { target }: FocusEvent): void {
-    const failed = this.unsavedNotes.get(challenge.id);
+    const failed = this.unsavedNotes().get(challenge.id);
     if (!failed || !(target instanceof HTMLTextAreaElement)) {
       return;
     }
     const text = target.value.trim();
     if (text === (this.notes()[challenge.id] ?? '')) {
       // Put back to the saved note by hand, so the kept text is discarded.
-      this.unsavedNotes.delete(challenge.id);
+      this.forgetUnsaved(challenge.id);
       this.dropDraft(challenge.id);
     } else {
       this.saveNote(challenge, { text, seen: failed.seen });
     }
+  }
+
+  /** What the card says under a kept note; undefined leaves the card its own text. */
+  protected draftHintFor(challengeId: number): string | undefined {
+    return this.unsavedNotes().has(challengeId)
+      ? 'This note is not saved yet. Change it or leave the field to try again.'
+      : undefined;
+  }
+
+  private forgetUnsaved(challengeId: number): void {
+    this.unsavedNotes.update(
+      (unsaved) => new Map([...unsaved].filter(([id]) => id !== challengeId)),
+    );
   }
 
   private dropDraft(challengeId: number): void {
@@ -1042,7 +1157,7 @@ export class App {
     const field = this.card(challengeId)?.querySelector('textarea');
     // Not over what is being typed right now.
     const draft = field && field === document.activeElement ? field.value : text;
-    this.unsavedNotes.set(challengeId, { seen });
+    this.unsavedNotes.update((unsaved) => new Map(unsaved).set(challengeId, { seen }));
     this.drafts.update((drafts) => ({ ...drafts, [challengeId]: draft }));
   }
 
@@ -1336,14 +1451,12 @@ export class App {
    *
    * @param refocus put the keyboard focus back on the card after it moved to another column
    * @param undoing true when this save takes a change back: nothing to celebrate or undo then
-   * @param failed runs after a refused or unanswered save
    */
   protected save(
     challenge: Challenge,
     change: ChallengePatch,
     refocus = false,
     undoing = false,
-    failed?: () => void,
   ): void {
     if (change.status === 'SOLVED' && !undoing && this.timers()[challenge.id]) {
       // Solving ends the work, so the running timer is counted in the same go.
@@ -1351,13 +1464,18 @@ export class App {
       return;
     }
     this.error.set('');
+    this.inTurn(challenge, (card) => this.sendSave(card, change, refocus, undoing));
+  }
+
+  /** Sends now, or after the save of this card that is on its way. What is sent ends in saveNext. */
+  private inTurn(challenge: Challenge, send: (card: Challenge) => void): void {
     const waiting = this.saving.get(challenge.id);
     if (waiting) {
-      waiting.push((card) => this.sendSave(card, change, refocus, undoing, failed));
+      waiting.push(send);
       return;
     }
     this.saving.set(challenge.id, []);
-    this.sendSave(challenge, change, refocus, undoing, failed);
+    send(challenge);
   }
 
   /** Goes on with the next change that waited for this card, on top of the card as it is now. */
@@ -1370,6 +1488,7 @@ export class App {
     }
   }
 
+  /** @param failed runs after a refused or unanswered save */
   private sendSave(
     challenge: Challenge,
     change: ChallengePatch,
@@ -1379,26 +1498,14 @@ export class App {
   ): void {
     this.hub.patchChallenge(challenge.id, change).subscribe({
       next: (saved) => {
-        this.markChanged('board', saved.eventId);
-        const card = this.card(saved.id);
-        const held = card?.contains(document.activeElement)
-          ? (document.activeElement as HTMLElement)
-          : null;
-        this.challenges.update((list) => list?.map((c) => (c.id === saved.id ? saved : c)) ?? null);
+        this.showSaved(saved, refocus);
         if (undoing) {
           this.confirmUndone(saved.id);
         } else {
-          const before = withoutChange(challenge, change, saved);
-          this.offerUndo(before, saved, this.celebrate(before, saved));
+          this.offerUndoOf(challenge, change, saved);
         }
         // The backend owns the capacity and progress maths, so ask again instead of recalculating here.
         this.loadNumbers(challenge.eventId, !undoing);
-        if (refocus) {
-          // Wait one tick, so the card exists in its new column before it gets the focus.
-          setTimeout(() => this.card(saved.id)?.focus());
-        } else if (held) {
-          setTimeout(() => this.restoreFocus(saved.id, held));
-        }
         this.saveNext(saved);
       },
       error: (response: HttpErrorResponse) => {
@@ -1407,6 +1514,26 @@ export class App {
         this.saveNext(this.challenges()?.find((c) => c.id === challenge.id) ?? challenge);
       },
     });
+  }
+
+  /** Puts the answer to a save on the board, and keeps the focus on the card. */
+  private showSaved(saved: Challenge, refocus: boolean): void {
+    this.markChanged('board', saved.eventId);
+    const held = this.card(saved.id)?.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement)
+      : null;
+    this.challenges.update((list) => list?.map((c) => (c.id === saved.id ? saved : c)) ?? null);
+    if (refocus) {
+      // Wait one tick, so the card exists in its new column before it gets the focus.
+      setTimeout(() => this.card(saved.id)?.focus());
+    } else if (held) {
+      setTimeout(() => this.restoreFocus(saved.id, held));
+    }
+  }
+
+  private offerUndoOf(challenge: Challenge, change: ChallengePatch, saved: Challenge): void {
+    const before = withoutChange(challenge, change, saved);
+    this.offerUndo(before, saved, this.celebrate(before, saved));
   }
 
   /** A new status rebuilds the card in another column: go back to the same control there. */
@@ -1747,7 +1874,7 @@ export class App {
     this.notes.set({});
     this.noteDetails.set(null);
     this.drafts.set({});
-    this.unsavedNotes.clear();
+    this.unsavedNotes.set(new Map());
     // The form would go on changing a challenge of the event that is being left.
     this.editing.set(null);
     this.celebration.set(null);

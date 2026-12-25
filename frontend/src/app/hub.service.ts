@@ -161,6 +161,13 @@ export interface Timer {
   startedAt: string;
 }
 
+/** The answer to a stop that counts: the challenge as it is stored now, and what went on top. */
+export interface StoppedTimer {
+  challenge: Challenge;
+  /** 0 when no timer ran any more. */
+  added: number;
+}
+
 /** Whether the hub keeps its data; lastError says why it is not on disk now. */
 export interface StateStatus {
   file: boolean;
@@ -320,7 +327,27 @@ export class HubService {
     return this.http.put<Timer>(`/api/challenges/${challengeId}/timer`, { player, startedAt });
   }
 
-  /** null when no timer ran (the server answers 204). */
+  /**
+   * Stops the timer and adds its time to the hours in one step on the server, so sending it again
+   * is harmless. A timer that ran longer than `maxHours` is refused with a 409 that says how long
+   * (`elapsedHours`). A backend from before this step only stops the timer and returns that.
+   */
+  countTimer(
+    challengeId: number,
+    solve: boolean,
+    maxHours?: number,
+  ): Observable<StoppedTimer | Timer | null> {
+    const params = {
+      count: true,
+      ...(maxHours !== undefined && { maxHours }),
+      ...(solve && { solve }),
+    };
+    return this.http.delete<StoppedTimer | Timer | null>(`/api/challenges/${challengeId}/timer`, {
+      params,
+    });
+  }
+
+  /** Stops the timer without counting it. null when no timer ran (the server answers 204). */
   stopTimer(challengeId: number): Observable<Timer | null> {
     return this.http.delete<Timer | null>(`/api/challenges/${challengeId}/timer`);
   }

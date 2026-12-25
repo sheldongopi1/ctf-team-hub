@@ -94,6 +94,8 @@ public class EventStore {
     private final Map<Long, Timer> timers = new HashMap<>();
     // An older start than this is not taken over; such a timer was probably forgotten.
     static final Duration MAX_TAKEN_OVER_TIMER = Duration.ofHours(8);
+    // 0.01 hour, the smallest step that survives the rounding. Less is a timer started by mistake.
+    static final Duration MIN_COUNTED_TIMER = Duration.ofSeconds(36);
     // Newest first; the id decides between entries of the same moment.
     private static final Comparator<Activity> NEWEST_FIRST =
             Comparator.comparing(Activity::time).thenComparingLong(Activity::id).reversed();
@@ -632,6 +634,50 @@ public class EventStore {
         return Optional.ofNullable(stopped);
     }
 
+    /**
+     * Stops the timer and adds its time to the hours spent. One step, so a retry cannot add the
+     * time twice and it cannot get lost in between.
+     *
+     * @param solve    also sets the challenge to solved, under the same rules as {@link #update}
+     * @param maxHours a timer that ran longer is refused; null for no limit
+     * @return the challenge and what was added (0 when no timer ran), or empty when it does not exist
+     * @throws TimerTooLongException    when the timer ran longer than maxHours; it keeps running
+     * @throws IllegalArgumentException when the result breaks a board rule; the timer keeps running
+     */
+    public synchronized Optional<StoppedTimer> countTimer(long challengeId, boolean solve, Double maxHours) {
+        Challenge current = challenges.get(challengeId);
+        if (current == null) {
+            return Optional.empty();
+        }
+        Timer timer = timers.get(challengeId);
+        if (timer == null && !solve) {
+            return Optional.of(new StoppedTimer(current, 0));
+        }
+        if (timer != null && maxHours != null) {
+            double ran = hours(elapsed(timer, clock.instant()));
+            if (ran > maxHours) {
+                throw new TimerTooLongException(ran);
+            }
+        }
+        Challenge updated = save(current, new ChallengeUpdate(solve ? SOLVED : current.status(), current.assignee(),
+                current.hoursSpent(), current.firstBlood()), true);
+        return Optional.of(new StoppedTimer(updated, twoDecimals(updated.hoursSpent() - current.hoursSpent())));
+    }
+
+    /** Never negative: the clock of the server may have been set back. */
+    private static Duration elapsed(Timer timer, Instant now) {
+        return timer.startedAt().isAfter(now) ? Duration.ZERO : Duration.between(timer.startedAt(), now);
+    }
+
+    private static double hours(Duration time) {
+        return (time.getSeconds() + time.getNano() / 1e9) / 3600;
+    }
+
+    /** The rounding that addHours of a {@link ChallengePatch} has too. */
+    private static double twoDecimals(double hours) {
+        return Math.round(hours * 100) / 100.0;
+    }
+
     /** @return the entries of one event, newest first */
     public synchronized List<Activity> activity(long eventId) {
         return List.copyOf(activities.getOrDefault(eventId, new TreeSet<>(NEWEST_FIRST)));
@@ -930,30 +976,40 @@ public class EventStore {
     }
 
     /**
-     * Applies an update to one challenge.
+     * Applies an update to one challenge. Solving ends the work, so the time of a running timer
+     * goes on top of the hours: whoever solves it may not have seen the timer yet.
      *
      * @return the updated challenge, or empty when the id does not exist
      * @throws IllegalArgumentException when the update breaks a board rule
      */
     public synchronized Optional<Challenge> update(long challengeId, ChallengeUpdate update) {
-        Challenge current = challenges.get(challengeId);
-        if (current == null) {
-            return Optional.empty();
+        return Optional.ofNullable(challenges.get(challengeId))
+                .map(current -> save(current, update, update.status() == Status.SOLVED));
+    }
+
+    /** @param endsTimer whether a running timer stops here, with its time added to the hours of the update */
+    private Challenge save(Challenge current, ChallengeUpdate asked, boolean endsTimer) {
+        long challengeId = current.id();
+        Instant now = clock.instant();
+        Timer timer = endsTimer ? timers.get(challengeId) : null;
+        ChallengeUpdate update = asked;
+        if (timer != null && elapsed(timer, now).compareTo(MIN_COUNTED_TIMER) >= 0) {
+            update = new ChallengeUpdate(asked.status(), asked.assignee(),
+                    twoDecimals(asked.hoursSpent() + hours(elapsed(timer, now))), asked.firstBlood());
         }
         // A solve keeps the name of a removed player, so its hours can still be corrected.
         boolean keepsSolver = current.status() == Status.SOLVED && update.status() == Status.SOLVED
                 && Objects.equals(current.assignee(), update.assignee());
         checkUpdate(update, keepsSolver ? List.of(new Player(update.assignee(), 0)) : players);
-        Instant now = clock.instant();
         Challenge updated = current.apply(update, now);
         challenges.put(challengeId, updated);
-        // Solving ends the work; the page has already added the time to the hours.
-        if (updated.status() == Status.SOLVED) {
+        // Before the save to the file, which must never hold both the added time and the timer.
+        if (endsTimer) {
             timers.remove(challengeId);
         }
         logChanges(current, updated, now);
         changed();
-        return Optional.of(updated);
+        return updated;
     }
 
     /**

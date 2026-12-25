@@ -12,10 +12,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import nl.sheldongopi.ctfhub.event.TimerTooLongException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.exc.StreamReadException;
 
@@ -89,10 +92,22 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
         return answer(e, unreadable(e.getCause()), headers, status, request);
     }
 
-    /** Only path ids are converted, and they are all numbers. */
+    /** The body carries the hours, so the page can ask whether all of them may be counted. */
+    @ExceptionHandler(TimerTooLongException.class)
+    public ProblemDetail timerTooLong(TimerTooLongException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problem.setProperty("elapsedHours", e.elapsedHours());
+        return problem;
+    }
+
+    /** What is converted is a path id, which is always a number, or a request parameter. */
     @Override
     protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException e, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {
+        if (e instanceof MethodArgumentTypeMismatchException wrong
+                && wrong.getParameter().hasParameterAnnotation(RequestParam.class)) {
+            return answer(e, "Check the value of \"" + wrong.getName() + "\".", headers, status, request);
+        }
         return answer(e, "The id in the address must be a whole number, not \"" + e.getValue() + "\".", headers,
                 status, request);
     }

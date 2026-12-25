@@ -93,7 +93,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 
 **Working on a challenge**
 - Pick "I am" to get **My work**: your cards, suggestions for you and what you solved.
-- A work timer per card, kept on the server, so the team sees who is working on what and for how long. Anyone can stop it; stopping adds the time to the hours spent. `t` starts or stops it on the focused card.
+- A work timer per card, kept on the server, so the team sees who is working on what and for how long. Anyone can stop it; stopping adds the time to the hours spent, in one step on the server, so a lost answer or a second try never counts it twice. Solving a challenge counts its running timer too, also when the page of the one who solves it does not show the timer yet. For a timer over 8 hours the page asks first. `t` starts or stops it on the focused card.
 - A note per card, with who changed it last. The page asks before you overwrite a teammate's newer note.
 - The last change to a card can be undone for 15 seconds.
 - A history per card: what happened to that challenge, everything the log still has of it (it keeps the newest 200 changes of an event).
@@ -143,11 +143,12 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | GET | `/api/events/{id}/notes/details` | notes with who wrote each one and when |
 | GET | `/api/events/{id}/pin` | the pinned message; 204 when there is none |
 | PUT | `/api/events/{id}/pin` | pin a message (at most 280 characters, optional `author`); a blank text removes it and gives 204 |
-| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood` |
+| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood`; solving adds the time of a running timer and stops it |
 | PUT | `/api/challenges/{id}` | the same with all four values at once: `status`, `assignee`, `hoursSpent`, `firstBlood` |
 | GET | `/api/events/{id}/timers` | running work timers per challenge id |
 | PUT | `/api/challenges/{id}/timer` | start the timer (a JSON body, `{}` will do; optional `player` and `startedAt`); a running one is kept and returned; a solved challenge is refused |
 | DELETE | `/api/challenges/{id}/timer` | stop it and return it, 204 when none ran; adds no hours itself |
+| DELETE | `/api/challenges/{id}/timer?count=true` | stop it and add its time to the hours in one step; returns the `challenge` and the hours `added` (0 when none ran, so a retry is harmless). Optional `solve=true` also solves the challenge, and `maxHours=8` refuses a timer that ran longer with 409 and its `elapsedHours`. A refused stop leaves the timer running |
 | PUT | `/api/challenges/{id}/notes` | set or clear a note (at most 2000 characters, optional `author`) |
 | POST | `/api/events` | admin: add an event of at most 7 days; 201 |
 | PUT | `/api/events/{id}` | admin: change name and period |
@@ -194,5 +195,7 @@ A changing request can say who makes the change in the header `X-Hub-Player`: a 
 - The check before overwriting a note happens in the page; the API keeps the last write.
 - An open page asks for changes every 10 seconds, the players and events included; it waits while the tab is hidden or a field has the focus.
 - The API accepts a timer start up to 8 hours in the past, and it cannot tell whether that time was really worked.
+- A timer under 36 seconds adds nothing. Removing a player or deleting a challenge drops its running timer without counting it.
+- The question about a timer over 8 hours is asked by the page. A solve from a page that does not show the timer yet, or straight through the API, counts all of it.
 
 Not built yet: importing events from CTFtime, claiming a challenge so two people do not work on the same one, a writeup per challenge, team accounts, and deployment to AWS and Kubernetes.

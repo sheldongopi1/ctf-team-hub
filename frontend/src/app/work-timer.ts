@@ -8,11 +8,12 @@ import { isObject, readJson, removeStored } from './browser-storage';
 /** Where older versions kept the timers. Read once, to hand them to the server. */
 export const OLD_TIMERS_KEY = 'ctfhub.timers';
 
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
 /** 0.01 h, the smallest step that survives rounding to 2 decimals. */
 const MIN_MS = HOUR_MS / 100;
 /** Longer than this and the timer was probably forgotten, so the user has to confirm the time. */
-const LONG_MS = 8 * HOUR_MS;
+export const LONG_HOURS = 8;
+const LONG_MS = LONG_HOURS * HOUR_MS;
 
 export function ranTooLong(start: number, now: number): boolean {
   return now - start > LONG_MS;

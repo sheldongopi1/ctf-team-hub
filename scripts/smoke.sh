@@ -233,6 +233,12 @@ patch "$C" '{"addHours":0.75}'
 expect "PATCH challenge adds hours and leaves the rest" 200 \
     '"status":"IN_PROGRESS"' "\"assignee\":\"$PLAYER\"" '"hoursSpent":2.25'
 
+put "$C/timer" "{\"startedAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}"
+delete "$C/timer?count=true"
+# Seconds are too short to count, so the hours stay as they were.
+expect "DELETE timer with count answers with the challenge and the added hours" 200 \
+    "\"id\":$CHALLENGE_ID," '"hoursSpent":2.25' '"added":0'
+
 # ---- a player of our own ----
 
 STAMP="$(date -u +%m%d%H%M%S)-$$"
