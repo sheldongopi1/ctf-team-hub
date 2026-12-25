@@ -374,3 +374,11 @@
 - Een herhaald verzoek doet nu niets meer, omdat de timer al weg is. Zo is opnieuw proberen altijd veilig.
 - Contrast is uit te rekenen. Het script vond vijf paren die ik met het oog niet had gezien, vooral tekst die de browser zelf kleurt.
 - Volgende keer ontwerp ik een handeling die twee dingen wijzigt meteen als één verzoek.
+
+## Ronde vierentwintig: een vol bord en bewerken zonder overschrijven (25 december 2026)
+
+- Bewerken van een challenge of event stuurt alleen de gewijzigde velden, het vastgezette bericht controleert of er intussen een nieuwer is, en compacte kaarten maken een bord met vijftig challenges bruikbaar.
+- Voor losse velden werkt samenvoegen: ieder zijn eigen veld. Voor één tekst zoals het vastgezette bericht werkt dat niet. Daar is een controle op "wat zag jij het laatst" beter.
+- Het bord was ontworpen met twaalf kaarten. Pas met vijftig zag ik dat je duizenden pixels moest scrollen. Testdata op echte grootte had dat eerder laten zien.
+- Twee tests gebruikten een voorbeeld dat door de nieuwe functie niet meer klopte. De regel die ze testen is gelijk gebleven, maar ik meld het wel aan de eigenaar.
+- Volgende keer vul ik de demo meteen ook met een groot event, zodat elke ronde tegen een vol bord wordt bekeken.

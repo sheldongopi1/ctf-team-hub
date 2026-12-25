@@ -818,6 +818,38 @@ Built, checked and pushed: R77 to R79.
   Limits: the script checks only the pairs listed in it; shown by colour alone: a newly
   earned badge (green border only).
 
+### Q35. Round twenty-four (25 Dec 2026)
+
+Built, checked and pushed: R80 to R82.
+
+- **Edits no longer overwrite a teammate (R80).** The challenge edit form and the event
+  form send only the fields you changed (`PATCH /api/challenges/{id}` now also takes the
+  detail fields; new `PATCH /api/events/{id}`). The pinned message has a check: the page
+  sends the time of the pin it last saw, and when another pin is there the server answers
+  409 and changes nothing; the page keeps your text and says so. Seen in the browser: with
+  the edit form open, a "teammate" changed the points to 275 through the API; I saved a new
+  name; both survived. Same for the event's end time and name. The pin check I only
+  exercised through the API (stale: 409, fresh: 200), not by clicking in two tabs.
+  **Two existing backend tests were changed; please confirm.** They used `points` as their
+  example of an unknown PATCH field. `points` is a valid field now, so they use `solvedAt`.
+  The rule they test (an unknown field gives 400) is the same. This was outside what I
+  allowed the builder; I let it stand because the old example cannot be right any more.
+  **Your decision:** saving an untouched challenge form still sends a request (an existing
+  test expects one), and that request re-sends the name, so a teammate's rename the page
+  has not loaded yet would be undone. Closing it means changing that test to type first.
+- **Compact cards (R81).** A "Compact cards" checkbox in the filter bar: two lines per
+  card, opening in place on click, Enter, Space or `e`. On by itself above 20 challenges
+  until you choose. Seen in the browser with 52 challenges: 52 px per card instead of
+  about 320, a card opened on click and stayed open through a refresh.
+  Limits: the choice is kept per event and per tab, like the other filter settings; mouse
+  and touch users must open a card to change its status. Not seen: phone width, light theme.
+- **README checked against the code again (R82).** No endpoint was missing; a dozen stale
+  statements corrected (assistant times, the 409 answer, input limits, two "not built"
+  items that exist now). Sections reordered. Not verified by the builder: "about twenty
+  events fit in 1 MB", and the Docker note about `OLLAMA_URL=localhost`.
+  It also noted again that the wall and the page choose their default event differently
+  (your earlier decision, Q26).
+
 ## Answered
 
 (none yet)
