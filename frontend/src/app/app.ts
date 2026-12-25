@@ -251,6 +251,8 @@ export class App {
   protected readonly noteDetails = signal<Record<number, NoteDetails> | null>(null);
   /** Note texts that were not saved, because the player did not want to overwrite a teammate. */
   protected readonly drafts = signal<Record<number, string>>({});
+  /** Half-typed flags of cards that were rebuilt; gone once the field is left. */
+  protected readonly flagDrafts = signal<Record<number, string>>({});
   /** Set once a note section was opened; only there the details show, so only then they load. */
   private noteDetailsWanted = false;
   /** Notes whose last save failed, with what the writer had seen; leaving the field retries. */
@@ -1219,6 +1221,26 @@ export class App {
     });
   }
 
+  protected leaveFlag(challenge: Challenge): void {
+    if (!this.changedColumn(challenge)) {
+      this.dropFlagDraft(challenge.id);
+    }
+  }
+
+  private dropFlagDraft(challengeId: number): void {
+    this.flagDrafts.update((drafts) => {
+      const rest = { ...drafts };
+      delete rest[challengeId];
+      return rest;
+    });
+  }
+
+  /** True for a card that is about to be rebuilt: its removal can still report a half-typed flag. */
+  private changedColumn({ id, status }: Challenge): boolean {
+    const now = this.challenges()?.find((c) => c.id === id);
+    return now !== undefined && now.status !== status;
+  }
+
   private putNote(challenge: Challenge, text: string, seen?: NoteChange['seen']): void {
     if (this.gone.has(challenge.id)) {
       return;
@@ -1264,10 +1286,17 @@ export class App {
   }
 
   /**
-   * A card that changes column is rebuilt, also while a note is typed on it. The text goes along
-   * as a draft and the cursor goes back in it: on the card, the next letters would be shortcuts.
+   * A card that changes column is rebuilt, also while a note or flag is typed on it. The text
+   * goes along as a draft and the cursor goes back in it: on the card, the next letters would be
+   * shortcuts.
    */
   private showBoard(next: Challenge[]): void {
+    // A loaded file can bring a deleted card back; its half-typed flag must not come along.
+    for (const id of Object.keys(this.flagDrafts()).map(Number)) {
+      if (!next.some((c) => c.id === id)) {
+        this.dropFlagDraft(id);
+      }
+    }
     const field = document.activeElement;
     const card = field?.closest<HTMLElement>('app-challenge-card article');
     const id = Number(card?.dataset['id']);
@@ -1279,11 +1308,18 @@ export class App {
       return;
     }
     const moves = statusIn(next) !== statusIn(this.challenges());
+    const savedFlag = this.challenges()?.find((c) => c.id === id)?.flag ?? '';
     this.challenges.set(next);
-    if (!moves || !(field instanceof HTMLTextAreaElement)) {
+    const inFlag = field instanceof HTMLInputElement && field.matches('.flag');
+    if (!moves || !(inFlag || field instanceof HTMLTextAreaElement)) {
       return;
     }
-    if (field.value.trim() !== (this.notes()[id] ?? '')) {
+    if (inFlag) {
+      this.dropFlagDraft(id);
+      if (field.value.trim() !== savedFlag) {
+        this.flagDrafts.update((drafts) => ({ ...drafts, [id]: field.value }));
+      }
+    } else if (field.value.trim() !== (this.notes()[id] ?? '')) {
       const failed = this.unsavedNotes().get(id);
       const typedOn = this.cards().find((c) => c.challenge().id === id);
       this.keepNote(id, field.value, failed ? failed.seen : typedOn?.seen);
@@ -1292,9 +1328,14 @@ export class App {
     }
     const caret = field.selectionStart;
     setTimeout(() => {
-      const again = this.card(id)?.querySelector('textarea');
+      const again = this.card(id)?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+        inFlag ? 'input.flag' : 'textarea',
+      );
       if (again && this.focusLost()) {
-        again.closest('details')!.open = true;
+        const section = again.closest('details');
+        if (section) {
+          section.open = true;
+        }
         again.focus();
         again.setSelectionRange(caret, caret);
       }
@@ -1665,6 +1706,9 @@ export class App {
       this.stopAndSave(challenge, true, refocus);
       return;
     }
+    if ('flag' in change && this.changedColumn(challenge)) {
+      return;
+    }
     this.error.set('');
     this.inTurn(challenge, (card) => this.sendSave(card, change, refocus, undoing));
   }
@@ -1743,6 +1787,7 @@ export class App {
     this.noteSentAt.delete(id);
     this.forgetUnsaved(id);
     this.dropDraft(id);
+    this.dropFlagDraft(id);
   }
 
   /**
@@ -2186,6 +2231,7 @@ export class App {
     this.notes.set({});
     this.noteDetails.set(null);
     this.drafts.set({});
+    this.flagDrafts.set({});
     this.unsavedNotes.set(new Map());
     // The form would go on changing a challenge of the event that is being left.
     this.editing.set(null);

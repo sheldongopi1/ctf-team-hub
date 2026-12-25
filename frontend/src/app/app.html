@@ -167,6 +167,7 @@
               [details]="detailsFor(challenge.id)"
               [history]="histories().get(challenge.id)"
               [draft]="drafts()[challenge.id] ?? null"
+              [flagDraft]="flagDrafts()[challenge.id] ?? null"
               [timer]="timers()[challenge.id] ?? null"
               [me]="me()"
               [countsTimer]="false"
@@ -176,6 +177,7 @@
               (noteChanged)="saveNote(challenge, $event)"
               (focusout)="retryNote(challenge, $event)"
               (changed)="save(challenge, $event)"
+              (flagLeft)="leaveFlag(challenge)"
               (edit)="startEditing(challenge)"
               (remove)="removeChallenge(challenge)"
             />

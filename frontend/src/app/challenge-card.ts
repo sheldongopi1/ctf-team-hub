@@ -94,6 +94,10 @@ export class ChallengeCard {
   readonly draft = input<string | null>(null);
   /** Replaces the hint under a draft, for when reloading the page would lose the typed text. */
   readonly draftHint = input<string | undefined>(undefined);
+  /** A half-typed flag from before the card was rebuilt; not saved until the field is left. */
+  readonly flagDraft = input<string | null>(null);
+  /** The typed flag was reported or dropped, so its draft can go. */
+  readonly flagLeft = output<void>();
   readonly notesOpened = output<void>();
   seen: string | null | undefined;
   protected readonly lastChanged = computed(() => {
@@ -124,6 +128,7 @@ export class ChallengeCard {
       !this.opened.has(this.challenge().id) &&
       // What the two lines cannot show keeps the card open by itself.
       this.draft() === null &&
+      this.flagDraft() === null &&
       this.draftHint() === undefined &&
       this.celebrate() === null &&
       !this.sectionOpen() &&
@@ -290,12 +295,27 @@ export class ChallengeCard {
     if (flag !== this.savedFlag()) {
       this.changed.emit({ flag: flag || null });
     }
+    this.flagLeft.emit();
+  }
+
+  /** Enter or leaving: the browser sends no change event for a draft that was filled in by code. */
+  protected onFlagDone(event: Event): void {
+    if (this.flagDraft() !== null) {
+      this.onFlag(event);
+    }
+  }
+
+  /** Pressing Copy must not leave the field: that puts the old flag back before the click. */
+  protected onCopyPress(event: Event): void {
+    if (this.heldFlag() !== null || this.flagDraft() !== null) {
+      event.preventDefault();
+    }
   }
 
   protected async copyFlag(field: HTMLInputElement): Promise<void> {
     try {
       // Without https there is no clipboard at all; that lands in the catch too.
-      await navigator.clipboard.writeText(this.savedFlag());
+      await navigator.clipboard.writeText(field.value.trim() || this.savedFlag());
     } catch {
       // Selected, so Ctrl+C is all that is left to do.
       field.focus();

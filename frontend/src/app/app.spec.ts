@@ -3654,6 +3654,125 @@ describe('App', () => {
       },
     );
 
+    describe('a half-typed flag', () => {
+      const flag = () => cardOf(2).querySelector<HTMLInputElement>('.flag')!;
+      const type = (text: string) => {
+        flag().focus();
+        flag().value = text;
+        flag().dispatchEvent(new Event('input'));
+        flag().setSelectionRange(3, 3);
+      };
+      const settled = async () => {
+        await fixture.whenStable();
+        await later();
+        await fixture.whenStable();
+      };
+      const typeAndMove = async (how = 'refresh') => {
+        const moved = baby({ status: 'SOLVED' });
+        if (how === 'refresh') {
+          refresh();
+        } else {
+          change('article[data-id="2"] .status', 'SOLVED');
+        }
+        const first = flag();
+        type('BIG{ha');
+        if (how === 'refresh') {
+          board().flush([moved]);
+        } else {
+          http.expectOne('/api/challenges/2').flush(moved);
+        }
+        flushNumbers();
+        // Chrome reports the typed text while it takes the old card away.
+        first.dispatchEvent(new Event('change'));
+        first.dispatchEvent(new Event('blur'));
+        await settled();
+        expect(flag()).not.toBe(first);
+      };
+
+      it.each([
+        ['own save', 'leaving'],
+        ['refresh', 'leaving'],
+        ['refresh', 'Enter'],
+      ])('survives a move by %s with its cursor, and is saved by %s', async (how, end) => {
+        await typeAndMove(how);
+
+        expect(flag().value).toBe('BIG{ha');
+        expect(document.activeElement).toBe(flag());
+        expect(flag().selectionStart).toBe(3);
+        http.expectNone('/api/challenges/2');
+
+        if (end === 'Enter') {
+          press('Enter');
+        } else {
+          flag().blur();
+        }
+        const save = http.expectOne('/api/challenges/2');
+        expect(save.request.body).toEqual({ flag: 'BIG{ha' });
+        expect(fixture.componentInstance['flagDrafts']()).toEqual({});
+        await settled();
+        save.flush(baby({ status: 'SOLVED', flag: 'BIG{ha' }));
+        flushNumbers();
+        await settled();
+        expect(flag().value).toBe('BIG{ha');
+      });
+
+      it('survives a second move, with what was typed since', async () => {
+        await typeAndMove();
+        type('BIG{half');
+        const second = flag();
+        fixture.componentInstance['showBoard']([baby()]);
+        second.dispatchEvent(new Event('blur'));
+        await settled();
+
+        expect(flag()).not.toBe(second);
+        expect(flag().value).toBe('BIG{half');
+        http.expectNone('/api/challenges/2');
+
+        // Typed back to what is saved: nothing is left to keep.
+        type('');
+        fixture.componentInstance['showBoard']([baby({ status: 'STUCK' })]);
+        await settled();
+        expect(fixture.componentInstance['flagDrafts']()).toEqual({});
+      });
+
+      it('does not come back on a deleted card that a loaded file brought back', async () => {
+        await typeAndMove();
+        const page = fixture.componentInstance;
+        page['showBoard']([]);
+        // Leaving the field for the card that goes still tries to save it.
+        http.match('/api/challenges/2');
+        await settled();
+        page['showBoard']([baby()]);
+        await settled();
+
+        expect(flag().value).toBe('');
+      });
+
+      it('goes with a refused save on a deleted card', async () => {
+        await typeAndMove();
+        fixture.componentInstance['startTimer'](baby({ status: 'SOLVED' }));
+        http
+          .expectOne('/api/challenges/2/timer')
+          .flush({ detail: 'Gone.' }, { status: 404, statusText: 'Not Found' });
+        board().flush([]);
+        flushNumbers();
+        await settled();
+
+        // afterEach verifies that the flag is not sent.
+        expect(fixture.componentInstance['flagDrafts']()).toEqual({});
+      });
+
+      it('does not follow to another event', async () => {
+        await typeAndMove();
+        pickSecondEvent();
+        await settled();
+
+        expect(fixture.componentInstance['flagDrafts']()).toEqual({});
+        // The field was left by the switch, so the flag may have been saved; never more than that.
+        http.match('/api/challenges/2');
+      });
+    });
+
     it('saves the newest note when the check of an older one answers last', () => {
       const save = (text: string) => {
         fixture.componentInstance['saveNote'](baby(), { text, seen: null });

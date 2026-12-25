@@ -617,6 +617,44 @@ describe('ChallengeCard flag', () => {
     expect(copied()).toBe('');
   });
 
+  it('copies what the field shows while it is typed, without leaving the field', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const press = () => {
+      const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      copyButton()!.dispatchEvent(mousedown);
+      return mousedown.defaultPrevented;
+    };
+    await show({ flag: FLAG });
+    // Nothing typed: the button takes the focus as usual.
+    expect(press()).toBe(false);
+
+    await type(' BIG{newer} ');
+    // In a browser this keeps the focus, so the blur does not put the old flag back first.
+    expect(press()).toBe(true);
+    await copy();
+    expect(writeText).toHaveBeenLastCalledWith('BIG{newer}');
+
+    await type(' ');
+    await copy();
+    expect(writeText).toHaveBeenLastCalledWith(FLAG);
+  });
+
+  it('saves a restored draft on Enter or when the field is left, once', async () => {
+    let left = 0;
+    fixture.componentInstance.flagLeft.subscribe(() => left++);
+    await show({ flag: FLAG }, { flagDraft: 'BIG{ha', compact: true });
+    // The draft keeps a compact card open, and says that it is not saved.
+    expect(field().value).toBe('BIG{ha');
+    expect(copied()).toContain('Not saved yet');
+
+    field().focus();
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    field().blur();
+    expect(changes).toEqual([{ flag: 'BIG{ha' }]);
+    expect(left).toBeGreaterThan(0);
+  });
+
   it.each([
     ['is missing', {}],
     ['refuses', { clipboard: { writeText: () => Promise.reject(new Error('No')) } }],

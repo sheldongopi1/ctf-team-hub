@@ -154,10 +154,11 @@
             maxlength="200"
             autocomplete="off"
             spellcheck="false"
-            [value]="heldFlag() ?? savedFlag()"
+            [value]="flagDraft() ?? heldFlag() ?? savedFlag()"
             (input)="heldFlag.set(heldFlag() ?? savedFlag())"
             (change)="onFlag($event)"
-            (blur)="heldFlag.set(null)"
+            (keydown.enter)="onFlagDone($event)"
+            (blur)="heldFlag.set(null); onFlagDone($event)"
           />
         </label>
         @if (savedFlag()) {
@@ -165,12 +166,15 @@
             type="button"
             class="copy-flag"
             [attr.aria-label]="'Copy the flag of ' + challenge().name"
+            (mousedown)="onCopyPress($event)"
             (click)="copyFlag(flagField)"
           >
             Copy
           </button>
         }
-        <span class="copied" aria-live="polite">{{ copied() ? 'Copied' : '' }}</span>
+        <span class="copied" aria-live="polite">{{
+          copied() ? 'Copied' : flagDraft() !== null ? 'Not saved yet' : ''
+        }}</span>
       </div>
       @if (challenge().status === 'SOLVED') {
         <label class="check">
