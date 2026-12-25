@@ -115,13 +115,13 @@ h1 {
 
 .loading {
   margin: 0 0 1rem;
-  color: var(--muted);
+  color: var(--text);
   animation: pulse 1.2s ease-in-out infinite alternate;
 }
 
 @keyframes pulse {
   to {
-    opacity: 0.4;
+    opacity: 0.6;
   }
 }
 

@@ -1,7 +1,7 @@
 /*
  * The dark theme. Every color in the app is one of these variables, so the whole look
- * can be changed here. Contrast against the surfaces was calculated, not guessed:
- * text is at least 13:1, muted text at least 7.5:1 (WCAG AA asks for 4.5:1).
+ * can be changed here. Contrast is measured, not guessed: after a color change run
+ * npm run contrast (scripts/contrast.mjs), which checks both themes against WCAG AA.
  */
 :root {
   color-scheme: dark;
@@ -11,7 +11,7 @@
   --panel: #1a1a20;
   --card: #24242b;
   --hairline: #34343e;
-  --border: #6b6b7a;
+  --border: #6d6d7c;
 
   /* Text */
   --text: #f1f1f4;
@@ -36,11 +36,7 @@
   --cat-all: #9887ef;
 }
 
-/*
- * The light theme, picked with the switch in the header. Only the variables change.
- * Contrast was calculated here too: text at least 15:1, muted text and the meaning
- * colors at least 4.5:1, category colors at least 3:1 on every surface.
- */
+/* The light theme, picked with the switch in the header. Only the variables change. */
 :root[data-theme='light'] {
   color-scheme: light;
 
@@ -107,6 +103,20 @@ button {
   background: var(--card);
   color: var(--text);
   font: inherit;
+}
+
+/* Text areas look like the other fields; left alone, the browser picks their colors. */
+textarea {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+}
+
+/* The browser's own placeholder gray is too faint on the light theme. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 /* One clear focus ring everywhere, only shown for keyboard users. */

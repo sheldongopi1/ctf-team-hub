@@ -8,7 +8,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "prettier --check src",
-    "format": "prettier --write src"
+    "format": "prettier --write src",
+    "contrast": "node scripts/contrast.mjs"
   },
   "private": true,
   "packageManager": "npm@11.19.0",
