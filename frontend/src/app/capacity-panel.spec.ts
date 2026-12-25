@@ -146,6 +146,23 @@ describe('CapacityPanel', () => {
     expect(el.querySelector('.overloaded, .bar, .empty')).toBeNull();
   });
 
+  it('says so when an ended event has no hours at all', async () => {
+    const none = { availableHours: 0, spentHours: 0, plannedHours: 0, remainingHours: 0 };
+    const fixture = TestBed.createComponent(CapacityPanel);
+    fixture.componentRef.setInput('capacity', {
+      players: [{ name: 'Jax', ...none, overloaded: false }],
+      team: { name: 'Team', ...none, overloaded: false },
+    });
+    fixture.componentRef.setInput('ended', true);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('.empty')?.textContent).toBe(
+      'The event has ended. The players have no hours logged.',
+    );
+    expect(el.querySelector('.hint')).toBeNull();
+  });
+
   it('lets a long name without spaces wrap', async () => {
     const el = await show(capacity);
 

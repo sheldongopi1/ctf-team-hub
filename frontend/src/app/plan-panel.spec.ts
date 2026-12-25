@@ -45,6 +45,13 @@ describe('PlanPanel', () => {
     expect(el.querySelector('.empty')).toBeNull();
   });
 
+  it('does not say that nothing is open when the server plans nothing yet', async () => {
+    fixture.componentRef.setInput('openLeft', true);
+    await show({ suggestions: [], leftOver: [] });
+
+    expect(el.querySelector('.empty')?.textContent?.trim()).toBe('The plan is empty right now.');
+  });
+
   it('lists what is left over under its own heading', async () => {
     await show(plan);
 

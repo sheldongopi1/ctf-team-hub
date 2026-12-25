@@ -23,5 +23,7 @@ export class PlanPanel {
   /** Outside the event's window the backend leaves the plan empty on purpose, so say why. */
   readonly ended = input(false);
   readonly notStarted = input(false);
+  /** The server's clock decides when it plans. With another clock here, its empty plan needs other words. */
+  readonly openLeft = input(false);
   readonly assign = output<{ challengeId: number; player: string }>();
 }

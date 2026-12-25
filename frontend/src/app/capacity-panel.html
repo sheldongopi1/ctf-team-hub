@@ -1,7 +1,11 @@
 <aside aria-labelledby="capacity-title">
   <h2 id="capacity-title">Capacity</h2>
   @if (ended()) {
-    <p class="hint">The event has ended: this is the time the team spent.</p>
+    @if (lines().length === 0) {
+      <p class="empty">The event has ended. The players have no hours logged.</p>
+    } @else {
+      <p class="hint">The event has ended: this is the time the team spent.</p>
+    }
   } @else {
     <p class="hint">Planned is the work left on unsolved challenges: estimate minus hours spent.</p>
 

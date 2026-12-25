@@ -217,7 +217,7 @@
               [plan]="plan"
               [notes]="notes()"
               [timers]="timers()"
-              [ended]="endedEvent() !== null"
+              [ended]="ended()"
               [notStarted]="notStarted()"
               (open)="openCard($event)"
               (assign)="assignSuggested($event)"
@@ -236,11 +236,7 @@
           />
         }
         @if (attention(); as attention) {
-          <app-attention-panel
-            [items]="attention"
-            [ended]="endedEvent() !== null"
-            [notStarted]="notStarted()"
-          />
+          <app-attention-panel [items]="attention" [ended]="ended()" [notStarted]="notStarted()" />
         }
       </app-panel-section>
     }
@@ -256,8 +252,9 @@
         @if (plan(); as plan) {
           <app-plan-panel
             [plan]="plan"
-            [ended]="endedEvent() !== null"
+            [ended]="ended()"
             [notStarted]="notStarted()"
+            [openLeft]="openLeft()"
             (assign)="assignSuggested($event)"
           />
         }
@@ -273,11 +270,7 @@
           />
         }
         @if (capacity(); as capacity) {
-          <app-capacity-panel
-            [capacity]="capacity"
-            [levels]="levels()"
-            [ended]="endedEvent() !== null"
-          />
+          <app-capacity-panel [capacity]="capacity" [levels]="levels()" [ended]="ended()" />
         }
       </app-panel-section>
     }

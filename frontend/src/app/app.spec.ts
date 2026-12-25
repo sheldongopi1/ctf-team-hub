@@ -4945,6 +4945,40 @@ describe('work timers on the server', () => {
     ]);
   });
 
+  it('knows that the event has ended when only the board failed to load', async () => {
+    vi.setSystemTime(Date.parse('2027-01-17T09:00:00Z'));
+    fixture = TestBed.createComponent(App);
+    el = fixture.nativeElement as HTMLElement;
+    http
+      .expectOne('/api/events')
+      .flush([{ id: 1, name: 'CTF', start: '2027-01-16T09:00:00Z', end: '2027-01-17T09:00:00Z' }]);
+    http.expectOne('/api/players').flush([{ name: 'Sheldon', availableHours: 10 }]);
+    http
+      .expectOne('/api/events/1/challenges')
+      .flush('broken', { status: 500, statusText: 'Server Error' });
+    flushNumbers();
+    await fixture.whenStable();
+
+    const text = (panel: string) => el.querySelector(panel)!.textContent;
+    expect(text('app-plan-panel')).toContain('The event has ended');
+    expect(text('app-attention-panel')).toContain('The event has ended');
+    expect(text('app-capacity-panel')).toContain('The event has ended');
+    expect(el.querySelector('app-event-summary')).toBeNull();
+  });
+
+  it('does not say that nothing is open when the plan is empty but the board is not', async () => {
+    await open();
+    fixture.componentInstance.refresh();
+    samePlayers(http, fixture);
+    http.expectOne('/api/events/1/challenges').flush([challenge(3, 'Warmup', {})]);
+    flushNumbers();
+    await fixture.whenStable();
+
+    expect(el.querySelector('app-plan-panel .empty')?.textContent?.trim()).toBe(
+      'The plan is empty right now.',
+    );
+  });
+
   it('names the running timers and stops the own one once the end passes', async () => {
     localStorage.setItem('ctfhub.me', 'Sheldon');
     await open({ 2: ago(60 * 60_000, 'Sheldon') });

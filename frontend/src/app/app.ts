@@ -334,6 +334,11 @@ export class App {
     this.events().find((e) => e.id === this.selectedEventId()),
   );
 
+  /** Something a plan could be about, so an empty plan does not mean that nothing is open. */
+  protected readonly openLeft = computed(() =>
+    (this.challenges() ?? []).some((c) => c.status === 'OPEN' && c.assignee === null),
+  );
+
   // computed re-runs only when the challenges signal changes.
   protected readonly score = computed(() =>
     (this.challenges() ?? [])
@@ -1762,9 +1767,13 @@ export class App {
    * computed: time passes without any signal changing, and the page re-renders on each refresh.
    */
   protected endedEvent(): CtfEvent | null {
+    return this.ended() && this.challenges() !== null ? (this.selectedEvent() ?? null) : null;
+  }
+
+  /** For the panels that do not need the board, which can arrive before it or without it. */
+  protected ended(): boolean {
     const event = this.selectedEvent();
-    const over = event !== undefined && Date.now() >= Date.parse(event.end);
-    return over && this.challenges() !== null ? event : null;
+    return event !== undefined && Date.now() >= Date.parse(event.end);
   }
 
   /** The same moment the header stops saying "Starts in"; not a computed, as above. */

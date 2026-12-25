@@ -106,6 +106,37 @@ class OnTrackTest {
     }
 
     @Test
+    void almostEverythingIsNotAHundredPercent() {
+        long event = event(Duration.ofMinutes(24 * 60 - 5), 24);
+        solve(add(event, "Done", 999));
+        add(event, "Open", 1);
+
+        assertThat(ask(event)).contains("The team has 999 of 1000 points: 99% of the points with 99% of the time gone.");
+        assertThat(hub.ruleBased.ask(event, "How many points do we have?").text())
+                .startsWith("The team has 999 of 1000 points (99%).");
+    }
+
+    @Test
+    void aLittleIsNotZeroPercent() {
+        long event = event(Duration.ofHours(2), 10);
+        solve(add(event, "Done", 1));
+        add(event, "Open", 999);
+
+        assertThat(ask(event)).contains("The team has 1 of 1000 points: 1% of the points");
+    }
+
+    @Test
+    void namingTheEndDoesNotMakeItAQuestionAboutTheTimeLeft() {
+        String onTrack = ask(LIVE_EVENT_ID);
+
+        for (String question : new String[] { "Are we on track to finish before the end?",
+                "Are we on track to solve everything in time?", "Will we finish before the end?",
+                "Can we finish in time?" }) {
+            assertThat(hub.ruleBased.ask(LIVE_EVENT_ID, question).text()).as(question).isEqualTo(onTrack);
+        }
+    }
+
+    @Test
     void otherWordingsAskTheSame() {
         String onTrack = ask(LIVE_EVENT_ID);
 

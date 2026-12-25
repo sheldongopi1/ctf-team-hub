@@ -152,9 +152,10 @@ public class RuleBasedAssistant implements Assistant {
     // Whether the pace is enough. Whole questions only, so "who is on track to ..." or "track down ..."
     // is not taken for one.
     private static final Pattern ON_TRACK = whole("(?:(?:are|is) (?:we|the team) (?:still )?on (?:track|course|schedule)"
-            + "(?: to (?:finish|solve)(?: everything| it all| all(?: the)?(?: challenges)?)?)?"
+            + "(?: to (?:finish|solve)(?: everything| it all| all(?: the)?(?: challenges)?)?(?: in time| before the end)?)?"
             + "|(?:will|can) (?:we|the team) (?:finish|solve|complete) (?:everything|it all|all(?: the)? challenges|all of them)"
             + "(?: in time| before the end)?"
+            + "|(?:will|can) (?:we|the team) finish (?:in time|before the end)"
             + "|how (?:are|is) (?:we|the team) doing (?:against the clock|on time|for time)"
             + "|(?:what|where) (?:will|do) (?:we|the team) (?:end(?: up)?|finish)(?: (?:on|with))?)");
 
@@ -1102,7 +1103,15 @@ public class RuleBasedAssistant implements Assistant {
         }
         return ("The team has %d of %d points: %d%% of the points with %d%% of the time gone.\n"
                 + "At this pace %s. That is a straight line from the points so far, not a promise.")
-                .formatted(solved, total, Math.round(100.0 * solved / total), Math.round(100 * hour / endHour), outcome);
+                .formatted(solved, total, percent(solved, total), percent(hour, endHour), outcome);
+    }
+
+    /** Rounded, but 0% only for nothing and 100% only for all: one point short is not everything. */
+    private static long percent(double part, double whole) {
+        if (part <= 0 || whole <= 0) {
+            return 0;
+        }
+        return part >= whole ? 100 : Math.clamp(Math.round(100 * part / whole), 1, 99);
     }
 
     private static String score(Progress progress, Optional<Category> category) {
@@ -1116,10 +1125,8 @@ public class RuleBasedAssistant implements Assistant {
                 .map(e -> "- %s: %d of %d".formatted(e.getKey(), latest.solvedByCategory().getOrDefault(e.getKey(), 0),
                         e.getValue()))
                 .collect(Collectors.joining("\n"));
-        int percent = progress.totalPoints() == 0 ? 0
-                : Math.round(100f * latest.solvedPoints() / progress.totalPoints());
         return "The team has %d of %d points (%d%%).\n%s".formatted(latest.solvedPoints(), progress.totalPoints(),
-                percent, perCategory).strip();
+                percent(latest.solvedPoints(), progress.totalPoints()), perCategory).strip();
     }
 
     private static String about(Challenge c) {
