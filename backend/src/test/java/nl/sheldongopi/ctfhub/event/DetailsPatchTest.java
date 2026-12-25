@@ -114,6 +114,18 @@ class DetailsPatchTest {
     }
 
     @Test
+    void theEntriesOfAMixedPatchDescribeTheChallengeAsItIsAfterIt() {
+        Challenge after = patch(STACK,
+                "{\"status\":\"SOLVED\",\"assignee\":\"Maya\",\"firstBlood\":true,\"name\":\"Stack Crash\",\"points\":450}");
+
+        assertThat(after.points()).isEqualTo(450);
+        assertThat(recorded()).containsExactly("Stack Crash was edited", "First blood on Stack Crash by Maya",
+                "Maya solved Stack Crash (+450 points)");
+        assertThat(store.activity(EventStore.LIVE_EVENT_ID).subList(0, 3))
+                .extracting(Activity::challengeName).containsOnly("Stack Crash");
+    }
+
+    @Test
     void aRefusedPartRefusesTheWholeMix() {
         refused(STACK, "{\"assignee\":\"Maya\",\"points\":0}", "Points must be a number from 1 to 1000.");
         refused(STACK, "{\"status\":\"SOLVED\",\"points\":450}", "Pick an assignee before setting this status");

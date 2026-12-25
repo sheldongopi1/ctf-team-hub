@@ -129,6 +129,34 @@ class HoursAndSavesTest {
         assertThat(restarted.stateStatus().lastSaved()).isNull();
     }
 
+    @Test
+    void aRemovedFileComesBackAtACallThatChangesNothing() throws IOException {
+        EventStore store = new EventStore(CLOCK, file().toString());
+        store.setAvailableHours("Maya", 7);
+        store.setAvailableHours("Maya", 6);
+        String previous = Files.readString(backup());
+        Files.delete(file());
+
+        store.setAvailableHours("Maya", 6);
+
+        assertThat(new EventStore(CLOCK, file().toString()).exportState()).isEqualTo(store.exportState());
+        // There was no file to copy, so the backup still holds the version before the last change.
+        assertThat(backup()).hasContent(previous);
+        assertThat(store.stateStatus().lastError()).isNull();
+    }
+
+    @Test
+    void aRemovedFileComesBackWhenTheCurrentStateIsImportedAgain() throws IOException {
+        new EventStore(CLOCK, file().toString()).setAvailableHours("Maya", 7);
+        // Loaded, not written, by this one.
+        EventStore store = new EventStore(CLOCK, file().toString());
+        Files.delete(file());
+
+        store.importState(store.exportState());
+
+        assertThat(new EventStore(CLOCK, file().toString()).exportState()).isEqualTo(store.exportState());
+    }
+
     /** Every call that can reach a save, with the values that are there already. */
     private static void repeatEverything(EventStore store) {
         Challenge c = challenge(store, BABY_RSA);

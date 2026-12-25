@@ -1097,16 +1097,21 @@ public class EventStore {
             // Before the board part is saved, so a refusal of either part changes nothing.
             checkFields("challengeDetails", details);
         }
+        // Details first, so the entries of the board part name the challenge as it is after the whole patch.
+        Challenge updated = current.withDetails(details);
         if (patch.changesBoard()) {
             ChallengeUpdate update = patch.on(current);
-            save(current, update, update.status() == Status.SOLVED);
+            // Puts it on the board only when the update is allowed.
+            updated = save(updated, update, update.status() == Status.SOLVED);
+        } else {
+            challenges.put(challengeId, updated);
         }
         if (patch.changesDetails()) {
-            return edit(challengeId, details);
+            log(Kind.EDITED, updated, clock.instant());
         }
-        // Only here: edit writes the file too, and two writes would put a half applied patch in the backup.
+        // One write: two would put a half applied patch in the backup.
         changed();
-        return Optional.of(challenges.get(challengeId));
+        return Optional.of(updated);
     }
 
     /** Works out what an update meant for the team; a change of only the hours is not news. */

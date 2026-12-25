@@ -151,10 +151,11 @@ class StateFile {
      * <p>
      * A state that is already in the file is not written again: that would make the backup a copy
      * of the file, and the version before the last change would be gone. After a failed save it is
-     * always written.
+     * always written, and so it is when the file was removed: the backup then stays as it is,
+     * because there is nothing to copy.
      */
     void save(HubState state) {
-        if (off || lastError == null && state.equals(onDisk)) {
+        if (off || lastError == null && state.equals(onDisk) && Files.exists(file)) {
             return;
         }
         try {
