@@ -3224,6 +3224,33 @@ describe('App', () => {
         expect(document.activeElement?.className).toBe('notices');
       });
 
+      it.each([
+        ['the card', 'article[data-id="2"]'],
+        ['a button on it', 'article[data-id="2"] .timer-toggle'],
+        ['a select that was just used', 'article[data-id="2"] .status'],
+      ])('parks the focus, not on a neighbour, when it was on %s', async (_, selector) => {
+        const held = el.querySelector<HTMLElement>(selector)!;
+        held.focus();
+        fixture.componentInstance['settle'](held);
+        fixture.componentInstance['startTimer'](baby());
+        expect(document.activeElement).toBe(held);
+        http.expectOne('/api/challenges/2/timer').flush(detail, gone);
+
+        // Before the board answers, which would take the neighbour away as well.
+        expect(document.activeElement).toBe(el.querySelector('.notices'));
+        await toldAndGone();
+        expect(document.activeElement).toBe(el.querySelector('.notices'));
+      });
+
+      it('names the event when the answer comes on another one', async () => {
+        fixture.componentInstance['startTimer'](baby());
+        pickSecondEvent();
+        http.expectOne('/api/challenges/2/timer').flush(detail, gone);
+        await fixture.whenStable();
+
+        expect(notice()).toContain('"Baby RSA" in Nebula Nights CTF was deleted by a teammate.');
+      });
+
       it('keeps the focus on the page when a refresh takes the card away', async () => {
         refresh();
         area().focus();
@@ -4512,6 +4539,18 @@ describe('work timers on the server', () => {
     // afterEach verifies that the timer was neither counted nor dropped.
     expect(confirm).not.toHaveBeenCalled();
     expect(el.textContent).toContain('The timer on "Baby RSA" ran very long and is still running.');
+  });
+
+  it('also says that the solve was lost when the long timer refused one', async () => {
+    await open({ 2: ago(60_000) });
+    pickSolved();
+    fixture.componentInstance['selectedEventId'].set(7);
+    http.expectOne(COUNT_AND_SOLVE).flush({ elapsedHours: 48_000 / 3600 }, tooLong);
+    await fixture.whenStable();
+
+    expect(el.textContent).toContain(
+      'The timer on "Baby RSA" ran very long and is still running. It was not marked solved.',
+    );
   });
 
   it('asks about a long timer that only the server knows, and adds nothing after Cancel', async () => {

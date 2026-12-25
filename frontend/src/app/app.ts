@@ -921,7 +921,9 @@ export class App {
         // Nobody can judge the hours of a card that is not in front of them.
         if (!this.onPage(challenge)) {
           this.stopping.delete(id);
-          this.warn(`The timer on "${challenge.name}" ran very long and is still running.`);
+          // The solve went with the refused stop, so nothing else will tell that it is lost.
+          const lost = goal.solve ? ' It was not marked solved.' : '';
+          this.warn(`The timer on "${challenge.name}" ran very long and is still running.${lost}`);
           this.saveNext(challenge);
           return;
         }
@@ -1775,7 +1777,10 @@ export class App {
       this.hideUndoBar();
     }
     if (this.selectedEventId() === eventId) {
-      this.leaveCard(id);
+      // Not to a neighbour: nobody chose this, and the next key would change that card.
+      if (this.card(id)?.contains(document.activeElement)) {
+        this.parkFocus();
+      }
       // An older answer on its way would bring the card back.
       this.markChanged('board', eventId);
       this.challenges.update((list) => list?.filter((c) => c.id !== id) ?? null);
@@ -1783,8 +1788,11 @@ export class App {
       this.reload(eventId, false);
     }
     // Of a deleted event the page has told already, or the user deleted it here.
-    if (this.events().some((e) => e.id === eventId)) {
-      this.warn(`"${known?.name ?? name}" was deleted by a teammate.`);
+    const event = this.events().find((e) => e.id === eventId);
+    if (event) {
+      // Told on another board, the name alone does not say where the change was lost.
+      const where = this.selectedEventId() === eventId ? '' : ` in ${event.name}`;
+      this.warn(`"${known?.name ?? name}"${where} was deleted by a teammate.`);
     }
   }
 
@@ -1848,7 +1856,7 @@ export class App {
     }
   }
 
-  /** Before a deleted card goes: move the focus to its neighbour, unless somebody is typing. */
+  /** Before a card the user deleted goes: focus its neighbour, unless somebody is typing. */
   private leaveCard(id: number): void {
     const card = this.card(id);
     if (!card?.contains(document.activeElement)) {
