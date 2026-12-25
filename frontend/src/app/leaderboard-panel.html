@@ -30,6 +30,10 @@
             <ul class="badges" [attr.aria-label]="'Badges of ' + score.name">
               @for (badge of score.badges; track badge.code) {
                 <li [class.new]="isNew(score.name, badge.code)" [title]="badge.description">
+                  <!-- A word as well, or only the colour of the border says it is new. -->
+                  @if (isNew(score.name, badge.code)) {
+                    <span>New</span>
+                  }
                   {{ badge.title }}
                   <span class="visually-hidden">: {{ badge.description }}</span>
                 </li>

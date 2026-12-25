@@ -126,6 +126,10 @@ sh scripts/smoke.sh http://localhost:8090    # the Docker image, including the p
 
 It creates its own event named `smoke test <time>` and a player named `smoke player <time>`, writes nothing outside those two and removes both at the end, also when a check fails or you stop it. It needs `curl`.
 
+`sh scripts/big-board.sh [base-url]` adds a running event with 54 invented challenges, half played by your players, to check the pages with a full board.
+Its solves and log entries are all dated now, because the API sets those times itself.
+`sh scripts/big-board.sh --remove [base-url]` deletes that event again.
+
 ## API
 
 Errors come back as a ProblemDetail whose `detail` says in plain English what to change: 400 for a wrong request, 404 for something that does not exist, 409 for a refused timer stop, 413 for a body over 1 MB. Endpoints marked "admin" are the ones admin mode uses; the server does not protect them.

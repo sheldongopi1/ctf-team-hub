@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NO_CHANGES } from './game-changes';
 import { Game } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
 
@@ -95,6 +96,22 @@ describe('LeaderboardPanel', () => {
     expect(rows()[0].classList).toContain('moved-up');
     expect(rows()[0].querySelector('.badges li')?.classList).toContain('new');
     expect(rows()[1].className).toBe('');
+  });
+
+  it('says "New" on a new badge and drops the word with the state', async () => {
+    const badge = () => rows()[0].querySelector('.badges li')!.textContent!.trim();
+    expect(badge()).not.toContain('New');
+
+    fixture.componentRef.setInput('changes', {
+      ...NO_CHANGES,
+      badges: [{ name: 'Jax', code: 'SPEEDRUNNER', title: 'Speedrunner' }],
+    });
+    await fixture.whenStable();
+    expect(badge()).toMatch(/^New\s+Speedrunner/);
+
+    fixture.componentRef.setInput('changes', NO_CHANGES);
+    await fixture.whenStable();
+    expect(badge()).toMatch(/^Speedrunner/);
   });
 
   it('says so when there are no players', async () => {
