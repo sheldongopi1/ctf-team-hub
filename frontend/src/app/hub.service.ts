@@ -1,6 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, Subject, tap } from 'rxjs';
 
 export type Category = 'WEB' | 'CRYPTO' | 'PWN' | 'REVERSING' | 'FORENSICS' | 'MISC';
 export type Status = 'OPEN' | 'IN_PROGRESS' | 'STUCK' | 'SOLVED';
@@ -286,6 +286,8 @@ export function changedEvent(before: CtfEvent, form: EventDetails): Partial<Even
 @Injectable({ providedIn: 'root' })
 export class HubService {
   private readonly http = inject(HttpClient);
+  /** A card fetches its own history, so this is how the page hears that the challenge is gone. */
+  readonly challengeMissing = new Subject<number>();
 
   getEvents(): Observable<CtfEvent[]> {
     return this.http.get<CtfEvent[]>('/api/events');
@@ -395,7 +397,15 @@ export class HubService {
 
   /** Everything the log still has about one challenge, not cut to the newest of the event. */
   getChallengeActivity(challengeId: number): Observable<Activity[]> {
-    return this.http.get<Activity[]>(`/api/challenges/${challengeId}/activity`);
+    return this.http.get<Activity[]>(`/api/challenges/${challengeId}/activity`).pipe(
+      tap({
+        error: (response: HttpErrorResponse) => {
+          if (response.status === 404) {
+            this.challengeMissing.next(challengeId);
+          }
+        },
+      }),
+    );
   }
 
   getAttention(eventId: number): Observable<AttentionItem[]> {

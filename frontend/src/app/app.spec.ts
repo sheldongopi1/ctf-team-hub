@@ -17,6 +17,7 @@ import { readView } from './board-filter-store';
 import {
   Capacity,
   CapacityLine,
+  HubService,
   Challenge,
   ChallengePatch,
   Game,
@@ -977,6 +978,9 @@ describe('App', () => {
         labelled('New name for Maya').form!.dispatchEvent(new Event('submit'));
       };
       afterEach(() => vi.restoreAllMocks());
+      /** The removal question asks the server first; unanswered, it counts from the page. */
+      const noFreshNumbers = () =>
+        http.expectOne('/api/events/1/challenges').error(new ProgressEvent('error'));
 
       it('adds a player, and keeps the typed name when the server refuses', async () => {
         const form = el.querySelector('app-admin-panel .player-form')!;
@@ -1044,11 +1048,13 @@ describe('App', () => {
         const other = ' That is this event; the other events change too.';
 
         labelled('Remove Maya').click();
+        noFreshNumbers();
         expect(ask).toHaveBeenLastCalledWith(
           `Remove Maya? 1 challenge becomes unassigned and 1 timer stops.${other}`,
         );
         // Sheldon's solve is not counted, and their work in progress cannot stay with nobody.
         labelled('Remove Sheldon').click();
+        noFreshNumbers();
         expect(ask).toHaveBeenLastCalledWith(
           'Remove Sheldon? 1 challenge becomes unassigned and 0 timers stop. ' +
             `Work in progress goes back to Open.${other}`,
@@ -1060,6 +1066,7 @@ describe('App', () => {
           list!.map((c) => (c.id === 3 ? { ...c, status: 'STUCK', assignee: 'Maya' } : c)),
         );
         labelled('Remove Maya').click();
+        noFreshNumbers();
         expect(ask).toHaveBeenLastCalledWith(
           'Remove Maya? 2 challenges become unassigned and 1 timer stops.',
         );
@@ -1078,6 +1085,7 @@ describe('App', () => {
         expect(columns().join()).not.toContain('Stack Smash');
 
         labelled('Remove Maya').click();
+        noFreshNumbers();
         const request = http.expectOne('/api/players/Maya');
         expect(request.request.method).toBe('DELETE');
         request.flush({ unassigned: 2, timersStopped: 1 });
@@ -1090,9 +1098,28 @@ describe('App', () => {
         expect(el.textContent).toContain('Maya removed: 2 challenges unassigned, 1 timer stopped.');
       });
 
+      it('counts the removal from what the server has now, not from the page', () => {
+        const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+        labelled('Remove Maya').click();
+        expect(ask).not.toHaveBeenCalled();
+        http
+          .expectOne('/api/events/1/challenges')
+          .flush([
+            challenge(3, 'Stack Smash', { status: 'STUCK', assignee: 'Maya' }),
+            challenge(4, 'Padding Oracle', { status: 'STUCK', assignee: 'Maya' }),
+          ]);
+
+        expect(ask).toHaveBeenCalledExactlyOnceWith(
+          'Remove Maya? 2 challenges become unassigned and 0 timers stop. ' +
+            'That is this event; the other events change too.',
+        );
+      });
+
       it('keeps the player when the server refuses the removal', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         labelled('Remove Maya').click();
+        noFreshNumbers();
         http
           .expectOne('/api/players/Maya')
           .flush({ detail: 'The last player cannot be removed.' }, refusal);
@@ -3077,6 +3104,83 @@ describe('App', () => {
       vi.restoreAllMocks();
     });
 
+    describe('a challenge a teammate deleted', () => {
+      const gone = { status: 404, statusText: 'Not Found' };
+      const detail = { detail: 'Challenge 2 does not exist.' };
+      const card = () => el.querySelector('article[data-id="2"]');
+      const notice = () => el.querySelector('app-page-notice')?.textContent;
+      const toldAndGone = async () => {
+        board().flush([]);
+        flushNumbers();
+        await fixture.whenStable();
+        expect(card()).toBeNull();
+        expect(notice()).toContain('"Baby RSA" was deleted by a teammate.');
+        expect(alert()).toBeUndefined();
+      };
+
+      it('takes the card away on a refused save, and sends nothing that waited', async () => {
+        change('article[data-id="2"] .status', 'STUCK');
+        change('article[data-id="2"] .status', 'OPEN');
+        http.expectOne('/api/challenges/2').flush(detail, gone);
+        await fixture.whenStable();
+        // At once, without waiting for the board.
+        expect(card()).toBeNull();
+
+        await toldAndGone();
+      });
+
+      it.each([
+        ['timer start', 'startTimer', '/api/challenges/2/timer'],
+        ['timer stop', 'stopTimer', '/api/challenges/2/timer?count=true&maxHours=8'],
+      ] as const)('does the same for a refused %s', async (_, method, url) => {
+        fixture.componentInstance[method](baby());
+        http.expectOne(url).flush(detail, gone);
+
+        await toldAndGone();
+      });
+
+      it('does the same for a refused note, and drops its draft', async () => {
+        fixture.componentInstance['saveNote'](baby(), { text: 'mine', seen: undefined });
+        http.expectOne('/api/challenges/2/notes').flush(detail, gone);
+
+        await toldAndGone();
+        expect(fixture.componentInstance['drafts']()).toEqual({});
+      });
+
+      it('closes the edit form on a refused detail edit', async () => {
+        await adminOn();
+        el.querySelector<HTMLButtonElement>('article[data-id="2"] .edit')!.click();
+        await fixture.whenStable();
+        el.querySelector('app-admin-panel form')!.dispatchEvent(new Event('submit'));
+        http.expectOne('/api/challenges/2').flush(detail, gone);
+
+        await toldAndGone();
+        expect(el.querySelector('app-admin-panel h3')?.textContent).toBe('Add a challenge');
+      });
+
+      it('does the same for a refused delete', async () => {
+        await adminOn();
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        el.querySelector<HTMLButtonElement>('article[data-id="2"] .delete')!.click();
+        http.expectOne('/api/challenges/2').flush(detail, gone);
+
+        await toldAndGone();
+      });
+
+      it('does the same when the history of a card is gone, and drops its undo', async () => {
+        change('article[data-id="2"] .status', 'STUCK');
+        http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
+        flushNumbers();
+        TestBed.inject(HubService)
+          .getChallengeActivity(2)
+          .subscribe({ error: () => {} });
+        http.expectOne('/api/challenges/2/activity').flush(detail, gone);
+
+        await toldAndGone();
+        expect(el.querySelector('app-undo-bar')).toBeNull();
+      });
+    });
+
     it('asks again when a refresh was asked before a save and answers after it', async () => {
       refresh();
       const old = board();
@@ -4257,6 +4361,19 @@ describe('work timers on the server', () => {
     flushNumbers();
     await fixture.whenStable();
     expect(card().textContent).toContain('3.5 h spent');
+  });
+
+  it('does not ask about a long timer of a card that is no longer on the page', async () => {
+    const confirm = vi.spyOn(window, 'confirm');
+    await open({ 2: ago(60_000) });
+    await click();
+    fixture.componentInstance['selectedEventId'].set(7);
+    http.expectOne(COUNT).flush({ elapsedHours: 48_000 / 3600 }, tooLong);
+    await fixture.whenStable();
+
+    // afterEach verifies that the timer was neither counted nor dropped.
+    expect(confirm).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('The timer on "Baby RSA" ran very long and is still running.');
   });
 
   it('asks about a long timer that only the server knows, and adds nothing after Cancel', async () => {

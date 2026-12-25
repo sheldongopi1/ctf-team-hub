@@ -1,4 +1,4 @@
-import { Observable, Subscription, filter, finalize, of, switchMap } from 'rxjs';
+import { Observable, Subscription, filter, finalize, forkJoin, of, switchMap } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -12,6 +12,7 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivityPanel } from './activity-panel';
 import { AdminPanel, BulkRequest, PlayerRequest } from './admin-panel';
 import { AssistantPanel } from './assistant-panel';
@@ -109,7 +110,6 @@ const EVENT_PARTS =
   '.skip-link, .event-picker, app-board-filter, .board, app-panel-nav, app-undo-bar, ' +
   'app-panel-section:not(#panel-admin), .event-edit-form, .pin-form';
 
-/** The browser reports status 0 when no answer came back at all. */
 /**
  * No answer at all, or a proxy in front saying the backend is away (the dev server answers 502).
  */
@@ -223,7 +223,6 @@ export class App {
   protected readonly notice = signal('');
   /** Why the hub cannot save its data; null when nothing is wrong. */
   protected readonly saveError = signal<string | null>(null);
-  /** XP, levels, badges and milestones of the selected event; null until loaded. */
   /** What the visitor asked to see on the board, remembered per event. */
   private readonly chosenFilter = signal<BoardFilter>(NO_FILTER);
   protected readonly filter = computed(() =>
@@ -240,6 +239,7 @@ export class App {
       this.sort(),
     ),
   );
+  /** XP, levels, badges and milestones of the selected event; null until loaded. */
   protected readonly game = signal<Game | null>(null);
   /** The pinned message; null when there is none, undefined until loaded. */
   protected readonly pin = signal<Pin | null | undefined>(undefined);
@@ -325,6 +325,12 @@ export class App {
     });
     const timer = setInterval(() => this.refresh(), REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    this.hub.challengeMissing.pipe(takeUntilDestroyed()).subscribe((id) => {
+      const challenge = this.challenges()?.find((c) => c.id === id);
+      if (challenge) {
+        this.dropChallenge(challenge);
+      }
+    });
     this.loadEvents();
   }
 
@@ -716,6 +722,10 @@ export class App {
         this.reload(eventId);
       },
       error: (response: HttpErrorResponse) => {
+        // Only the edit is about one challenge; a 404 on an add is about the event.
+        if (editing && this.challengeGone(editing, response)) {
+          return;
+        }
         const what = editing
           ? `Could not save ${editing.name}`
           : `Could not add ${details.name || 'the challenge'}`;
@@ -805,8 +815,11 @@ export class App {
           this.setTimer(challenge.id, timer);
         }
       },
-      error: (response: HttpErrorResponse) =>
-        this.saveFailed(response, challenge.name, 'could not start the timer'),
+      error: (response: HttpErrorResponse) => {
+        if (!this.challengeGone(challenge, response)) {
+          this.saveFailed(response, challenge.name, 'could not start the timer');
+        }
+      },
     });
   }
 
@@ -899,6 +912,13 @@ export class App {
           this.stopFailed(challenge, goal, response);
           return;
         }
+        // Nobody can judge the hours of a card that is not in front of them.
+        if (!this.onPage(challenge)) {
+          this.stopping.delete(id);
+          this.warn(`The timer on "${challenge.name}" ran very long and is still running.`);
+          this.saveNext(challenge);
+          return;
+        }
         // The timer on this page was an older one, so only now it is clear that it ran very long.
         const now = Date.now();
         if (confirmLongTimer(now - Math.round(ranHours * HOUR_MS), now)) {
@@ -928,6 +948,9 @@ export class App {
 
   private stopFailed(challenge: Challenge, goal: StopGoal, response: HttpErrorResponse): void {
     this.stopping.delete(challenge.id);
+    if (this.challengeGone(challenge, response)) {
+      return;
+    }
     const what = goal.solve ? 'could not save the change' : 'could not stop the timer';
     this.saveFailed(response, challenge.name, what);
     this.saveNext(challenge);
@@ -1018,7 +1041,11 @@ export class App {
           lost();
         }
       },
-      error: lost,
+      error: (response: HttpErrorResponse) => {
+        if (!this.challengeGone(challenge, response)) {
+          lost();
+        }
+      },
     });
   }
 
@@ -1086,6 +1113,10 @@ export class App {
    * checks, the backend takes the last write, so two saves at the same moment still overwrite.
    */
   protected saveNote(challenge: Challenge, change: NoteChange): void {
+    // Removing the card can still report what was typed on it.
+    if (this.gone.has(challenge.id)) {
+      return;
+    }
     const { text } = change;
     let { seen } = change;
     this.error.set('');
@@ -1181,6 +1212,9 @@ export class App {
   }
 
   private putNote(challenge: Challenge, text: string, seen?: NoteChange['seen']): void {
+    if (this.gone.has(challenge.id)) {
+      return;
+    }
     const sent = ++this.clock;
     this.noteSentAt.set(challenge.id, sent);
     const latest = () => this.noteSentAt.get(challenge.id) === sent;
@@ -1198,6 +1232,9 @@ export class App {
         }
       },
       error: (response: HttpErrorResponse) => {
+        if (this.challengeGone(challenge, response)) {
+          return;
+        }
         // A newer save has the newer text, and another event's cards are not on the page.
         const keep = latest() && this.selectedEventId() === challenge.eventId;
         const kept = keep ? '; the text is still in the field' : '';
@@ -1362,6 +1399,8 @@ export class App {
     this.error.set('');
     this.hub.deleteChallenge(challenge.id).subscribe({
       next: () => {
+        // A second delete still on its way must not blame a teammate.
+        this.gone.add(challenge.id);
         if (this.editing()?.id === challenge.id) {
           this.editing.set(null);
         }
@@ -1373,8 +1412,11 @@ export class App {
         this.announcement.set(`${challenge.name} deleted.`);
         this.reload(challenge.eventId);
       },
-      error: (response: HttpErrorResponse) =>
-        this.saveFailed(response, challenge.name, 'could not delete it'),
+      error: (response: HttpErrorResponse) => {
+        if (!this.challengeGone(challenge, response)) {
+          this.saveFailed(response, challenge.name, 'could not delete it');
+        }
+      },
     });
   }
 
@@ -1419,8 +1461,43 @@ export class App {
     });
   }
 
-  protected removePlayer({ value: { name }, done }: PlayerRequest): void {
-    if (!confirm(this.removalQuestion(name))) {
+  /** True while the numbers for the removal question are on their way. */
+  private countingRemoval = false;
+
+  /** Counts from the server: the lists on the page can be a refresh behind. */
+  protected removePlayer(request: PlayerRequest): void {
+    if (this.countingRemoval || this.changingTeam) {
+      return;
+    }
+    const eventId = this.selectedEventId();
+    const onPage = () => ({ board: this.challenges(), timers: this.timers() });
+    if (eventId === null) {
+      this.confirmRemoval(request, onPage());
+      return;
+    }
+    this.countingRemoval = true;
+    forkJoin({ board: this.hub.getChallenges(eventId), timers: this.hub.getTimers(eventId) })
+      .pipe(finalize(() => (this.countingRemoval = false)))
+      .subscribe({
+        next: (current) => {
+          // "This event" would be another one by now.
+          if (this.selectedEventId() === eventId) {
+            this.confirmRemoval(request, current);
+          }
+        },
+        error: () => {
+          if (this.selectedEventId() === eventId) {
+            this.confirmRemoval(request, onPage());
+          }
+        },
+      });
+  }
+
+  private confirmRemoval(
+    { value: { name }, done }: PlayerRequest,
+    { board, timers }: { board: Challenge[] | null; timers: Record<number, Timer> },
+  ): void {
+    if (!confirm(this.removalQuestion(name, board, timers))) {
       return;
     }
     this.changeTeam(this.hub.removePlayer(name), `Could not remove ${name}`, (removal) => {
@@ -1435,13 +1512,16 @@ export class App {
     });
   }
 
-  private removalQuestion(name: string): string {
-    const board = this.challenges();
+  private removalQuestion(
+    name: string,
+    board: Challenge[] | null,
+    current: Record<number, Timer>,
+  ): string {
     if (board === null) {
       return `Remove ${name}? Their unfinished challenges become unassigned and their timers stop.`;
     }
     const mine = board.filter((c) => c.assignee === name && c.status !== 'SOLVED');
-    const running = Object.values(this.timers()).filter((timer) => timer.player === name).length;
+    const running = Object.values(current).filter((timer) => timer.player === name).length;
     const challenges =
       mine.length === 1 ? '1 challenge becomes' : `${mine.length} challenges become`;
     const timers = running === 1 ? '1 timer stops' : `${running} timers stop`;
@@ -1566,6 +1646,9 @@ export class App {
 
   /** Sends now, or after the save of this card that is on its way. What is sent ends in saveNext. */
   private inTurn(challenge: Challenge, send: (card: Challenge) => void): void {
+    if (this.gone.has(challenge.id)) {
+      return;
+    }
     const waiting = this.saving.get(challenge.id);
     if (waiting) {
       waiting.push(send);
@@ -1606,11 +1689,67 @@ export class App {
         this.saveNext(saved);
       },
       error: (response: HttpErrorResponse) => {
+        if (this.challengeGone(challenge, response)) {
+          return;
+        }
         this.saveFailed(response, challenge.name, 'could not save the change');
         failed?.();
         this.saveNext(this.challenges()?.find((c) => c.id === challenge.id) ?? challenge);
       },
     });
+  }
+
+  /** Challenges this page knows to be deleted; nothing more is sent for them. */
+  private readonly gone = new Set<number>();
+
+  /**
+   * For a request about one challenge: a 404 means that challenge was deleted elsewhere. A
+   * deleted event answers the same, and the reload after it finds that out.
+   */
+  private challengeGone(challenge: Challenge, response: HttpErrorResponse): boolean {
+    if (response.status !== 404) {
+      return false;
+    }
+    this.dropChallenge(challenge);
+    return true;
+  }
+
+  /** Takes the card away, with everything that could still send something for it. */
+  private dropChallenge({ id, eventId, name }: Challenge): void {
+    // Several requests can fail for the same card; once is enough.
+    if (this.gone.has(id)) {
+      return;
+    }
+    this.gone.add(id);
+    const known = this.challenges()?.find((c) => c.id === id);
+    this.saving.delete(id);
+    this.stopping.delete(id);
+    this.noteSentAt.delete(id);
+    this.forgetUnsaved(id);
+    this.dropDraft(id);
+    if (this.editing()?.id === id) {
+      this.editing.set(null);
+    }
+    if (this.undoBar()?.before?.id === id) {
+      // Not leaveUndoBar: that puts the focus on the card that is about to go.
+      if (document.activeElement?.closest('app-undo-bar')) {
+        this.parkFocus();
+      }
+      this.hideUndoBar();
+    }
+    if (this.selectedEventId() === eventId) {
+      this.leaveCard(id);
+      // An older answer on its way would bring the card back.
+      this.markChanged('board', eventId);
+      this.challenges.update((list) => list?.filter((c) => c.id !== id) ?? null);
+      this.setTimer(id, null);
+      this.reload(eventId, false);
+    }
+    this.warn(`"${known?.name ?? name}" was deleted by a teammate.`);
+  }
+
+  private onPage({ id, eventId }: Challenge): boolean {
+    return this.selectedEventId() === eventId && !!this.challenges()?.some((c) => c.id === id);
   }
 
   /** Puts the answer to a save on the board, and keeps the focus on the card. */
@@ -1979,6 +2118,7 @@ export class App {
 
   /** Takes away everything that belongs to the event that is being left. */
   private clearEvent(): void {
+    this.gone.clear();
     this.challenges.set(null);
     this.capacity.set(null);
     this.progress.set(null);
