@@ -53,6 +53,18 @@ class CapacityServiceTest {
     }
 
     @Test
+    void workThatFitsExactlyIsNotOverloadedByARoundingError() {
+        // 0.1 + 0.2 is a little more than 0.3 as a double.
+        var capacity = CapacityService.calculate(List.of(new Player("Jax", 0.3)), List.of(
+                challenge(STUCK, "Jax", 0.1, 0),
+                challenge(STUCK, "Jax", 0.2, 0)));
+
+        assertThat(capacity.players().getFirst().plannedHours()).isGreaterThan(0.3);
+        assertThat(capacity.players().getFirst().overloaded()).isFalse();
+        assertThat(capacity.team().overloaded()).isFalse();
+    }
+
+    @Test
     void aPlayerIsOverloadedWhenPlannedWorkDoesNotFitInTheHoursLeft() {
         var capacity = CapacityService.calculate(PLAYERS, List.of(
                 challenge(SOLVED, "Jax", 3, 2.5),

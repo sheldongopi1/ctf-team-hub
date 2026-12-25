@@ -164,7 +164,7 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | PUT | `/api/players/{name}` | admin: set `availableHours` (0 to 48) |
 | POST | `/api/players` | admin: add a player: `name` (at most 40 characters, no slashes) and `availableHours`; at most 100 players; 201 |
 | POST | `/api/players/{name}/rename` | admin: give a player another `name`, everywhere it is used; sentences already in the activity log stay as written, and the name of a removed player who is still in the history is refused |
-| DELETE | `/api/players/{name}` | admin: remove a player, except the last one; unfinished challenges become unassigned (in progress goes back to open), timers stop without adding hours, and solves, notes and the log keep the name; returns `unassigned` and `timersStopped` |
+| DELETE | `/api/players/{name}` | admin: remove a player, except the last one; unfinished challenges become unassigned (in progress goes back to open), their timers stop with the time added to the hours (at most 1000), and solves, notes and the log keep the name; returns `unassigned` and `timersStopped` |
 | GET | `/api/state` | admin: the whole state as one JSON object |
 | PUT | `/api/state` | admin: replace the whole state, all or nothing; 204 |
 | GET | `/api/state/status` | whether the state file is set and saving works: `file`, `lastSaved`, `lastError` |
@@ -209,7 +209,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - The check before overwriting a note happens in the page; the API keeps the last write.
 - Undo puts back the old values of what your change touched, so hours a teammate changed in those 15 seconds are overwritten.
 - The API accepts a timer start up to 8 hours in the past, and it cannot tell whether that time was really worked.
-- A timer under 36 seconds adds nothing. Removing a player or deleting a challenge drops the running timer without counting it.
+- A timer under 36 seconds adds nothing. Removing a player counts their running timers, capped at 1000 hours; deleting a challenge or an event drops its running timers.
 - The question about a timer over 8 hours is asked by the page. A solve from a page that does not show the timer yet, or straight through the API, counts all of it.
 - The assistant is rule-based by default and only understands the question types it knows.
 

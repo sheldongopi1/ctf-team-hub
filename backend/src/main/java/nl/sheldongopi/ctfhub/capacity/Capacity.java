@@ -20,9 +20,12 @@ public record Capacity(List<Line> players, Line team) {
     public record Line(String name, double availableHours, double spentHours, double plannedHours,
             double remainingHours, boolean overloaded) {
 
+        /** Hours are doubles, so work that fits exactly must not lose on a rounding error. */
+        public static final double ROUNDING = 1e-9;
+
         static Line of(String name, double available, double spent, double planned) {
             double remaining = available - spent;
-            return new Line(name, available, spent, planned, remaining, planned > remaining);
+            return new Line(name, available, spent, planned, remaining, planned - remaining > ROUNDING);
         }
     }
 }

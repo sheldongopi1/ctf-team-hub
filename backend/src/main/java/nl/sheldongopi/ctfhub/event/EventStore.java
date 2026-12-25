@@ -111,7 +111,9 @@ public class EventStore {
         if (!stateFilePath.isBlank()) {
             StateFile file = new StateFile(Path.of(stateFilePath.strip()), clock);
             // Set only after loading, so that starting up never writes to the file.
-            file.load(this::importState);
+            if (file.load(this::importState)) {
+                file.holds(exportState());
+            }
             stateFile = file;
         }
     }
@@ -452,7 +454,10 @@ public class EventStore {
         }
     }
 
-    /** Called at the end of every successful change, inside the same synchronized step. */
+    /**
+     * Called at the end of every successful change, inside the same synchronized step. Calls that
+     * turn out to change nothing may come here too: the state file skips those.
+     */
     private void changed() {
         if (stateFile != null) {
             stateFile.save(exportState());
@@ -534,7 +539,9 @@ public class EventStore {
         if (stripped.isEmpty()) {
             notes.remove(challengeId);
             noteStamps.remove(challengeId);
-        } else {
+        } else if (!stripped.equals(previous) || !noteStamps.containsKey(challengeId)
+                || !Objects.equals(noteStamps.get(challengeId).author(), author)) {
+            // The same text by the same author keeps its time, so saving it again changes nothing.
             notes.put(challengeId, stripped);
             noteStamps.put(challengeId, new NoteStamp(author, now));
         }
@@ -582,7 +589,8 @@ public class EventStore {
         }
         if (stripped.isEmpty()) {
             pins.remove(eventId);
-        } else {
+        } else if (current == null || !current.text().equals(stripped) || !Objects.equals(current.author(), author)) {
+            // The same message by the same author keeps its time, so pinning it again changes nothing.
             pins.put(eventId, new Pin(stripped, author, clock.instant()));
         }
         changed();
@@ -677,6 +685,12 @@ public class EventStore {
         Challenge updated = save(current, new ChallengeUpdate(solve ? SOLVED : current.status(), current.assignee(),
                 current.hoursSpent(), current.firstBlood()), true);
         return Optional.of(new StoppedTimer(updated, twoDecimals(updated.hoursSpent() - current.hoursSpent())));
+    }
+
+    /** The hours with the time of the timer on top; a timer started by mistake adds nothing. */
+    private static double withTime(double spent, Timer timer, Instant now) {
+        Duration ran = elapsed(timer, now);
+        return ran.compareTo(MIN_COUNTED_TIMER) < 0 ? spent : twoDecimals(spent + hours(ran));
     }
 
     /** Never negative: the clock of the server may have been set back. */
@@ -959,9 +973,10 @@ public class EventStore {
     }
 
     /**
-     * Removes a player from the team. Unfinished challenges become unassigned and running timers
-     * stop without adding hours. Solves, notes and the log keep the name: they are history, and the
-     * board does not allow a solve by nobody.
+     * Removes a player from the team. Unfinished challenges become unassigned, and the timers of
+     * this player stop with their time added to the hours, also on a challenge of somebody else.
+     * Solves, notes and the log keep the name: they are history, and the board does not allow a
+     * solve by nobody.
      *
      * @return what changed, or empty when nobody has this name
      * @throws IllegalArgumentException when it is the only player left
@@ -975,8 +990,17 @@ public class EventStore {
             throw new IllegalArgumentException("The last player cannot be removed. Add or rename a player instead.");
         }
         int running = timers.size();
-        timers.values().removeIf(t -> name.equals(t.player()));
         Instant now = clock.instant();
+        timers.forEach((id, timer) -> {
+            if (name.equals(timer.player())) {
+                Challenge c = challenges.get(id);
+                // Capped instead of refused: an old forgotten timer must not block removing a player.
+                double spent = Math.min(withTime(c.hoursSpent(), timer, now), MAX_HOURS_SPENT);
+                challenges.put(id, c.apply(
+                        new ChallengeUpdate(c.status(), c.assignee(), spent, c.firstBlood()), now));
+            }
+        });
+        timers.values().removeIf(t -> name.equals(t.player()));
         List<Challenge> unfinished = challenges.values().stream()
                 .filter(c -> name.equals(c.assignee()) && c.status() != Status.SOLVED).toList();
         for (Challenge c : unfinished) {
@@ -1023,9 +1047,9 @@ public class EventStore {
         Instant now = clock.instant();
         Timer timer = endsTimer ? timers.get(challengeId) : null;
         ChallengeUpdate update = asked;
-        if (timer != null && elapsed(timer, now).compareTo(MIN_COUNTED_TIMER) >= 0) {
+        if (timer != null) {
             update = new ChallengeUpdate(asked.status(), asked.assignee(),
-                    twoDecimals(asked.hoursSpent() + hours(elapsed(timer, now))), asked.firstBlood());
+                    withTime(asked.hoursSpent(), timer, now), asked.firstBlood());
         }
         // A solve keeps the name of a removed player, so its hours can still be corrected.
         boolean keepsSolver = current.status() == Status.SOLVED && update.status() == Status.SOLVED

@@ -41,6 +41,8 @@ class StateFile {
     // Set when writing could destroy data; stays for the whole run.
     private boolean off;
     private Instant lastSaved;
+    // What the file holds; null until this run has loaded or written it.
+    private HubState onDisk;
     private String lastError;
 
     StateFile(Path file, Clock clock) {
@@ -53,25 +55,34 @@ class StateFile {
     /**
      * Hands the saved state to the loader; does nothing when there is no file yet. A file that is
      * there but cannot be used is left as it is, and nothing is saved in this run.
+     *
+     * @return true when a saved state was loaded
      */
-    void load(Consumer<HubState> loader) {
+    boolean load(Consumer<HubState> loader) {
         if (Files.notExists(file)) {
             LOG.info("No state file yet at {}; starting with the demo data.", file);
             keepOrphanedBackup();
             removeLeftovers();
-            return;
+            return false;
         }
         try {
             loader.accept(mapper.readValue(Files.readAllBytes(file), HubState.class));
             LOG.info("Loaded the state from {}.", file);
             removeLeftovers();
+            return true;
         } catch (IOException | RuntimeException e) {
             switchOff("The state file could not be read at start, so nothing is saved. See the server log.");
             LOG.warn("Cannot use the state file {}, starting with the demo data. "
                     + "Nothing is saved until this file is repaired or removed and the hub is restarted. "
                     + "The version before the last save, if any, is in {}. Reason: {}",
                     file, backup, e.toString());
+            return false;
         }
+    }
+
+    /** Tells what the hub made of the loaded file, so that saving that again is skipped. */
+    void holds(HubState state) {
+        onDisk = state;
     }
 
     /**
@@ -137,9 +148,13 @@ class StateFile {
      * Order: the new state is turned into bytes, the current file is copied to the backup, then the
      * new bytes replace the file. Each of the two is written to a temporary file and moved into
      * place, so a failure at any step leaves the file or the backup (or both) whole.
+     * <p>
+     * A state that is already in the file is not written again: that would make the backup a copy
+     * of the file, and the version before the last change would be gone. After a failed save it is
+     * always written.
      */
     void save(HubState state) {
-        if (off) {
+        if (off || lastError == null && state.equals(onDisk)) {
             return;
         }
         try {
@@ -152,6 +167,7 @@ class StateFile {
             if (lastError != null) {
                 LOG.info("Saving the state to {} works again.", file);
             }
+            onDisk = state;
             lastSaved = clock.instant();
             lastError = null;
         } catch (IOException | RuntimeException e) {

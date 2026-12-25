@@ -25,9 +25,6 @@ import nl.sheldongopi.ctfhub.event.EventStore;
 @Service
 public class PlanService {
 
-    /** Hours are doubles, so a player with exactly enough time must not lose on a rounding error. */
-    private static final double ROUNDING = 1e-9;
-
     private final EventStore store;
     private final CapacityService capacityService;
     private final Clock clock;
@@ -75,7 +72,7 @@ public class PlanService {
                     .thenComparing(line -> left.get(line.name()), Comparator.reverseOrder())
                     .thenComparing(Capacity.Line::name);
             Optional<Capacity.Line> pick = capacity.players().stream()
-                    .filter(line -> left.get(line.name()) >= c.estimateHours() - ROUNDING)
+                    .filter(line -> left.get(line.name()) >= c.estimateHours() - Capacity.Line.ROUNDING)
                     .min(bestPlayerFirst);
             if (pick.isEmpty()) {
                 leftOver.add(new Plan.LeftOver(c.id(), c.name(),
