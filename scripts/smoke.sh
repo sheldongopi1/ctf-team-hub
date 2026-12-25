@@ -6,7 +6,8 @@
 # Safe on a hub that is in use: it makes its own event ("smoke test <time>"), writes only inside
 # that event and deletes it at the end, also after a failed check or Ctrl+C. It never touches
 # another event, never reads or replaces /api/state (only its status) and never changes a player of the
-# team: it adds one of its own ("smoke player <time>") and removes that one again in the same way.
+# team: it adds players of its own ("smoke player <time>", one with " timer" after it) and removes
+# those again in the same way.
 #
 # This is a smoke test and not a contract test: without jq, JSON is read by looking for pieces of
 # text ('"id":123' with sed, the rest with grep), which leans on how the hub writes its JSON.
@@ -30,6 +31,9 @@ EVENT_NAME=
 CREATING=0
 # The address of our own player while there is one, already encoded.
 PLAYER_PATH=
+# The second one, for the timers; and who the next change says it is (empty: nobody).
+PLAYER2_PATH=
+ACTOR=
 
 # ---- requests ----
 
@@ -41,7 +45,8 @@ request() {
     case $1 in
         POST | PUT | PATCH)
             # No 'Expect: 100-continue': with it curl reports the interim 100 for a refused large body.
-            STATUS=$(curl -sS -g -m "${3:-20}" -X "$1" -H 'Content-Type: application/json' -H 'Expect:' --data-binary @- \
+            STATUS=$(curl -sS -g -m "${3:-20}" -X "$1" -H 'Content-Type: application/json' -H 'Expect:' \
+                -H "X-Hub-Player: $ACTOR" --data-binary @- \
                 -o body -D headers -w '%{http_code}' "$2" 2>error) ;;
         *)
             STATUS=$(curl -sS -g -m "${3:-20}" -X "$1" -o body -D headers -w '%{http_code}' "$2" 2>error \
@@ -100,6 +105,21 @@ verdict() {
 # The first "id" in the answer.
 first_id() { tr '\r\n' '  ' <body | sed -n 's/^[^0-9]*"id":\([0-9][0-9]*\).*/\1/p'; }
 
+# The moment this many seconds ago, as the API writes it; GNU date first, then BSD (macOS).
+ago() {
+    at=$(($(date -u +%s) - $1))
+    date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$at" +%Y-%m-%dT%H:%M:%SZ
+}
+
+# own_challenge NAME: another challenge in the smoke event, its id in NEW.
+own_challenge() {
+    post "$E/challenges" "{\"name\":\"$1\",\"category\":\"MISC\",\"points\":100,\"estimateHours\":1}"
+    NEW=
+    [ "$STATUS" != 201 ] || NEW=$(first_id)
+    expect "POST challenges adds \"$1\"" 201 "\"name\":\"$1\""
+    [ -n "$NEW" ] || stop "without that challenge the rest cannot run."
+}
+
 # The flat JSON object with this id, on one line.
 object() { tr '{' '\n' <body | grep -F "\"id\":$1,"; }
 
@@ -123,6 +143,14 @@ cleanup() {
                 printf 'WARNING: could not remove "%s" (status %s); remove it in admin mode.\n' "$path" "$STATUS"
             fi
         done
+    fi
+    if [ -n "$PLAYER2_PATH" ]; then
+        delete "$PLAYER2_PATH"
+        if [ "$STATUS" = 200 ]; then
+            printf 'cleaned up: the second smoke player removed\n'
+        elif [ "$STATUS" != 404 ]; then
+            printf 'WARNING: could not remove "%s" (status %s); remove it in admin mode.\n' "$PLAYER2_PATH" "$STATUS"
+        fi
     fi
     if [ -n "$EVENT_ID" ]; then
         delete "/api/events/$EVENT_ID"
@@ -241,6 +269,30 @@ patch "$E" "{\"end\":\"${today}T22:00:00Z\"}"
 expect "PATCH event changes the end and leaves the rest" 200 \
     "\"name\":\"$EVENT_NAME\"" "\"start\":\"${today}T00:00:00Z\"" "\"end\":\"${today}T22:00:00Z\""
 
+# The event is our own, so a new name and a refused end harm nobody.
+patch "$E" "{\"name\":\"$EVENT_NAME renamed\"}"
+expect "PATCH event renames and keeps start and end" 200 \
+    "\"name\":\"$EVENT_NAME renamed\"" "\"start\":\"${today}T00:00:00Z\"" "\"end\":\"${today}T22:00:00Z\""
+patch "$E" '{"end":"2000-01-01T00:00:00Z"}'
+expect "PATCH event refuses an end before the start" 400 '"detail":"The end must be after the start."'
+
+own_challenge "smoke patch"
+P=/api/challenges/$NEW
+patch "$P" "{\"assignee\":\"$PLAYER\"}"
+expect "PATCH assigning an open challenge starts it" 200 \
+    '"status":"IN_PROGRESS"' "\"assignee\":\"$PLAYER\"" '"hoursSpent":0.0,'
+patch "$P" '{"hoursSpent":1.25}'
+expect "PATCH hours keeps the assignee set before" 200 \
+    '"status":"IN_PROGRESS"' "\"assignee\":\"$PLAYER\"" '"hoursSpent":1.25,'
+patch "$P" '{"status":"STUCK"}'
+expect "PATCH status keeps the hours set before" 200 \
+    '"status":"STUCK"' "\"assignee\":\"$PLAYER\"" '"hoursSpent":1.25,'
+patch "$P" '{"points":175}'
+expect "PATCH points keeps the board fields" 200 \
+    '"points":175,' '"status":"STUCK"' "\"assignee\":\"$PLAYER\"" '"hoursSpent":1.25,'
+patch "$P" '{"colour":"red"}'
+expect "PATCH refuses an unknown field" 400 'Unknown field \"colour\".'
+
 put "$C/timer" "{\"startedAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}"
 delete "$C/timer?count=true"
 # Seconds are too short to count, so the hours stay as they were.
@@ -265,6 +317,80 @@ get /api/players
 player_gone() { [ "$STATUS" = 200 ] && ! has "smoke player $STAMP"; }
 verdict "the smoke player is gone" player_gone
 
+# ---- counting timers ----
+
+own_challenge "smoke timer"
+TIMED=$NEW
+T=/api/challenges/$TIMED
+patch "$T" "{\"assignee\":\"$PLAYER\"}"
+
+# A few seconds extra, so a small difference between the two clocks cannot make it less than 30 minutes.
+# The hours are rounded to two decimals, so they do not show.
+half_hour() {
+    started=$(ago 1805)
+    put "$T/timer" "{\"player\":\"$PLAYER\",\"startedAt\":\"$started\"}"
+    # A start the hub does not accept becomes "now", so look.
+    expect "$1" 200 "\"startedAt\":\"$started\""
+}
+
+half_hour "PUT timer starts 30 minutes back"
+delete "$T/timer?count=true"
+expect "counting the timer adds half an hour" 200 '"hoursSpent":0.5,' '"added":0.5'
+delete "$T/timer?count=true"
+expect "counting it again adds nothing" 200 '"hoursSpent":0.5,' '"added":0.0'
+
+half_hour "PUT timer starts another one"
+delete "$T/timer?count=true&maxHours=0.25"
+expect "a timer over maxHours is refused with its hours" 409 '"elapsedHours":0.5'
+get "$E/timers"
+expect "the refused timer keeps running" 200 "\"$TIMED\":{"
+delete "$T/timer?count=true&solve=true"
+expect "counting with solve leaves the challenge solved" 200 \
+    '"status":"SOLVED"' '"hoursSpent":1.0,' '"added":0.5'
+
+# ---- who did it, and removing a player with a running timer ----
+
+PLAYER2="smoke player $STAMP timer"
+PLAYER2_PATH="/api/players/smoke%20player%20$STAMP%20timer"
+post /api/players "{\"name\":\"$PLAYER2\",\"availableHours\":1}"
+expect "POST players adds a second player" 201 "\"name\":\"$PLAYER2\""
+
+own_challenge "smoke leaver"
+LEFT=$NEW
+L=/api/challenges/$LEFT
+# The header is percent-encoded. The assignee is somebody else, so the name can only come from it.
+ACTOR="smoke%20player%20$STAMP%20timer"
+patch "$L" "{\"assignee\":\"$PLAYER\"}"
+ACTOR=
+get "$L/activity"
+actor_named() {
+    [ "$STATUS" = 200 ] && tr '{' '\n' <body | grep -F "\"challengeId\":$LEFT," | grep -F -q "\"actor\":\"$PLAYER2\""
+}
+verdict "the activity log names the X-Hub-Player as actor" actor_named
+only_its_own() {
+    [ "$STATUS" = 200 ] && has "\"challengeId\":$LEFT," \
+        && ! tr '{' '\n' <body | grep -F '"challengeId":' | grep -v -F -q "\"challengeId\":$LEFT,"
+}
+verdict "challenge activity has only its own entries" only_its_own
+
+patch "$L" "{\"assignee\":\"$PLAYER2\"}"
+started=$(ago 3605)
+put "$L/timer" "{\"player\":\"$PLAYER2\",\"startedAt\":\"$started\"}"
+expect "PUT timer starts 60 minutes back" 200 "\"startedAt\":\"$started\""
+delete "$PLAYER2_PATH"
+if expect "removing that player frees the challenge and stops the timer" 200 '"unassigned":1' '"timersStopped":1'; then
+    PLAYER2_PATH=
+fi
+get "$E/challenges"
+line=$(object "$LEFT")
+left_behind() {
+    [ "$STATUS" = 200 ] || return 1
+    for text in '"status":"OPEN"' '"assignee":null' '"hoursSpent":1.0,'; do
+        printf '%s' "$line" | grep -F -q -- "$text" || return 1
+    done
+}
+verdict "the freed challenge is open with the hour counted" left_behind
+
 # ---- note and pin ----
 
 put "$C/notes" '{"text":"smoke note"}'
@@ -287,6 +413,10 @@ get "$E/pin"
 expect "GET pin shows it" 200 '"text":"smoke pin"'
 put "$E/pin" '{"text":"smoke unseen","expected":"2000-01-01T00:00:00Z"}'
 expect "PUT pin does not overwrite a newer pin unseen" 409 '"pin":{' '"text":"smoke pin"'
+get "$E/pin"
+seen=$(sed -n 's/.*"updatedAt":"\([^"]*\)".*/\1/p' body)
+put "$E/pin" "{\"text\":\"smoke seen\",\"expected\":\"$seen\"}"
+expect "PUT pin with the right expected replaces it" 200 '"text":"smoke seen"'
 put "$E/pin" '{"text":""}'
 expect "PUT pin with a blank text removes it" 204
 get "$E/pin"
