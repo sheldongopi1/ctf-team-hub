@@ -50,7 +50,13 @@ public record ChallengePatch(Status status, boolean setsAssignee, String assigne
         check(link.isMissingNode() || link.isNull() || link.isString(), DETAILS, "link");
         JsonNode flag = body.path("flag");
         check(flag.isMissingNode() || flag.isNull()
-                || flag.isString() && flag.stringValue().strip().length() <= Challenge.MAX_FLAG_LENGTH, BOARD, "flag");
+                || flag.isString() && Challenge.trimFlag(flag.stringValue()).length() <= Challenge.MAX_FLAG_LENGTH,
+                BOARD, "flag");
+        // The page's field drops a line break, Copy keeps it and the write-up makes it a space. Only asked
+        // here, not of a loaded or imported file: a hub must always be able to load its own file.
+        if (flag.isString() && Challenge.trimFlag(flag.stringValue()).chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("A flag must be one line of text.");
+        }
         return new ChallengePatch(choice(body, Status.class, BOARD, "status"), body.has("assignee"),
                 assignee.isString() ? assignee.stringValue() : null, hoursSpent, addHours,
                 firstBlood.isBoolean() ? firstBlood.booleanValue() : null,

@@ -68,6 +68,39 @@ class ChallengeFlagTest {
     }
 
     @Test
+    void refusesAControlCharacterInsideAndChangesNothing() {
+        save(store, FLAG);
+        int before = log(store).size();
+
+        for (String control : new String[] { "\n", "\r", "\t", "\u0085" }) {
+            assertThatThrownBy(() -> save(store, "BIG{a" + control + "b}"))
+                    .hasMessage("A flag must be one line of text.");
+        }
+
+        assertThat(store.challenges(LIVE_EVENT_ID).get(4).flag()).isEqualTo(FLAG);
+        assertThat(log(store)).hasSize(before);
+    }
+
+    @Test
+    void trimsLikeThePageDoes() {
+        assertThat(save(store, "\u00A0\uFEFF\u3000" + FLAG + "\u00A0\r\n").flag()).isEqualTo(FLAG);
+        assertThat(save(store, "\u00A0\u00A0").flag()).isNull();
+        assertThat(save(store, "\u00A0" + "x".repeat(200) + "\u00A0").flag()).hasSize(200);
+    }
+
+    @Test
+    void anImportKeepsALineBreakAndDropsABlankFlag() {
+        String json = JSON.writeValueAsString(store.exportState())
+                .replaceFirst("\"flag\":null", "\"flag\":\"BIG{a\\\\nb}\"")
+                .replaceFirst("\"flag\":null", "\"flag\":\"\u00A0\"");
+
+        store.importState(JSON.readValue(json, HubState.class));
+
+        assertThat(store.exportState().challenges()).extracting(Challenge::flag)
+                .startsWith("BIG{a\nb}", null);
+    }
+
+    @Test
     void theLogSaysThatItChangedButNeverTheFlag() {
         int before = log(store).size();
 

@@ -26,9 +26,30 @@ public record Challenge(long id, long eventId, String name, Category category, i
     // A blank value in a hand-edited state file means no link or no flag.
     public Challenge {
         link = link == null || link.isBlank() ? null : link;
-        flag = flag == null || flag.isBlank() ? null : flag.strip();
+        flag = flag == null || trimFlag(flag).isEmpty() ? null : trimFlag(flag);
         // Turns -0.0 into 0. A saved -0.0 counts as negative when the state file is loaded again.
         hoursSpent += 0.0;
+    }
+
+    /**
+     * Trims a flag the way JavaScript's {@code trim()} does. The page uses that, and {@code strip()} keeps
+     * non-breaking spaces: the card would show a flag that the write-up leaves out.
+     */
+    static String trimFlag(String flag) {
+        int start = 0;
+        int end = flag.length();
+        while (start < end && isPageSpace(flag.charAt(start))) {
+            start++;
+        }
+        while (end > start && isPageSpace(flag.charAt(end - 1))) {
+            end--;
+        }
+        return flag.substring(start, end);
+    }
+
+    /** White space and line terminators as ECMAScript lists them; all of them are a single char. */
+    private static boolean isPageSpace(char c) {
+        return Character.getType(c) == Character.SPACE_SEPARATOR || "\t\n\u000B\f\r\u2028\u2029\uFEFF".indexOf(c) >= 0;
     }
 
     /** A challenge without a flag. */

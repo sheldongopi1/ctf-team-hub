@@ -48,4 +48,12 @@ class ChallengeFlagApiTest {
                 .andExpect(jsonPath("$[0].text").value("Maya removed the flag from Baby RSA"))
                 .andExpect(jsonPath("$[?(@.kind=='FLAG_SAVED')].text").value("Maya saved the flag for Baby RSA"));
     }
+
+    // Challenge 6, so the log of challenge 5 above stays as that test expects.
+    @Test
+    void aLineBreakInAFlagIsABadRequest() throws Exception {
+        send(patch("/api/challenges/6"), "{\"flag\":\"BIG{a\\nb}\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("A flag must be one line of text."));
+    }
 }
