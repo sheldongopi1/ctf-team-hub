@@ -1,5 +1,5 @@
 <!-- No live regions on purpose: nothing here should be read out every ten seconds. -->
-<main>
+<main [style.font-size.px]="fontSize()">
   @if (board(); as board) {
     <header>
       <h1>{{ board.event.name }}</h1>
@@ -13,14 +13,15 @@
 
     @if (board.pin; as pin) {
       <p class="pin">
-        <strong>Pinned:</strong>{{ ' ' }} <span class="pin-text">{{ pin.text }}</span
-        >{{ ' ' }}
-        <span class="muted">{{ pinByline() }}</span>
+        <span class="pin-body"
+          ><strong>Pinned:</strong>{{ ' ' }} <span class="pin-text">{{ pin.text }}</span
+          >{{ ' ' }} <span class="muted">{{ pinByline() }}</span></span
+        >
       </p>
     }
 
     @if (board.challenges.length === 0) {
-      <p class="muted">No challenges yet. An admin can add them in the Admin panel.</p>
+      <p class="muted empty">No challenges yet. An admin can add them in the Admin panel.</p>
     } @else {
       <div class="columns">
         @for (column of columns(); track column.status) {
@@ -38,6 +39,9 @@
                     {{ challenge.points }} pts · {{ challenge.assignee ?? 'nobody yet' }}
                   </span>
                 </li>
+              }
+              @for (entry of column.tally; track entry.category) {
+                <li class="tally">{{ entry.category }} {{ entry.count }}</li>
               }
             </ul>
             @if (column.more > 0) {

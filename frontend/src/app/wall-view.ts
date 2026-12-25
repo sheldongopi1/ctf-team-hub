@@ -16,6 +16,29 @@ const TIMEOUT_MS = 30_000;
 const SOLVED_SHOWN = 5;
 /** More running timers are only counted, for the same reason. */
 const WORKING_SHOWN = 6;
+/** On a bigger board, open challenges that do not fit are summed up per category. */
+const BIG_BOARD = 30;
+
+/*
+ * The wall cannot be scrolled and CSS cannot count what it clips, so the number of cards is
+ * worked out here. All heights are in em and follow wall-view.css: change them together.
+ */
+const CARD_EM = 2.5;
+/** Header, bottom row, footer, gaps, and a column's padding, heading and "more" line. */
+const FIXED_EM = 24.3;
+const PIN_EM = 4.7;
+
+/** One size for the whole wall, from the screen. */
+export function wallFontSize(width: number, height: number): number {
+  return Math.min(48, Math.max(16, Math.min(0.0135 * width, 0.023 * height)));
+}
+
+export function cardsPerColumn(width: number, height: number, pinned: boolean): number {
+  const room = height / wallFontSize(width, height) - FIXED_EM - (pinned ? PIN_EM : 0);
+  return Math.max(1, Math.floor(room / CARD_EM));
+}
+
+const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
 
 /** Everything on screen, replaced as a whole so the parts never disagree. */
 interface Snapshot {
@@ -27,6 +50,17 @@ interface Snapshot {
   /** null when they could not be loaded. */
   timers: Record<number, Timer> | null;
   at: Date;
+}
+
+/** Open challenges per category, the most first. */
+function tally(challenges: Challenge[]): { category: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const { category } of challenges) {
+    counts.set(category, (counts.get(category) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([category, count]) => ({ category, count }))
+    .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
 }
 
 /** A read-only view for a screen on the wall: large, nothing to click, refreshes by itself. */
@@ -55,18 +89,37 @@ export class WallView {
     return board ? timeLeft(board.event, this.now()) : '';
   });
 
-  protected readonly columns = computed(() =>
-    STATUSES.map(({ status, title }) => {
-      const all = (this.board()?.challenges ?? []).filter((c) => c.status === status);
-      const shown =
-        status === 'SOLVED'
-          ? [...all]
-              .sort((a, b) => (b.solvedAt ?? '').localeCompare(a.solvedAt ?? ''))
-              .slice(0, SOLVED_SHOWN)
-          : all;
-      return { status, title, count: all.length, shown, more: all.length - shown.length };
-    }),
-  );
+  private readonly viewport = signal(viewport());
+  protected readonly fontSize = computed(() => {
+    const { width, height } = this.viewport();
+    return wallFontSize(width, height);
+  });
+
+  protected readonly columns = computed(() => {
+    const { challenges = [], timers, pin } = this.board() ?? {};
+    const { width, height } = this.viewport();
+    const fit = cardsPerColumn(width, height, !!pin);
+    // What the room cares about first; equal cards keep the order of the server.
+    const running = (c: Challenge) => (timers?.[c.id] ? 1 : 0);
+    const byPoints = (a: Challenge, b: Challenge) => b.points - a.points;
+    return STATUSES.map(({ status, title }) => {
+      const all = challenges
+        .filter((c) => c.status === status)
+        .sort(
+          status === 'SOLVED'
+            ? (a, b) => (b.solvedAt ?? '').localeCompare(a.solvedAt ?? '')
+            : status === 'OPEN'
+              ? byPoints
+              : (a, b) => running(b) - running(a) || byPoints(a, b),
+        );
+      const count = all.length;
+      if (status === 'OPEN' && challenges.length > BIG_BOARD && count > fit) {
+        return { status, title, count, shown: [], more: 0, tally: tally(all) };
+      }
+      const shown = all.slice(0, status === 'SOLVED' ? Math.min(SOLVED_SHOWN, fit) : fit);
+      return { status, title, count, shown, more: count - shown.length, tally: [] };
+    });
+  });
 
   /** Running timers, longest first. */
   protected readonly working = computed(() => {
@@ -114,7 +167,10 @@ export class WallView {
         this.load();
       }
     }, REFRESH_MS);
+    const resize = () => this.viewport.set(viewport());
+    window.addEventListener('resize', resize);
     inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('resize', resize);
       clearInterval(timer);
       this.request?.unsubscribe();
     });

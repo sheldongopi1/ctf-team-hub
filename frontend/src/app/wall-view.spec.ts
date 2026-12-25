@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Activity, Challenge, CtfEvent, Game, Pin, Timer } from './hub.service';
-import { WallView } from './wall-view';
+import { WallView, cardsPerColumn, wallFontSize } from './wall-view';
 
 const HOUR = 3_600_000;
 const iso = (hoursFromNow: number) => new Date(Date.now() + hoursFromNow * HOUR).toISOString();
@@ -135,6 +135,7 @@ describe('WallView', () => {
     http.verify();
     fixture.destroy();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     history.replaceState(null, '', '/');
   });
 
@@ -328,5 +329,130 @@ describe('WallView', () => {
     expect(root.querySelector('.columns')).toBeNull();
     expect(root.querySelector('.score')).toBeNull();
     expect(text('.top p')).toBe('No players yet.');
+  });
+
+  const screen = (width: number, height: number) => {
+    vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+  };
+
+  const names = (status: string) =>
+    [...root.querySelectorAll(`[data-status="${status}"] .name`)].map((el) => el.textContent);
+
+  /** Challenges numbered from `from`, worth more the higher the number. */
+  const many = (count: number, extra: Partial<Challenge> = {}, from = 1) =>
+    Array.from({ length: count }, (_, i) =>
+      challenge(from + i, `C${from + i}`, { points: from + i, ...extra }),
+    );
+
+  it('fits as many cards as the screen is high, fewer with a pinned message', () => {
+    for (const [width, height] of [
+      [1280, 720],
+      [1920, 1080],
+    ]) {
+      expect(cardsPerColumn(width, height, true)).toBe(5);
+      expect(cardsPerColumn(width, height, false)).toBe(7);
+    }
+    // The font stops growing at 48px, so 4K has room for one more.
+    expect(cardsPerColumn(3840, 2160, true)).toBe(6);
+    expect(cardsPerColumn(3840, 2160, false)).toBe(8);
+    expect(cardsPerColumn(1280, 300, true)).toBe(1);
+  });
+
+  it('sizes the text from the screen, within limits', () => {
+    expect(wallFontSize(640, 360)).toBe(16);
+    expect(wallFontSize(1920, 1080)).toBeCloseTo(24.84);
+    expect(wallFontSize(3840, 2160)).toBe(48);
+  });
+
+  it('cuts a full column off with the number left out, keeping the real total', async () => {
+    screen(1280, 720);
+    await open();
+    await answer(2, events(), many(12, { status: 'STUCK' }));
+
+    expect(text('[data-status="STUCK"] h2')).toBe('Stuck (12)');
+    expect(names('STUCK')).toEqual(['C12', 'C11', 'C10', 'C9', 'C8']);
+    expect(text('[data-status="STUCK"] p')).toBe('+ 7 more');
+  });
+
+  it('shows a column that fits in full, without a more line', async () => {
+    screen(1280, 720);
+    await open();
+    await answer(2, events(), many(5, { status: 'IN_PROGRESS' }));
+
+    expect(names('IN_PROGRESS').length).toBe(5);
+    expect(root.querySelector('[data-status="IN_PROGRESS"] p')).toBeNull();
+  });
+
+  it('puts running timers first in progress and stuck, then the most points', async () => {
+    await open();
+    const items = [
+      ...many(3, { status: 'IN_PROGRESS' }),
+      ...many(3, { status: 'STUCK' }, 4),
+      ...many(3, {}, 7),
+    ];
+    await answer(2, events(), items, { 1: running(5), 4: running(5), 7: running(5) });
+
+    expect(names('IN_PROGRESS')).toEqual(['C1', 'C3', 'C2']);
+    expect(names('STUCK')).toEqual(['C4', 'C6', 'C5']);
+    // A timer does not move an open card.
+    expect(names('OPEN')).toEqual(['C9', 'C8', 'C7']);
+  });
+
+  it('sums up the open challenges per category on a big board', async () => {
+    screen(1280, 720);
+    await open();
+    const items = [
+      ...many(4, { category: 'CRYPTO' }),
+      ...many(6, { category: 'WEB' }, 5),
+      ...many(21, { status: 'SOLVED' }, 11),
+    ];
+    await answer(2, events(), items);
+
+    expect(text('[data-status="OPEN"] h2')).toBe('Open (10)');
+    expect([...root.querySelectorAll('.tally')].map((li) => li.textContent)).toEqual([
+      'WEB 6',
+      'CRYPTO 4',
+    ]);
+    expect(names('OPEN')).toEqual([]);
+    expect(root.querySelector('[data-status="OPEN"] p')).toBeNull();
+  });
+
+  it('keeps the open cards on a big board when they all fit', async () => {
+    screen(1280, 720);
+    await open();
+    await answer(2, events(), [...many(3), ...many(30, { status: 'SOLVED' }, 4)]);
+
+    expect(names('OPEN')).toEqual(['C3', 'C2', 'C1']);
+    expect(root.querySelector('.tally')).toBeNull();
+  });
+
+  it('counts again when the screen changes size', async () => {
+    screen(1280, 720);
+    await open();
+    await answer(2, events(), many(12));
+    expect(names('OPEN').length).toBe(5);
+
+    screen(3840, 2160);
+    window.dispatchEvent(new Event('resize'));
+    await fixture.whenStable();
+
+    expect(names('OPEN').length).toBe(6);
+    expect(text('[data-status="OPEN"] p')).toBe('+ 6 more');
+    expect(root.querySelector('main')!.style.fontSize).toBe('48px');
+  });
+
+  it('stops listening for resizes when it goes away', async () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    await open();
+    await answer();
+    const listener = add.mock.calls.find(([type]) => type === 'resize')![1];
+
+    fixture.destroy();
+
+    expect(remove).toHaveBeenCalledWith('resize', listener);
+    add.mockRestore();
+    remove.mockRestore();
   });
 });

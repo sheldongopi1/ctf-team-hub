@@ -102,7 +102,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - Suggested plan: who could take which open challenge, and what nobody has time for.
 - Capacity per player, a burn-up chart with a forecast, a leaderboard with XP, levels and badges, and an activity feed that marks what is new since your last visit in this browser.
 - After an event ends: a summary per category and per player, estimates against reality, a Markdown download and a write-up starter with a section per solved challenge and its note.
-- A read-only wall view for a second screen at `?view=wall` (add `&event=<id>` for one event): score, countdown, the four columns, the latest changes, who is working now (running timers) and the top three.
+- A read-only wall view for a second screen at `?view=wall` (add `&event=<id>` for one event): score, countdown, the four columns, the latest changes, who is working now (running timers) and the top three. It always fits one screen: a full column ends in "+ N more", and on a board of more than 30 challenges the open ones that do not fit are counted per category.
 
 **Admin mode** (a switch at the top of the page)
 - Add, edit and delete challenges, also up to 50 at once, one `name, category, points, estimate hours, link` per line (the link is optional).
