@@ -167,10 +167,27 @@ export class AdminPanel {
   // Two plain values, so a refresh that brings the same message leaves a half-typed one alone.
   private readonly eventId = computed(() => this.event()?.id);
   private readonly pinnedText = computed(() => this.pin()?.text ?? '');
-  protected readonly pinDraft = linkedSignal(() => {
-    this.eventId();
-    return this.pinnedText();
+  /** The teammate's message that refused a save here; it does not replace what was typed. */
+  private readonly refusedBy = signal<Pin | null>(null);
+  protected readonly pinDraft = linkedSignal<{ eventId?: number; text: string }, string>({
+    source: () => ({ eventId: this.eventId(), text: this.pinnedText() }),
+    computation: ({ eventId, text }, before) => {
+      const kept = untracked(() => this.pin() !== null && this.pin() === this.refusedBy());
+      return before && kept && before.source.eventId === eventId ? before.value : text;
+    },
   });
+
+  /**
+   * Another message was pinned while this one was typed. The page shows that one from now on, and
+   * the text stays in the field for a second try.
+   */
+  keepPinDraft(current: Pin, sent: string): void {
+    this.refusedBy.set(current);
+    // A refresh can have brought the message, and put it in the field, before the refusal came.
+    if (this.pinDraft() === current.text) {
+      this.pinDraft.set(sent);
+    }
+  }
 
   protected onPinSubmit(event: Event): void {
     event.preventDefault();

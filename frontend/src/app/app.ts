@@ -55,6 +55,8 @@ import {
   Progress,
   Status,
   Timer,
+  changedDetails,
+  changedEvent,
 } from './hub.service';
 import { LeaderboardPanel } from './leaderboard-panel';
 import { MyWorkPanel } from './my-work-panel';
@@ -689,7 +691,7 @@ export class App {
     }
     const editing = this.editing();
     const request = editing
-      ? this.hub.updateDetails(editing.id, details)
+      ? this.hub.patchChallenge(editing.id, this.editOf(editing, details))
       : this.hub.createChallenge(eventId, details);
     this.error.set('');
     request.subscribe({
@@ -711,6 +713,18 @@ export class App {
         }
       },
     });
+  }
+
+  /**
+   * `editing` is the challenge as the form was filled with it, so what differs was typed here. A
+   * save without a change is still sent, as the name on the board now: that is the newest known.
+   */
+  private editOf(editing: Challenge, details: ChallengeDetails): Partial<ChallengeDetails> {
+    const change = changedDetails(editing, details);
+    if (Object.keys(change).length > 0) {
+      return change;
+    }
+    return { name: (this.challenges()?.find((c) => c.id === editing.id) ?? editing).name };
   }
 
   private addingChallenges = false;
@@ -1167,12 +1181,19 @@ export class App {
 
   /** Saves a new name or new dates for the event on screen. */
   protected saveEvent(details: EventDetails): void {
-    const eventId = this.selectedEventId();
-    if (eventId === null) {
+    const event = this.selectedEvent();
+    if (!event) {
       return;
     }
+    const eventId = event.id;
     this.error.set('');
-    this.changeEvents(this.hub.updateEvent(eventId, details)).subscribe({
+    // The form follows the event on screen, so what differs from it was typed here.
+    const change = changedEvent(event, details);
+    if (Object.keys(change).length === 0) {
+      this.announcement.set('Nothing to save: the event was not changed.');
+      return;
+    }
+    this.changeEvents(this.hub.patchEvent(eventId, change)).subscribe({
       next: (saved) => {
         this.events.update((events) => events.map((e) => (e.id === saved.id ? saved : e)));
         this.announcement.set(`${saved.name} saved.`);
@@ -1958,6 +1979,9 @@ export class App {
     }
   }
 
+  /** The notice about a refused pin, so the save that settles it can take it away. */
+  private pinNotice = '';
+
   /** A blank text removes the pinned message. */
   protected savePin(text: string): void {
     const eventId = this.selectedEventId();
@@ -1965,17 +1989,44 @@ export class App {
       return;
     }
     this.error.set('');
-    this.hub.setPin(eventId, text, this.me() || undefined).subscribe({
+    const seen = this.pin();
+    const expected = seen === undefined ? undefined : (seen?.updatedAt ?? null);
+    this.hub.setPin(eventId, text, this.me() || undefined, expected).subscribe({
       next: (pin) => {
         if (this.selectedEventId() === eventId) {
           this.markChanged('pin', eventId);
           this.pin.set(pin);
           this.announcement.set(pin ? 'Message pinned.' : 'Pin removed.');
+          if (this.notice() === this.pinNotice) {
+            this.notice.set('');
+          }
         }
       },
-      error: (response: HttpErrorResponse) =>
-        this.saveFailed(response, 'Could not save the pinned message', 'the server refused it'),
+      error: (response: HttpErrorResponse) => {
+        const current: Pin | undefined = response.status === 409 ? response.error?.pin : undefined;
+        if (current && this.selectedEventId() === eventId) {
+          this.pinRefused(current, text);
+        } else {
+          this.saveFailed(response, 'Could not save the pinned message', 'the server refused it');
+        }
+      },
     });
+  }
+
+  /** Somebody pinned another message than the one on this page: show it, and let the user decide. */
+  private pinRefused(current: Pin, text: string): void {
+    const eventId = this.selectedEventId();
+    if (text) {
+      this.adminPanel()?.keepPinDraft(current, text);
+    }
+    this.markChanged('pin', eventId);
+    this.pin.set(current);
+    const who = current.author ?? 'Somebody';
+    this.pinNotice = text
+      ? `${who} pinned something else while you were typing. ` +
+        'Your text is still in the field: save again to replace it.'
+      : `${who} pinned something else, so nothing was removed. Remove again to take that away.`;
+    this.warn(this.pinNotice);
   }
 
   /** Asks for the numbers of one panel; also what its "Try again" does. */

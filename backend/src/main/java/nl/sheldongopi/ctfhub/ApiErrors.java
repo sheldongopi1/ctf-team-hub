@@ -18,6 +18,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import nl.sheldongopi.ctfhub.event.PinChangedException;
 import nl.sheldongopi.ctfhub.event.TimerTooLongException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.exc.StreamReadException;
@@ -53,6 +54,7 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
             Map.entry("playerName.name", PLAYER_NAME),
             Map.entry("noteText.text", "A note must be text of at most 2000 characters."),
             Map.entry("pinText.text", "A pinned message must be text of at most 280 characters."),
+            Map.entry("pinText.expected", "Expected must be the time of the pinned message you last saw."),
             Map.entry("question.question", "Ask a question of at most 500 characters."),
             Map.entry("question.asker", "Pick a player of the team as \"I am\", or leave it empty."),
             // Only a loaded file can bring these in.
@@ -97,6 +99,14 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
     public ProblemDetail timerTooLong(TimerTooLongException e) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
         problem.setProperty("elapsedHours", e.elapsedHours());
+        return problem;
+    }
+
+    /** The body carries the message that is there now, so the page can show it. */
+    @ExceptionHandler(PinChangedException.class)
+    public ProblemDetail pinChanged(PinChangedException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problem.setProperty("pin", e.current());
         return problem;
     }
 

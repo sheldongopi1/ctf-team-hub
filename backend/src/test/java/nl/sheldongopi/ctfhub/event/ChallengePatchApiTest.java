@@ -54,7 +54,7 @@ class ChallengePatchApiTest {
     void refusalsSayWhy() throws Exception {
         refused(10, "{\"status\":\"IN_PROGRESS\"}", 400, "Pick an assignee before setting this status");
         refused(10, "{}", 400, "Send at least one field to change.");
-        refused(10, "{\"points\":5}", 400, "Unknown field \"points\".");
+        refused(10, "{\"solvedAt\":5}", 400, "Unknown field \"solvedAt\".");
         refused(10, "", 400, "The request has no body.");
         refused(10, "{", 400, "The request body is not valid JSON.");
         refused(999, "{\"status\":\"STUCK\"}", 404, "Challenge 999 does not exist.");

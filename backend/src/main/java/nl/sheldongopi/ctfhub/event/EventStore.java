@@ -551,20 +551,35 @@ public class EventStore {
         return Optional.ofNullable(pins.get(eventId));
     }
 
+    /** Pins a message whatever is there now. */
+    public Optional<Pin> setPin(long eventId, String text, String author) {
+        return setPin(eventId, new PinText(text, author));
+    }
+
     /**
      * Pins a message on an event, replacing the one there was; a blank text removes it. Not in
      * the activity log, because every entry there is about a challenge.
      *
-     * @param author a player name, or null when nobody is picked
+     * @param pin its author is a player name, or null when nobody is picked
      * @return the pinned message, or empty when there is none now or the event does not exist
-     * @throws IllegalArgumentException when the author is not a player
+     * @throws IllegalArgumentException when the author is not a player or the expected time is no time
+     * @throws PinChangedException when another message is there than the sender expected
      */
-    public synchronized Optional<Pin> setPin(long eventId, String text, String author) {
+    public synchronized Optional<Pin> setPin(long eventId, PinText pin) {
         if (event(eventId).isEmpty()) {
             return Optional.empty();
         }
+        String author = pin.author();
         checkPlayer(author, players);
-        String stripped = text.strip();
+        String stripped = pin.text();
+        Pin current = pins.get(eventId);
+        if (pin.expected() != null) {
+            Instant seen = pin.expectedTime();
+            // Nothing is lost when the message is gone or says the same, such as after a double click.
+            if (current != null && !current.text().equals(stripped) && !Objects.equals(current.updatedAt(), seen)) {
+                throw new PinChangedException(current);
+            }
+        }
         if (stripped.isEmpty()) {
             pins.remove(eventId);
         } else {
@@ -720,6 +735,21 @@ public class EventStore {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Changes only the given fields. Reading the stored event and saving the result is one step,
+     * so two changes to different fields both survive.
+     *
+     * @return the changed event, or empty when the event does not exist
+     * @throws IllegalArgumentException when the result breaks a rule for events
+     */
+    public synchronized Optional<CtfEvent> patchEvent(long eventId, EventPatch patch) {
+        return event(eventId).flatMap(current -> {
+            EventDetails details = patch.on(current);
+            checkFields("eventDetails", details);
+            return editEvent(eventId, details);
+        });
     }
 
     /**
@@ -1017,11 +1047,22 @@ public class EventStore {
      * step, so two changes to different fields both survive.
      *
      * @return the updated challenge, or empty when the id does not exist
-     * @throws IllegalArgumentException when the result breaks a board rule
+     * @throws IllegalArgumentException when the result breaks a board rule or a limit of the details
      */
     public synchronized Optional<Challenge> patch(long challengeId, ChallengePatch patch) {
         Challenge current = challenges.get(challengeId);
-        return current == null ? Optional.empty() : update(challengeId, patch.on(current));
+        if (current == null) {
+            return Optional.empty();
+        }
+        ChallengeDetails details = patch.detailsOn(current);
+        if (patch.changesDetails()) {
+            // Before the board part is saved, so a refusal of either part changes nothing.
+            checkFields("challengeDetails", details);
+        }
+        if (patch.changesBoard()) {
+            update(challengeId, patch.on(current));
+        }
+        return patch.changesDetails() ? edit(challengeId, details) : Optional.of(challenges.get(challengeId));
     }
 
     /** Works out what an update meant for the team; a change of only the hours is not news. */

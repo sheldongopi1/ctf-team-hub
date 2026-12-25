@@ -133,7 +133,7 @@ public class EventController {
     @PutMapping("/events/{eventId}/pin")
     public ResponseEntity<Pin> setPin(@PathVariable long eventId, @Valid @RequestBody PinText pin) {
         requireEvent(eventId);
-        return pinned(store.setPin(eventId, pin.text(), pin.author()));
+        return pinned(store.setPin(eventId, pin));
     }
 
     private static ResponseEntity<Pin> pinned(Optional<Pin> pin) {
@@ -217,6 +217,13 @@ public class EventController {
     @PutMapping("/events/{eventId}")
     public CtfEvent editEvent(@PathVariable long eventId, @Valid @RequestBody EventDetails details) {
         return store.editEvent(eventId, details)
+                .orElseThrow(() -> unknown("Event", eventId));
+    }
+
+    /** Changes only the fields in the body; what the page uses, so two admins do not undo each other. */
+    @PatchMapping("/events/{eventId}")
+    public CtfEvent patchEvent(@PathVariable long eventId, @RequestBody JsonNode changes) {
+        return store.patchEvent(eventId, EventPatch.from(changes))
                 .orElseThrow(() -> unknown("Event", eventId));
     }
 

@@ -183,7 +183,7 @@ class ChallengePatchTest {
             "{\"firstBlood\":\"true\"}|First blood must be true or false.",
             "{\"firstBlood\":null}|First blood must be true or false.",
             "{\"hoursSpent\":3,\"addHours\":1}|Send hoursSpent or addHours, not both.",
-            "{\"status\":\"STUCK\",\"points\":1}|Unknown field \"points\".",
+            "{\"status\":\"STUCK\",\"solvedAt\":1}|Unknown field \"solvedAt\".",
             "{}|Send at least one field to change.",
             "[]|The request body does not have the expected shape.",
             "null|The request body does not have the expected shape." })

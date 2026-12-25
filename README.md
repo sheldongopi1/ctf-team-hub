@@ -146,19 +146,20 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | GET | `/api/events/{id}/notes` | notes per challenge id |
 | GET | `/api/events/{id}/notes/details` | notes with who wrote each one and when |
 | GET | `/api/events/{id}/pin` | the pinned message; 204 when there is none |
-| PUT | `/api/events/{id}/pin` | pin a message: `text` (at most 280 characters), optional `author`; a blank text removes it and gives 204 |
-| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood` |
+| PUT | `/api/events/{id}/pin` | pin a message: `text` (at most 280 characters), optional `author`; a blank text removes it and gives 204. Optional `expected`: the `updatedAt` of the pin you last saw (`null` for none); when another one is there now, nothing changes and the answer is 409 with that `pin` |
+| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood`, and for admins `name`, `category`, `points`, `estimateHours`, `link` (`null` clears it) |
 | PUT | `/api/challenges/{id}` | the same with all four values at once: `status`, `assignee`, `hoursSpent`, `firstBlood` |
 | GET | `/api/events/{id}/timers` | running work timers per challenge id |
 | PUT | `/api/challenges/{id}/timer` | start the timer (a JSON body, `{}` will do; optional `player` and `startedAt`); a running one is kept and returned; a solved challenge is refused |
 | DELETE | `/api/challenges/{id}/timer` | stop it and return it, 204 when none ran; adds no hours. With `?count=true` it adds the time to the hours in the same step and returns the `challenge` and the hours `added` (0 when none ran, so a retry is harmless); then `solve=true` also solves the challenge, and `maxHours=8` refuses a longer timer with 409 and its `elapsedHours`, leaving it running |
 | PUT | `/api/challenges/{id}/notes` | set or clear a note: `text` (at most 2000 characters), optional `author` |
 | POST | `/api/events` | admin: add an event: `name` (at most 60 characters), `start`, `end`, at most 7 days long; 201 |
-| PUT | `/api/events/{id}` | admin: change name and period |
+| PATCH | `/api/events/{id}` | admin: change only the fields in the body: `name`, `start`, `end` |
+| PUT | `/api/events/{id}` | admin: the same with all three values at once |
 | DELETE | `/api/events/{id}` | admin: delete an event and everything on it, except the last event; 204 |
 | POST | `/api/events/{id}/challenges` | admin: add a challenge: `name` (at most 80 characters), `category`, `points` (1 to 1000), `estimateHours` (above 0, at most 48), optional `link` (http or https, at most 300 characters); 201 |
 | POST | `/api/events/{id}/challenges/bulk` | admin: add a list of 1 to 50 challenges, all or nothing; a name that is already in the event or twice in the list is refused; a refusal names the line; 201 |
-| PUT | `/api/challenges/{id}/details` | admin: change name, category, points, estimate and link |
+| PUT | `/api/challenges/{id}/details` | admin: change name, category, points, estimate and link, all at once |
 | DELETE | `/api/challenges/{id}` | admin: delete a challenge; 204 |
 | PUT | `/api/players/{name}` | admin: set `availableHours` (0 to 48) |
 | POST | `/api/players` | admin: add a player: `name` (at most 40 characters, no slashes) and `availableHours`; at most 100 players; 201 |
@@ -198,6 +199,7 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 
 ## Known limits
 
+- The page sends only the changed fields of a card, a challenge or an event; when two people change the same field, the last one wins without a warning.
 - No login. Admin mode is a view, not security: anyone who can reach the API can change or replace everything. Do not put this on a public server as it is.
 - Security headers and input limits (including 1 MB per request) are in place; they do not replace a login, and there is no rate limit or HTTPS of its own.
 - Data lives in memory unless the state file is set.

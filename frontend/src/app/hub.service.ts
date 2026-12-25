@@ -254,6 +254,34 @@ export function nextUpdate(
   return update;
 }
 
+/**
+ * What an edit form changed, compared with the challenge it was filled with: only that is sent, so
+ * an old form cannot undo what a teammate changed in the other fields.
+ */
+export function changedDetails(
+  before: Challenge,
+  form: ChallengeDetails,
+): Partial<ChallengeDetails> {
+  const link = form.link ?? null;
+  return {
+    // The form trims the name, and that alone is not a change.
+    ...(form.name !== before.name.trim() && { name: form.name }),
+    ...(form.category !== before.category && { category: form.category }),
+    ...(form.points !== before.points && { points: form.points }),
+    ...(form.estimateHours !== before.estimateHours && { estimateHours: form.estimateHours }),
+    ...(link !== (before.link ?? null) && { link }),
+  };
+}
+
+/** The same for the form of an event; the same moment can be written in more than one way. */
+export function changedEvent(before: CtfEvent, form: EventDetails): Partial<EventDetails> {
+  return {
+    ...(form.name !== before.name.trim() && { name: form.name }),
+    ...(Date.parse(form.start) !== Date.parse(before.start) && { start: form.start }),
+    ...(Date.parse(form.end) !== Date.parse(before.end) && { end: form.end }),
+  };
+}
+
 /** Talks to the backend. During `ng serve` the dev proxy forwards /api to Spring Boot. */
 @Injectable({ providedIn: 'root' })
 export class HubService {
@@ -309,9 +337,18 @@ export class HubService {
     return this.http.get<Pin | null>(`/api/events/${eventId}/pin`);
   }
 
-  /** A blank text removes the message. */
-  setPin(eventId: number, text: string, author?: string): Observable<Pin | null> {
-    return this.http.put<Pin | null>(`/api/events/${eventId}/pin`, { text, author });
+  /**
+   * A blank text removes the message. `expected` is the time of the message this page last showed,
+   * null for none: when another one is there now, the server changes nothing and answers 409 with
+   * that one as `pin`. Left out, the text overwrites whatever is there.
+   */
+  setPin(
+    eventId: number,
+    text: string,
+    author?: string,
+    expected?: string | null,
+  ): Observable<Pin | null> {
+    return this.http.put<Pin | null>(`/api/events/${eventId}/pin`, { text, author, expected });
   }
 
   /** Running timers per challenge id; a challenge without one is not in it. */
@@ -380,7 +417,11 @@ export class HubService {
     return this.http.post<Answer>(`/api/events/${eventId}/assistant`, body);
   }
 
-  patchChallenge(id: number, change: ChallengePatch): Observable<Challenge> {
+  /** Changes only the fields that are sent, on the board or in the details. */
+  patchChallenge(
+    id: number,
+    change: ChallengePatch | Partial<ChallengeDetails>,
+  ): Observable<Challenge> {
     return this.http.patch<Challenge>(`/api/challenges/${id}`, change);
   }
 
@@ -402,8 +443,9 @@ export class HubService {
     return this.http.put<void>('/api/state', state);
   }
 
-  updateEvent(eventId: number, details: EventDetails): Observable<CtfEvent> {
-    return this.http.put<CtfEvent>(`/api/events/${eventId}`, details);
+  /** Changes only the fields that are sent. */
+  patchEvent(eventId: number, change: Partial<EventDetails>): Observable<CtfEvent> {
+    return this.http.patch<CtfEvent>(`/api/events/${eventId}`, change);
   }
 
   deleteEvent(eventId: number): Observable<void> {
@@ -417,10 +459,6 @@ export class HubService {
   /** All of them or none; a refusal names the line in its detail. */
   createChallenges(eventId: number, details: ChallengeDetails[]): Observable<Challenge[]> {
     return this.http.post<Challenge[]>(`/api/events/${eventId}/challenges/bulk`, details);
-  }
-
-  updateDetails(id: number, details: ChallengeDetails): Observable<Challenge> {
-    return this.http.put<Challenge>(`/api/challenges/${id}/details`, details);
   }
 
   deleteChallenge(id: number): Observable<void> {

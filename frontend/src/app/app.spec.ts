@@ -4,9 +4,14 @@ import {
   provideHttpClient,
   withInterceptors,
 } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import { toLocalInput } from './admin-panel';
 import { App } from './app';
 import { readView } from './board-filter-store';
 import {
@@ -19,6 +24,7 @@ import {
   Progress,
   Activity,
   AttentionItem,
+  Pin,
   Plan,
 } from './hub.service';
 
@@ -529,10 +535,9 @@ describe('App', () => {
       );
 
       submitForm('Stack Smash 2');
-      const request = http.expectOne('/api/challenges/3/details');
-      expect(request.request.method).toBe('PUT');
-      expect(request.request.body.name).toBe('Stack Smash 2');
-      expect(request.request.body.points).toBe(300);
+      const request = http.expectOne('/api/challenges/3');
+      expect(request.request.method).toBe('PATCH');
+      expect(request.request.body).toEqual({ name: 'Stack Smash 2' });
       request.flush(challenge(3, 'Stack Smash 2', { points: 300 }));
       flushBoard([challenge(3, 'Stack Smash 2', { points: 300 })]);
       await fixture.whenStable();
@@ -643,9 +648,7 @@ describe('App', () => {
       el.querySelector<HTMLButtonElement>('article[data-id="3"] .edit')!.click();
       await fixture.whenStable();
       submitForm('Renamed');
-      http
-        .expectOne('/api/challenges/3/details')
-        .flush('broken', { status: 500, statusText: 'Error' });
+      http.expectOne('/api/challenges/3').flush('broken', { status: 500, statusText: 'Error' });
       await fixture.whenStable();
 
       expect(el.querySelector('[role=alert] span')?.textContent).toBe(
@@ -706,8 +709,8 @@ describe('App', () => {
       form.querySelector<HTMLInputElement>('[name=eventName]')!.value = 'Nebula Nights II';
       form.dispatchEvent(new Event('submit'));
       const request = http.expectOne('/api/events/1');
-      expect(request.request.method).toBe('PUT');
-      expect(request.request.body.name).toBe('Nebula Nights II');
+      expect(request.request.method).toBe('PATCH');
+      expect(request.request.body).toEqual({ name: 'Nebula Nights II' });
       request.flush({
         id: 1,
         name: 'Nebula Nights II',
@@ -719,6 +722,122 @@ describe('App', () => {
 
       const picker = el.querySelector<HTMLSelectElement>('.event-picker')!;
       expect(picker.selectedOptions[0].textContent?.trim()).toBe('Nebula Nights II');
+    });
+
+    describe('when a teammate edits the same thing', () => {
+      const field = (name: string) =>
+        el.querySelector<HTMLInputElement>(`app-admin-panel form [name=${name}]`)!;
+      const eventForm = () =>
+        el.querySelector<HTMLFormElement>('app-admin-panel .event-edit-form')!;
+      const eventField = (name: string) =>
+        eventForm().querySelector<HTMLInputElement>(`[name=${name}]`)!;
+      const announced = () => el.querySelector('[aria-live=polite]')?.textContent;
+      const nebula = {
+        id: 1,
+        name: 'Nebula Nights CTF',
+        start: '2027-01-16T09:00:00Z',
+        end: '2027-01-17T09:00:00Z',
+      };
+      const linked = challenge(3, 'Stack Smash', {
+        points: 300,
+        link: 'https://ctf.example.org/x',
+      });
+      const refreshWith = async (board: Challenge[], events = [nebula]) => {
+        fixture.componentInstance.refresh();
+        http.expectOne('/api/players').flush(fixture.componentInstance['players']());
+        http.expectOne('/api/events').flush(events);
+        flushBoard(board);
+        await fixture.whenStable();
+      };
+      const edit = async () => {
+        el.querySelector<HTMLButtonElement>('article[data-id="3"] .edit')!.click();
+        await fixture.whenStable();
+      };
+      /** Sends the challenge form and gives the body of the request. */
+      const sent = async (answer: Challenge) => {
+        el.querySelector('app-admin-panel form')!.dispatchEvent(new Event('submit'));
+        const request = http.expectOne('/api/challenges/3');
+        expect(request.request.method).toBe('PATCH');
+        request.flush(answer);
+        flushBoard([answer]);
+        await fixture.whenStable();
+        return request.request.body;
+      };
+
+      it('sends only the details that were changed in the form', async () => {
+        const changes: [string, string, object][] = [
+          ['name', 'New', { name: 'New' }],
+          ['category', 'PWN', { category: 'PWN' }],
+          ['points', '250', { points: 250 }],
+          ['estimateHours', '4.5', { estimateHours: 4.5 }],
+          ['link', 'https://ctf.example.org/y', { link: 'https://ctf.example.org/y' }],
+          ['link', '', { link: null }],
+        ];
+        await refreshWith([linked]);
+        for (const [name, value, body] of changes) {
+          await edit();
+          field(name).value = value;
+          field(name).dispatchEvent(new Event('input'));
+          expect(await sent(linked)).toEqual(body);
+        }
+      });
+
+      it('leaves what a refresh changed while the form was open', async () => {
+        await refreshWith([linked]);
+        await edit();
+        field('name').value = 'Stack Smash (typo fixed)';
+
+        const fixed = { ...linked, points: 450, link: 'https://ctf.example.org/moved' };
+        await refreshWith([fixed]);
+
+        expect(await sent({ ...fixed, name: 'Stack Smash (typo fixed)' })).toEqual({
+          name: 'Stack Smash (typo fixed)',
+        });
+        expect(el.querySelector('article[data-id="3"]')?.textContent).toContain('450');
+      });
+
+      it('sends an unchanged form as the name on the board, and closes it', async () => {
+        await refreshWith([linked]);
+        await edit();
+        await refreshWith([{ ...linked, name: 'Renamed by Maya' }]);
+
+        expect(await sent({ ...linked, name: 'Renamed by Maya' })).toEqual({
+          name: 'Renamed by Maya',
+        });
+        expect(el.querySelector('app-admin-panel form h3')?.textContent).toContain(
+          'Add a challenge',
+        );
+      });
+
+      it('sends only the changed part of an event, and keeps a refreshed one', async () => {
+        eventField('eventName').value = 'Nebula Nights II';
+        const longer = { ...nebula, end: '2027-01-17T12:00:00Z' };
+        await refreshWith([], [longer]);
+        expect(eventField('eventName').value).toBe('Nebula Nights II');
+
+        eventForm().dispatchEvent(new Event('submit'));
+        const name = http.expectOne('/api/events/1');
+        expect(name.request.body).toEqual({ name: 'Nebula Nights II' });
+        name.flush({ ...longer, name: 'Nebula Nights II' });
+        flushBoard([]);
+        await fixture.whenStable();
+
+        const end = new Date('2027-01-17T15:00:00Z');
+        eventField('end').value = toLocalInput(end.toISOString());
+        eventForm().dispatchEvent(new Event('submit'));
+        const dates = http.expectOne('/api/events/1');
+        expect(dates.request.body).toEqual({ end: end.toISOString() });
+        dates.flush({ ...longer, name: 'Nebula Nights II', end: end.toISOString() });
+        flushBoard([]);
+      });
+
+      it('sends nothing for an event that was not changed, and says so', async () => {
+        eventForm().dispatchEvent(new Event('submit'));
+        await fixture.whenStable();
+
+        http.expectNone('/api/events/1');
+        expect(announced()).toBe('Nothing to save: the event was not changed.');
+      });
     });
 
     it('deletes the event on screen after a confirm and shows the next one', async () => {
@@ -3193,7 +3312,7 @@ describe('App', () => {
       el.querySelector('app-admin-panel form')!.dispatchEvent(new Event('submit'));
       el.querySelector<HTMLButtonElement>('article[data-id="2"] .edit')!.click();
 
-      http.expectOne('/api/challenges/3/details').flush(challenge(3, 'Stack Smash', {}));
+      http.expectOne('/api/challenges/3').flush(challenge(3, 'Stack Smash', {}));
       board().flush([baby(), challenge(3, 'Stack Smash', {})]);
       flushNumbers();
       await fixture.whenStable();
@@ -3570,7 +3689,7 @@ describe('the pinned message on the page', () => {
     el.querySelector('app-admin-panel .pin-form')!.dispatchEvent(new Event('submit'));
     const save = http.expectOne('/api/events/1/pin');
     expect(save.request.method).toBe('PUT');
-    expect(save.request.body).toEqual({ text: 'Meet at 14:00', author: 'Maya' });
+    expect(save.request.body).toEqual({ text: 'Meet at 14:00', author: 'Maya', expected: null });
     save.flush(pin('Meet at 14:00'));
     await fixture.whenStable();
     expect(shown()).toBe('Meet at 14:00');
@@ -3578,11 +3697,110 @@ describe('the pinned message on the page', () => {
 
     el.querySelector<HTMLButtonElement>('app-admin-panel .unpin')!.click();
     const remove = http.expectOne('/api/events/1/pin');
-    expect(remove.request.body).toEqual({ text: '', author: 'Maya' });
+    expect(remove.request.body).toEqual({ text: '', author: 'Maya', expected: null });
     remove.flush(...nothing());
     await fixture.whenStable();
     expect(shown()).toBeUndefined();
     expect(announced()).toBe('Pin removed.');
+  });
+
+  describe('when a teammate pins something else meanwhile', () => {
+    const stamped = (text: string, minute: number, author: string | null = 'Maya') => ({
+      text,
+      author,
+      updatedAt: `2027-01-16T10:0${minute}:00.123456789Z`,
+    });
+    const area = () => el.querySelector<HTMLTextAreaElement>('app-admin-panel [name=pin]')!;
+    const notice = () => el.querySelector('app-page-notice')?.textContent;
+    const type = (text: string) => {
+      area().value = text;
+      area().dispatchEvent(new Event('input'));
+    };
+    const submit = () => {
+      el.querySelector('app-admin-panel .pin-form')!.dispatchEvent(new Event('submit'));
+      return http.expectOne((request) => request.method === 'PUT');
+    };
+    const refuse = async (save: TestRequest, current: Pin) => {
+      save.flush(
+        { detail: 'Maya pinned something else meanwhile, so nothing was changed.', pin: current },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await fixture.whenStable();
+    };
+
+    beforeEach(async () => {
+      await open('Old');
+      await refresh((url) => http.expectOne(url).flush(stamped('Old', 1)));
+      el.querySelector<HTMLInputElement>('.admin-toggle input')!.click();
+      await fixture.whenStable();
+    });
+
+    it('keeps the text, shows the other one, and replaces it with a second save', async () => {
+      type('Mine');
+      const first = submit();
+      expect(first.request.body.expected).toBe(stamped('Old', 1).updatedAt);
+      await refuse(first, stamped('From Maya', 2));
+
+      expect(shown()).toBe('From Maya');
+      expect(area().value).toBe('Mine');
+      expect(notice()).toContain(
+        'Maya pinned something else while you were typing. ' +
+          'Your text is still in the field: save again to replace it.',
+      );
+      expect(el.querySelector('[role=alert]')).toBeNull();
+
+      // The next refresh brings the same message and leaves both alone.
+      await refresh((url) => http.expectOne(url).flush(stamped('From Maya', 2)));
+      expect(area().value).toBe('Mine');
+
+      const second = submit();
+      expect(second.request.body).toEqual({
+        text: 'Mine',
+        expected: stamped('From Maya', 2).updatedAt,
+      });
+      second.flush(stamped('Mine', 3));
+      await fixture.whenStable();
+      expect(shown()).toBe('Mine');
+      expect(notice()).toBeUndefined();
+    });
+
+    it('keeps what was typed after the save was sent', async () => {
+      type('Mine');
+      const save = submit();
+      type('Mine and more');
+      await refuse(save, stamped('From Maya', 2));
+
+      expect(area().value).toBe('Mine and more');
+    });
+
+    it('brings the text back when a refresh showed the other one first', async () => {
+      type('Mine');
+      const save = submit();
+      await refresh((url) => http.expectOne(url).flush(stamped('From Maya', 2)));
+      expect(area().value).toBe('From Maya');
+      await refuse(save, stamped('From Maya', 2));
+
+      expect(area().value).toBe('Mine');
+    });
+
+    it('still lets a later message replace the kept text', async () => {
+      type('Mine');
+      await refuse(submit(), stamped('From Maya', 2));
+      await refresh((url) => http.expectOne(url).flush(stamped('Newer', 3)));
+
+      expect(area().value).toBe('Newer');
+    });
+
+    it('does not remove a message that was not seen yet', async () => {
+      el.querySelector<HTMLButtonElement>('app-admin-panel .unpin')!.click();
+      const remove = http.expectOne('/api/events/1/pin');
+      expect(remove.request.body.expected).toBe(stamped('Old', 1).updatedAt);
+      await refuse(remove, stamped('New', 2, null));
+
+      expect(shown()).toBe('New');
+      expect(area().value).toBe('New');
+      expect(notice()).toContain('Somebody pinned something else, so nothing was removed.');
+    });
   });
 });
 

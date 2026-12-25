@@ -233,6 +233,14 @@ patch "$C" '{"addHours":0.75}'
 expect "PATCH challenge adds hours and leaves the rest" 200 \
     '"status":"IN_PROGRESS"' "\"assignee\":\"$PLAYER\"" '"hoursSpent":2.25'
 
+patch "$C" '{"points":150}'
+expect "PATCH challenge changes one detail and leaves the rest" 200 \
+    '"name":"smoke one"' '"points":150' '"link":"https://example.org/smoke"' '"hoursSpent":2.25'
+
+patch "$E" "{\"end\":\"${today}T22:00:00Z\"}"
+expect "PATCH event changes the end and leaves the rest" 200 \
+    "\"name\":\"$EVENT_NAME\"" "\"start\":\"${today}T00:00:00Z\"" "\"end\":\"${today}T22:00:00Z\""
+
 put "$C/timer" "{\"startedAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}"
 delete "$C/timer?count=true"
 # Seconds are too short to count, so the hours stay as they were.
@@ -277,6 +285,8 @@ put "$E/pin" '{"text":"smoke pin"}'
 expect "PUT pin pins a message" 200 '"text":"smoke pin"'
 get "$E/pin"
 expect "GET pin shows it" 200 '"text":"smoke pin"'
+put "$E/pin" '{"text":"smoke unseen","expected":"2000-01-01T00:00:00Z"}'
+expect "PUT pin does not overwrite a newer pin unseen" 409 '"pin":{' '"text":"smoke pin"'
 put "$E/pin" '{"text":""}'
 expect "PUT pin with a blank text removes it" 204
 get "$E/pin"
