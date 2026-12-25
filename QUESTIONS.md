@@ -1055,6 +1055,18 @@ pass, build OK. Docker image from HEAD: smoke script 90 passed. Docker Desktop s
   only the flag, after the save that is on its way…", "survives a move by … and is saved
   by …", "keeps a card the filter would hide…"). Those tests were written today for this
   feature, but they are existing expectations, so I did not change them. My pick: close it.
+- **Review of this flow (Opus), merged after the lines above.** Two fixes with tests: a
+  false "A teammate saved another flag" about your own earlier flag on a slow connection;
+  and taking back your own just-saved flag was silently dropped. Frontend 693 tests pass.
+  Reported, not changed: "Save mine" with an empty field removes the teammate's flag and
+  the button does not say so (a builder is rewording it); an open question and its text
+  disappear on an event switch; the question keeps naming the older flag when the
+  teammate saves again (left on purpose: swapping the flag under the cursor is worse).
+- **Mixed versions:** a new page against the PREVIOUS backend gets 400 `Unknown field
+  "expectedFlag"` on every save that replaces or removes a flag. The Docker image ships
+  both together, so this only matters after a backend rollback with pages still open.
+- The smoke script has 99 checks now (one-line rule, expected flag); 91 passed twice
+  against the dev backend, where the 8 page checks are skipped.
 - Still open from Q40: the silent cut at 200 characters, and a refused save losing the
   typed text.
 - Edges: with debug logging for Spring web on, the 409 body (which holds a flag) would
