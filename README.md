@@ -54,6 +54,7 @@ The demo data has four players and two events: one that is running now and one t
 - Another tab in the same browser follows your "I am" choice.
 - The last change to a card can be undone for 15 seconds.
 - A history per card: everything the activity log still has about that challenge (the log keeps the newest 200 changes of an event).
+- A flag field per card with a copy button, for the flag the team found. The wall view and the assistant never show it; the activity log only says who saved it.
 - A getting started card, a light theme, a skip link to the board and keyboard shortcuts.
 
 Under the board, in panels that fold away:
@@ -61,8 +62,8 @@ Under the board, in panels that fold away:
 - Needs attention, while the event runs: long stuck challenges, overloaded players, forgotten work timers (over 4 hours), valuable open challenges and unfinished work near the end.
 - Suggested plan, while the event runs: who could take which open challenge, and what nobody has time for. Each of those two lists shows five rows, with a "Show all N" button for the rest.
 - Capacity per player, a burn-up chart with a forecast, a leaderboard and an activity feed that marks what is new since your last visit in this browser. XP comes from solved points plus 100 for a first blood, with a level every 200 XP, badges and team milestones at 25, 50, 75 and 100% of the points. A badge that was just earned shows the word "New" for a moment.
-- After an event ends: a summary per category and per player, estimates against reality, a Markdown download and a write-up starter with a section per solved challenge and its note.
-- The assistant (see [How the assistant works](#how-the-assistant-works)).
+- After an event ends: a summary per category and per player, estimates against reality, a Markdown download and a write-up starter with a section per solved challenge, its note and its flag.
+- The assistant (see [How the assistant works](#how-the-assistant-works)). A list of more than ten items is cut, with a "List them all" button; "today" and "yesterday" work in questions about solves.
 
 ### Admin mode
 
