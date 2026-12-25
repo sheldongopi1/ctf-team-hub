@@ -166,7 +166,12 @@ export class AssistantPanel {
     this.change(eventId, (list) => [...list, exchange]);
     this.waiting.set(true);
     const finish = (change: Partial<Exchange>) => {
-      this.change(eventId, (list) => list.map((e) => (e === exchange ? { ...e, ...change } : e)));
+      const answered = { ...exchange, ...change };
+      this.change(eventId, (list) => list.map((e) => (e === exchange ? answered : e)));
+      // Asked for the whole list: folding it again behind a second button would undo that.
+      if (reveal) {
+        this.expanded.update((set) => new Set(set).add(answered));
+      }
       this.waiting.set(false);
       // The button sits under an older answer, so the new one can start out of sight.
       // "nearest" puts the start of a tall answer at the top and moves no more than needed.

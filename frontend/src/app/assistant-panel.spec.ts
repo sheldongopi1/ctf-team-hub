@@ -316,6 +316,19 @@ describe('AssistantPanel', () => {
     el.remove();
   });
 
+  it('shows the whole list unfolded when it was asked for', async () => {
+    await askCut('What is open?');
+
+    showAll()!.click();
+    await fixture.whenStable();
+    const lines = Array.from({ length: 20 }, (_, i) => `- line ${i}`).join('\n');
+    http.expectOne('/api/events/1/assistant').flush(answer(lines));
+    await fixture.whenStable();
+
+    expect(el.querySelector('.log > li:last-child .collapsed')).toBeNull();
+    expect(el.querySelector('.log > li:last-child')!.textContent).toContain('line 19');
+  });
+
   it('shows the normal error when "Show all" fails', async () => {
     await askCut('What is open?');
 
