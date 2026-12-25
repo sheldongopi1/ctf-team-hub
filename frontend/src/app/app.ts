@@ -598,6 +598,7 @@ export class App {
         if (this.selectedEventId() !== eventId) {
           return;
         }
+        this.welcomeBack(challenges);
         this.showBoard(challenges);
         this.lastLoaded.set(new Date());
         if (this.offline()) {
@@ -694,6 +695,7 @@ export class App {
   protected onAdminToggled(event: Event): void {
     const on = (event.target as HTMLInputElement).checked;
     this.admin.set(on);
+    this.removalAsked?.unsubscribe();
     this.editing.set(null);
     writeStored('local', ADMIN_KEY, on ? 'on' : 'off');
   }
@@ -907,6 +909,10 @@ export class App {
         }
       },
       error: (response: HttpErrorResponse) => {
+        // Deleted meanwhile, and its timer with it: there is nothing left to ask or tell.
+        if (this.gone.has(id)) {
+          return;
+        }
         const ranHours: unknown = response.status === 409 && response.error?.elapsedHours;
         if (typeof ranHours !== 'number') {
           this.stopFailed(challenge, goal, response);
@@ -1264,6 +1270,12 @@ export class App {
     const card = field?.closest<HTMLElement>('app-challenge-card article');
     const id = Number(card?.dataset['id']);
     const statusIn = (list: Challenge[] | null) => list?.find((c) => c.id === id)?.status;
+    if (card && statusIn(next) === undefined) {
+      // Deleted elsewhere. Not to its neighbour: the next key would change that one.
+      this.parkFocus();
+      this.challenges.set(next);
+      return;
+    }
     const moves = statusIn(next) !== statusIn(this.challenges());
     this.challenges.set(next);
     if (!moves || !(field instanceof HTMLTextAreaElement)) {
@@ -1401,6 +1413,9 @@ export class App {
       next: () => {
         // A second delete still on its way must not blame a teammate.
         this.gone.add(challenge.id);
+        this.forget(challenge.id);
+        // An older answer on its way would bring the card back.
+        this.markChanged('board', challenge.eventId);
         if (this.editing()?.id === challenge.id) {
           this.editing.set(null);
         }
@@ -1463,6 +1478,7 @@ export class App {
 
   /** True while the numbers for the removal question are on their way. */
   private countingRemoval = false;
+  private removalAsked?: Subscription;
 
   /** Counts from the server: the lists on the page can be a refresh behind. */
   protected removePlayer(request: PlayerRequest): void {
@@ -1476,7 +1492,10 @@ export class App {
       return;
     }
     this.countingRemoval = true;
-    forkJoin({ board: this.hub.getChallenges(eventId), timers: this.hub.getTimers(eventId) })
+    this.removalAsked = forkJoin({
+      board: this.hub.getChallenges(eventId),
+      timers: this.hub.getTimers(eventId),
+    })
       .pipe(finalize(() => (this.countingRemoval = false)))
       .subscribe({
         next: (current) => {
@@ -1497,6 +1516,10 @@ export class App {
     { value: { name }, done }: PlayerRequest,
     { board, timers }: { board: Challenge[] | null; timers: Record<number, Timer> },
   ): void {
+    // Removed or renamed while the numbers were on their way.
+    if (!this.players().some((p) => p.name === name)) {
+      return;
+    }
     if (!confirm(this.removalQuestion(name, board, timers))) {
       return;
     }
@@ -1702,6 +1725,24 @@ export class App {
   /** Challenges this page knows to be deleted; nothing more is sent for them. */
   private readonly gone = new Set<number>();
 
+  /** A loaded file can bring a deleted challenge back; what is on the server can be changed again. */
+  private welcomeBack(fresh: Challenge[]): void {
+    for (const { id } of fresh) {
+      if (this.gone.delete(id)) {
+        this.forget(id);
+      }
+    }
+  }
+
+  /** Drops what waits or is kept for a challenge that is gone. */
+  private forget(id: number): void {
+    this.saving.delete(id);
+    this.stopping.delete(id);
+    this.noteSentAt.delete(id);
+    this.forgetUnsaved(id);
+    this.dropDraft(id);
+  }
+
   /**
    * For a request about one challenge: a 404 means that challenge was deleted elsewhere. A
    * deleted event answers the same, and the reload after it finds that out.
@@ -1722,11 +1763,7 @@ export class App {
     }
     this.gone.add(id);
     const known = this.challenges()?.find((c) => c.id === id);
-    this.saving.delete(id);
-    this.stopping.delete(id);
-    this.noteSentAt.delete(id);
-    this.forgetUnsaved(id);
-    this.dropDraft(id);
+    this.forget(id);
     if (this.editing()?.id === id) {
       this.editing.set(null);
     }
@@ -1745,7 +1782,10 @@ export class App {
       this.setTimer(id, null);
       this.reload(eventId, false);
     }
-    this.warn(`"${known?.name ?? name}" was deleted by a teammate.`);
+    // Of a deleted event the page has told already, or the user deleted it here.
+    if (this.events().some((e) => e.id === eventId)) {
+      this.warn(`"${known?.name ?? name}" was deleted by a teammate.`);
+    }
   }
 
   private onPage({ id, eventId }: Challenge): boolean {
@@ -1808,10 +1848,15 @@ export class App {
     }
   }
 
-  /** Before a deleted card goes: move the focus to its neighbour. */
+  /** Before a deleted card goes: move the focus to its neighbour, unless somebody is typing. */
   private leaveCard(id: number): void {
     const card = this.card(id);
     if (!card?.contains(document.activeElement)) {
+      return;
+    }
+    if (this.fieldFocused()) {
+      // The next letters would be shortcuts on the neighbour.
+      this.parkFocus();
       return;
     }
     const cards = [...this.host.querySelectorAll<HTMLElement>('app-challenge-card article')];
@@ -1828,7 +1873,7 @@ export class App {
     const text = changeSentence(before, after);
     // A save that changed nothing keeps the earlier step. A late answer for another event
     // has no card on screen to take back.
-    if (text === null || this.selectedEventId() !== before.eventId) {
+    if (text === null || this.selectedEventId() !== before.eventId || this.gone.has(before.id)) {
       return;
     }
     // A solve or first blood was just read out in its own words.
@@ -2107,6 +2152,7 @@ export class App {
       next: (challenges) => {
         // Ignore the answer when the user already switched to another event.
         if (this.selectedEventId() === eventId) {
+          this.welcomeBack(challenges);
           this.challenges.set(challenges);
           this.lastLoaded.set(new Date());
         }
@@ -2118,7 +2164,7 @@ export class App {
 
   /** Takes away everything that belongs to the event that is being left. */
   private clearEvent(): void {
-    this.gone.clear();
+    this.removalAsked?.unsubscribe();
     this.challenges.set(null);
     this.capacity.set(null);
     this.progress.set(null);

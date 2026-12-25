@@ -1116,6 +1116,39 @@ describe('App', () => {
         );
       });
 
+      it.each(['another event is picked', 'admin mode goes off'])(
+        'drops the removal question when %s, and can ask again',
+        async (what) => {
+          const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+          labelled('Remove Maya').click();
+          const old = http.expectOne('/api/events/1/challenges');
+          const admin = () => el.querySelector<HTMLInputElement>('.admin-toggle input')!.click();
+          if (what === 'admin mode goes off') {
+            admin();
+            await fixture.whenStable();
+            admin();
+          } else {
+            change('.event-picker', '2');
+            http.match((r) => r.url.startsWith('/api/events/2/'));
+          }
+          await fixture.whenStable();
+
+          expect(old.cancelled).toBe(true);
+          labelled('Remove Maya').click();
+          http.expectOne((r) => r.url.endsWith('/challenges')).flush([]);
+          expect(ask).toHaveBeenCalledOnce();
+        },
+      );
+
+      it('does not ask to remove a player who left while the numbers were on their way', () => {
+        const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        labelled('Remove Maya').click();
+        fixture.componentInstance['players'].update((all) => all.filter((p) => p.name !== 'Maya'));
+        http.expectOne('/api/events/1/challenges').flush([]);
+
+        expect(ask).not.toHaveBeenCalled();
+      });
+
       it('keeps the player when the server refuses the removal', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         labelled('Remove Maya').click();
@@ -3178,6 +3211,111 @@ describe('App', () => {
 
         await toldAndGone();
         expect(el.querySelector('app-undo-bar')).toBeNull();
+      });
+
+      const area = () => card()!.querySelector('textarea')!;
+
+      it('does not turn the rest of a typed note into shortcuts on the next card', async () => {
+        fixture.componentInstance['startTimer'](baby());
+        area().focus();
+        http.expectOne('/api/challenges/2/timer').flush(detail, gone);
+        await toldAndGone();
+
+        expect(document.activeElement?.className).toBe('notices');
+      });
+
+      it('keeps the focus on the page when a refresh takes the card away', async () => {
+        refresh();
+        area().focus();
+        area().value = 'Half a no';
+        board().flush([challenge(3, 'Stack Smash', {})]);
+        flushNumbers();
+        await fixture.whenStable();
+
+        expect(document.activeElement?.className).toBe('notices');
+        expect(fixture.componentInstance['drafts']()).toEqual({});
+      });
+
+      it('saves again on a card that a loaded file brought back', async () => {
+        change('article[data-id="2"] .status', 'STUCK');
+        http.expectOne('/api/challenges/2').flush(detail, gone);
+        await toldAndGone();
+        refresh();
+        board().flush([baby()]);
+        flushNumbers();
+        await fixture.whenStable();
+
+        change('article[data-id="2"] .status', 'STUCK');
+        http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
+        flushNumbers();
+      });
+
+      it('tells it once, also when the second answer comes on another event', async () => {
+        fixture.componentInstance['startTimer'](baby());
+        fixture.componentInstance['putNote'](baby(), 'mine');
+        http.expectOne('/api/challenges/2/timer').flush(detail, gone);
+        await toldAndGone();
+        pickSecondEvent();
+        http.expectOne('/api/challenges/2/notes').flush(detail, gone);
+        await fixture.whenStable();
+
+        expect(notice()).toBeUndefined();
+      });
+
+      it('does not blame a teammate for a challenge of a deleted event', async () => {
+        change('article[data-id="2"] .status', 'STUCK');
+        const { events } = fixture.componentInstance as unknown as {
+          events: () => { id: number }[];
+        };
+        fixture.componentInstance['takeEvents'](events().filter((e) => e.id === 2) as never);
+        http.expectOne('/api/events/2/challenges').flush([]);
+        flushNumbers(2);
+        http.expectOne('/api/challenges/2').flush(detail, gone);
+        await fixture.whenStable();
+
+        expect(notice()).toContain('Nebula Nights CTF was deleted.');
+      });
+
+      it('offers no undo when an older save answers after the card went', async () => {
+        change('article[data-id="2"] .status', 'STUCK');
+        fixture.componentInstance['startTimer'](baby());
+        http.expectOne('/api/challenges/2/timer').flush(detail, gone);
+        await toldAndGone();
+        http.expectOne('/api/challenges/2').flush(baby({ status: 'STUCK' }));
+        flushNumbers();
+        await fixture.whenStable();
+
+        expect(el.querySelector('app-undo-bar')).toBeNull();
+      });
+
+      it('sends and asks nothing more for a card that was deleted here', async () => {
+        const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        change('article[data-id="2"] .status', 'STUCK');
+        change('article[data-id="2"] .status', 'OPEN');
+        fixture.componentInstance['removeChallenge'](baby());
+        http.expectOne((r) => r.method === 'DELETE').flush(null);
+        board().flush([]);
+        flushNumbers();
+        // afterEach verifies that the second change is not sent.
+        http
+          .expectOne((r) => r.method === 'PATCH')
+          .flush({ detail: 'No.' }, { status: 400, statusText: 'Bad Request' });
+
+        expect(ask).toHaveBeenCalledOnce();
+      });
+
+      it('does not ask about the long timer of a card that was deleted here', () => {
+        const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        fixture.componentInstance['stopTimer'](baby());
+        fixture.componentInstance['removeChallenge'](baby());
+        http.expectOne('/api/challenges/2').flush(null);
+        http
+          .expectOne('/api/challenges/2/timer?count=true&maxHours=8')
+          .flush({ elapsedHours: 20 }, { status: 409, statusText: 'Conflict' });
+        board().flush([]);
+        flushNumbers();
+
+        expect(ask).toHaveBeenCalledOnce();
       });
     });
 
