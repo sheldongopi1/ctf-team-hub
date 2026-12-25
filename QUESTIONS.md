@@ -966,6 +966,44 @@ tests pass, build OK.
   challenge is deleted and the notice does not say so.
 - **README (R90):** seventeen statements corrected or added, by reading the code.
 
+### Q39. Rounds twenty-eight and twenty-nine (25 Dec 2026)
+
+Built, checked and pushed: R93 to R95. Backend tests pass (eval 91 of 91), frontend 660
+tests pass, build OK, contrast 0 failed. Docker image from HEAD: smoke script 90 passed
+twice in a row. Docker Desktop stopped again.
+
+- **Focus (R93).** Seen in the browser: with the focus on a card's Start timer button, the
+  card is deleted by a "teammate", the focus goes to the notices area and `s`/`x` change
+  nothing. Exception kept: when you delete a card yourself the focus moves to the next
+  card, because a test in `accessibility.spec.ts` expects that.
+- **Assistant (R94).** "What did Maya solve today?" filters on the day in the asker's time
+  zone; other period words are unchanged. A cut answer has a "List them all" button; the
+  builder had called it "Show all", the same text as the older button that unfolds a long
+  answer, so I renamed it and made a list you asked for in full start unfolded (my own two
+  commits, one with a test that fails without the fix). Used in the browser on the
+  54-challenge event.
+- **New feature, my pick: keeping the flag (R95).** Options were: flags (my pick: every
+  team needs them for the write-up and re-submitting, and the note field was the only
+  place), desktop notifications (needs a permission prompt), or no feature and only more
+  review. Case against: a flag is a secret during an event and the hub has no login, so
+  anyone who can open the hub can read it; it is stored as plain text in the state file.
+  That is said in the README. **Say so if you do not want it; it is one field and can be
+  removed cleanly.**
+  How it works: a "Flag" field on the open card (any status, 200 characters), saved through
+  the same partial save as hours; a Copy button; the word "flag" on a compact card; a
+  `Flag:` line in the write-up for solved challenges; the activity log says "Maya saved the
+  flag for X" without the text; the wall view and the assistant (also the Ollama prompt)
+  never get it. Seen in the browser on the big event: field shows a saved flag, a typed
+  flag is saved trimmed and logged once (Enter then blur did not send twice), the log does
+  not contain the text, the write-up line is right also with a backtick in the flag, the
+  wall shows no flag text. Copy: only the fallback seen (the field's text gets selected),
+  because the browser pane refused the clipboard; the success path rests on its test.
+  Limits, as built: a refused save (400 or lost connection) puts the field back to the
+  saved flag and the typed text is gone, as with hours; no undo for a flag change; a
+  half-typed flag is lost when the card changes column while you type (only notes are kept
+  as a draft). A flag typed into a note or the pin is still shown everywhere, as before.
+- `scripts/big-board.sh` now saves 11 flags; run for real against the dev backend.
+
 ## Answered
 
 (none yet)

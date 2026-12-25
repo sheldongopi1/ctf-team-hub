@@ -257,6 +257,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R90 | README checked against the code after two rounds (Q38) | `README.md` | done |
 | R91 | Assistant cuts long lists at ten; review with about 500 phrasings fixed wrong routing; eval 88 (Q38) | `RuleBasedAssistant`, `tests/ai_eval` | done |
 | R92 | Review of the day's page changes: eight more defects fixed (Q38) | `app.ts` | done |
+| R93 | Focus goes to the notices when your card disappears; two notices say more after an event switch (Q39) | `app.ts` | done |
+| R94 | Assistant: `cut` flag on answers, "today" and "yesterday" for solves, eval 91; "List them all" button, full list unfolded (Q39) | `assistant/**`, `assistant-panel.*` | done |
+| R95 | A challenge keeps the flag the team found: field with copy button, in the write-up, never on the wall or in assistant answers; smoke 90 checks (Q39) | `Challenge`, `ChallengePatch`, `EventStore`, `challenge-card.*`, `writeup.ts`, `scripts/*` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

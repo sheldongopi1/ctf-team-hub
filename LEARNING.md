@@ -406,3 +406,11 @@
 - Ik schreef steeds "lint is schoon", maar dat commando controleert alleen de opmaak. Ik had moeten kijken wat het commando doet voordat ik de naam overnam in mijn verslag.
 - Een wijziging in het lastigste bestand laat ik voortaan altijd door een tweede lezer nakijken, ook als alle tests slagen. Dat leverde vandaag twee keer acht fouten op.
 - Volgende keer test ik een vraag aan de assistent met het echte veld uit de code. Mijn eigen proef gebruikte een verkeerde veldnaam en leek daardoor een fout te tonen die er niet was.
+
+## Rondes achtentwintig en negenentwintig: een nieuwe functie op een vast contract (25 december 2026)
+
+- Een challenge kan nu de gevonden flag bewaren, met een kopieerknop en een regel in de write-up. De assistent kent "vandaag" en "gisteren" en heeft een knop om een ingekorte lijst volledig te tonen.
+- Backend en pagina zijn tegelijk gebouwd door twee bouwers tegen één geschreven afspraak over het veld en het verzoek. Toen de backend klaar was heb ik de drie aanvullingen doorgegeven aan de andere bouwer. Dat paste zonder conflict.
+- De flag mag niet op een gedeeld scherm komen. Daarom krijgt de assistent hem niet eens te zien, en een test vangt het echte verzoek aan het taalmodel af om dat te bewijzen. Niet tonen is zwakker dan niet meegeven.
+- Door de knop zelf te gebruiken zag ik twee knoppen met dezelfde tekst die iets anders deden. Dat zie je niet in een test, alleen op het scherm.
+- Volgende keer leg ik bij een nieuw veld meteen vast wat er met half getypte tekst gebeurt als de kaart verspringt, want dat is nu een bekende beperking.
