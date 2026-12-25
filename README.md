@@ -54,7 +54,7 @@ The demo data has four players and two events: one that is running now and one t
 - Another tab in the same browser follows your "I am" choice.
 - The last change to a card can be undone for 15 seconds.
 - A history per card: everything the activity log still has about that challenge (the log keeps the newest 200 changes of an event).
-- A flag field per card with a copy button, for the flag the team found. The wall view and the assistant never show it; the activity log only says who saved it.
+- A flag field per card with a copy button, for the flag the team found. The wall view and the assistant never show it; the activity log only says who saved it. A flag you are typing stays in the field when the card moves to another column, and a save that would replace a teammate's flag asks first.
 - A getting started card, a light theme, a skip link to the board and keyboard shortcuts.
 
 Under the board, in panels that fold away:
