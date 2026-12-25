@@ -50,6 +50,8 @@ The demo data has four players and two events: one that is running now and one t
 - A work timer per card, kept on the server, so the team sees who is working on what and for how long. Anyone can stop it. Stopping adds the time to the hours spent in one step on the server, so a lost answer or a second try never counts it twice. Solving a challenge counts its running timer too. For a timer over 8 hours the page asks first.
 - A note per card, with who changed it last. The page asks before you overwrite a teammate's newer note. A note that could not be saved stays in the field, and leaving the field tries again.
 - Compact cards: two lines per challenge, on by itself above 20 challenges; click the card, or press Enter, Space or `e`, for the controls.
+- If you act on a card that a teammate has deleted in the meantime, the card goes away and a notice says so.
+- Another tab in the same browser follows your "I am" choice.
 - The last change to a card can be undone for 15 seconds.
 - A history per card: everything the activity log still has about that challenge (the log keeps the newest 200 changes of an event).
 - A getting started card, a light theme, a skip link to the board and keyboard shortcuts.
@@ -57,8 +59,8 @@ The demo data has four players and two events: one that is running now and one t
 Under the board, in panels that fold away:
 
 - Needs attention, while the event runs: long stuck challenges, overloaded players, forgotten work timers (over 4 hours), valuable open challenges and unfinished work near the end.
-- Suggested plan, while the event runs: who could take which open challenge, and what nobody has time for.
-- Capacity per player, a burn-up chart with a forecast, a leaderboard and an activity feed that marks what is new since your last visit in this browser. XP comes from solved points plus 100 for a first blood, with a level every 200 XP, badges and team milestones at 25, 50, 75 and 100% of the points.
+- Suggested plan, while the event runs: who could take which open challenge, and what nobody has time for. Each of those two lists shows five rows, with a "Show all N" button for the rest.
+- Capacity per player, a burn-up chart with a forecast, a leaderboard and an activity feed that marks what is new since your last visit in this browser. XP comes from solved points plus 100 for a first blood, with a level every 200 XP, badges and team milestones at 25, 50, 75 and 100% of the points. A badge that was just earned shows the word "New" for a moment.
 - After an event ends: a summary per category and per player, estimates against reality, a Markdown download and a write-up starter with a section per solved challenge and its note.
 - The assistant (see [How the assistant works](#how-the-assistant-works)).
 
@@ -68,7 +70,7 @@ A switch at the top of the page. It is a view, not security.
 
 - Add, edit and delete challenges, also up to 50 at once, one `name, category, points, estimate hours, link` per line (the link is optional).
 - Add, edit and delete events, and pin a message.
-- Add, rename and remove players, and set their available hours. Removing a player unassigns their unfinished challenges and stops their timers; solves keep the name and the points.
+- Add, rename and remove players, and set their available hours. Removing a player unassigns their unfinished challenges, stops their timers and adds that time to the hours; solves keep the name and the points.
 - Save the whole state to a file and load it back.
 
 ### Wall view
@@ -86,6 +88,7 @@ They do nothing while you type in a field.
 | `m` | assign the focused card to me (pick "I am" first) |
 | `b` | toggle first blood on a solved card |
 | `t` | start or stop the timer of the focused card |
+| `e` | open or close the focused compact card |
 | `z` | undo the last change to a card |
 | `/` | go to the assistant question box |
 | `?` | show or hide the help, where shortcuts can also be switched off |
@@ -124,7 +127,7 @@ sh scripts/smoke.sh                          # the dev backend on http://localho
 sh scripts/smoke.sh http://localhost:8090    # the Docker image, including the page
 ```
 
-It creates its own event named `smoke test <time>` and two players whose names start with `smoke player <time>`, writes nothing outside those and removes them at the end, also when a check fails or you stop it. It needs `curl`.
+It creates its own event named `smoke test <time>` and two players whose names start with `smoke player <time>`, writes nothing outside those and removes them at the end, also when a check fails or you stop it. It needs `curl`. The dev backend serves no page, so the page checks are skipped there.
 
 `sh scripts/big-board.sh [base-url]` adds a running event with 54 invented challenges, half played by your players, to check the pages with a full board.
 Its solves and log entries are all dated now, because the API sets those times itself.
@@ -132,7 +135,7 @@ Its solves and log entries are all dated now, because the API sets those times i
 
 ## API
 
-Errors come back as a ProblemDetail whose `detail` says in plain English what to change: 400 for a wrong request, 404 for something that does not exist, 409 for a refused timer stop, 413 for a body over 1 MB. Endpoints marked "admin" are the ones admin mode uses; the server does not protect them.
+Errors come back as a ProblemDetail whose `detail` says in plain English what to change: 400 for a wrong request, 404 for something that does not exist, 409 for a refused timer stop or pinned message, 413 for a body over 1 MB. Endpoints marked "admin" are the ones admin mode uses; the server does not protect them.
 
 | Method | Path | What |
 |---|---|---|
@@ -151,14 +154,14 @@ Errors come back as a ProblemDetail whose `detail` says in plain English what to
 | GET | `/api/events/{id}/notes/details` | notes with who wrote each one and when |
 | GET | `/api/events/{id}/pin` | the pinned message; 204 when there is none |
 | PUT | `/api/events/{id}/pin` | pin a message: `text` (at most 280 characters), optional `author`; a blank text removes it and gives 204. Optional `expected`: the `updatedAt` of the pin you last saw (`null` for none); when another one is there now, nothing changes and the answer is 409 with that `pin` |
-| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood`, and for admins `name`, `category`, `points`, `estimateHours`, `link` (`null` clears it) |
+| PATCH | `/api/challenges/{id}` | change only the fields in the body: `status`, `assignee` (`null` is nobody), `hoursSpent` or `addHours`, `firstBlood`, and for admins `name`, `category`, `points`, `estimateHours`, `link` (`null` clears it). An empty body or an unknown field is refused |
 | PUT | `/api/challenges/{id}` | the same with all four values at once: `status`, `assignee`, `hoursSpent`, `firstBlood` |
 | GET | `/api/events/{id}/timers` | running work timers per challenge id |
-| PUT | `/api/challenges/{id}/timer` | start the timer (a JSON body, `{}` will do; optional `player` and `startedAt`); a running one is kept and returned; a solved challenge is refused |
-| DELETE | `/api/challenges/{id}/timer` | stop it and return it, 204 when none ran; adds no hours. With `?count=true` it adds the time to the hours in the same step and returns the `challenge` and the hours `added` (0 when none ran, so a retry is harmless); then `solve=true` also solves the challenge, and `maxHours=8` refuses a longer timer with 409 and its `elapsedHours`, leaving it running |
+| PUT | `/api/challenges/{id}/timer` | start the timer (a JSON body, `{}` will do; optional `player` and `startedAt`; a `startedAt` more than 8 hours ago or in the future becomes now); a running one is kept and returned; a solved challenge is refused |
+| DELETE | `/api/challenges/{id}/timer` | stop it and return it, 204 when none ran; adds no hours. With `?count=true` it adds the time to the hours in the same step and returns the `challenge` and the hours `added` (0 when none ran, so a retry is harmless); then `solve=true` also solves the challenge, and `maxHours=8` refuses a longer timer with 409 and its `elapsedHours`, leaving it running. A `maxHours` that is not a number gives 400. A count that breaks a card rule, such as solving a card with no assignee, gives 400 and the timer keeps running |
 | PUT | `/api/challenges/{id}/notes` | set or clear a note: `text` (at most 2000 characters), optional `author` |
 | POST | `/api/events` | admin: add an event: `name` (at most 60 characters), `start`, `end`, at most 7 days long; 201 |
-| PATCH | `/api/events/{id}` | admin: change only the fields in the body: `name`, `start`, `end` |
+| PATCH | `/api/events/{id}` | admin: change only the fields in the body: `name`, `start`, `end`. An empty body or an unknown field is refused |
 | PUT | `/api/events/{id}` | admin: the same with all three values at once |
 | DELETE | `/api/events/{id}` | admin: delete an event and everything on it, except the last event; 204 |
 | POST | `/api/events/{id}/challenges` | admin: add a challenge: `name` (at most 80 characters), `category`, `points` (1 to 1000), `estimateHours` (above 0, at most 48), optional `link` (http or https, at most 300 characters); 201 |
@@ -197,9 +200,9 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 
 ### The state file
 
-- Without `HUB_STATE_FILE` every start gives fresh demo data. With it (for example `hub-state.json`, forward slashes also on Windows), the hub loads the file at start and writes it after every change. A file that cannot be read is left alone, and saving stays off until it is repaired or removed and the hub is restarted.
+- Without `HUB_STATE_FILE` every start gives fresh demo data. With it (for example `hub-state.json`, forward slashes also on Windows), the hub loads the file at start and writes it after every change. A save that changes nothing does not write it. If the file is removed while the hub runs, the next save writes it again. A file that cannot be read is left alone, and saving stays off until it is repaired or removed and the hub is restarted.
 - The file is replaced in one step, so a crash or a full disk does not leave half a file. The version before the last save is kept as `<name>.bak`; to go back to it, stop the hub and copy it over the file. When the hub starts with a `.bak` but without the file, it renames the backup to `<name>.bak-<time>` so it is not overwritten. At start it also removes the temporary files (`<name>.<number>.tmp`) that a crash during a save left next to the file.
-- `GET /api/state/status` shows whether saving works: `file` (a state file is set), `lastSaved` (last write since the start) and `lastError`. A failed write keeps the change in memory and is tried again every 30 seconds and at the next change, so look at this before you restart. While saving fails, the page shows a warning to everybody.
+- `GET /api/state/status` shows whether saving works: `file` (a state file is set), `lastSaved` (when the file was last actually written; empty after a restart until something changes) and `lastError`. A failed write keeps the change in memory and is tried again every 30 seconds and at the next change, so look at this before you restart. While saving fails, the page shows a warning to everybody.
 
 ## Known limits
 
@@ -212,7 +215,9 @@ The page in development always forwards to port 8081. If you change `PORT`, chan
 - An open page asks for changes every 10 seconds, the players and events included; it waits while the tab is hidden or a field has the focus.
 - The check before overwriting a note happens in the page; the API keeps the last write.
 - Undo puts back the old values of what your change touched, so hours a teammate changed in those 15 seconds are overwritten.
-- The API accepts a timer start up to 8 hours in the past, and it cannot tell whether that time was really worked.
+- A timer cannot start more than 8 hours in the past through the timer endpoint. Within those 8 hours, the API cannot tell whether the time was really worked.
+- Solve times cannot be set when you change a card: the hub dates a solve itself. Only loading a saved state brings in other times.
+- Saving a challenge's details without changing anything still logs "was edited".
 - A timer under 36 seconds adds nothing. Removing a player counts their running timers, capped at 1000 hours; deleting a challenge or an event drops its running timers.
 - The question about a timer over 8 hours is asked by the page. A solve from a page that does not show the timer yet, or straight through the API, counts all of it.
 - The assistant is rule-based by default and only understands the question types it knows.
