@@ -145,7 +145,7 @@
       {{
         draft() === null
           ? 'Saved when you leave the field.'
-          : 'Not saved. Reload the page to see the newer note.'
+          : (draftHint() ?? 'Not saved. Reload the page to see the newer note.')
       }}
     </p>
   </details>

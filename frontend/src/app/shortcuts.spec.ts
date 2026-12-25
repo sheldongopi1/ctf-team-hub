@@ -50,4 +50,12 @@ describe('shortcutFor', () => {
       expect(press(key)).not.toBeNull();
     }
   });
+
+  it('works with Caps Lock on, but leaves Shift+letter alone', () => {
+    expect(press('J', { shiftKey: false })).toEqual({ kind: 'move', step: 1 });
+    expect(press('S', { shiftKey: false })).toEqual({ kind: 'status', status: 'SOLVED' });
+    expect(press('S', { shiftKey: true })).toBeNull();
+    expect(press('?', { shiftKey: true })).toEqual({ kind: 'help' });
+    expect(press('Escape', { shiftKey: false })).toEqual({ kind: 'close' });
+  });
 });

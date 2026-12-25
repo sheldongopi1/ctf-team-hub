@@ -53,6 +53,7 @@ export function shortcutFor(event: {
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
+  shiftKey?: boolean;
   target: EventTarget | null;
 }): Shortcut | null {
   if (event.ctrlKey || event.metaKey || event.altKey) {
@@ -65,5 +66,7 @@ export function shortcutFor(event: {
   if (typing && event.key !== 'Escape') {
     return null;
   }
-  return KEYS[event.key] ?? null;
+  // Caps Lock sends capitals without Shift; a real Shift+letter is left as it is.
+  const key = !event.shiftKey && event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  return KEYS[key] ?? null;
 }

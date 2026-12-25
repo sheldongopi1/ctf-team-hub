@@ -290,4 +290,29 @@ describe('ChallengeCard history', () => {
     );
     expect(el.querySelector('.history li')!.textContent).toContain('Sheldon is stuck on Baby RSA');
   });
+
+  it('shows its own hint under a draft when the page gives one', async () => {
+    const fixture = TestBed.createComponent(ChallengeCard);
+    fixture.componentRef.setInput('challenge', {
+      id: 1,
+      eventId: 1,
+      name: 'Baby RSA',
+      category: 'CRYPTO',
+      points: 200,
+      status: 'OPEN',
+      assignee: null,
+      estimateHours: 2,
+      hoursSpent: 0,
+      solvedAt: null,
+      firstBlood: false,
+    });
+    fixture.componentRef.setInput('players', []);
+    fixture.componentRef.setInput('draft', 'typed');
+    fixture.componentRef.setInput('draftHint', 'Not saved. Leave the field to try again.');
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('.notes-hint').textContent.trim()).toBe(
+      'Not saved. Leave the field to try again.',
+    );
+  });
 });

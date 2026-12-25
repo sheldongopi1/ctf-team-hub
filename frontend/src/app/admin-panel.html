@@ -16,7 +16,13 @@
         required
         maxlength="80"
         [value]="editing()?.name ?? ''"
+        aria-describedby="challenge-name-problem"
+        [attr.aria-invalid]="nameless() === 'challenge'"
+        (input)="nameless.set(null)"
       />
+      <strong id="challenge-name-problem" aria-live="polite">
+        {{ nameless() === 'challenge' ? nameProblems.challenge : '' }}
+      </strong>
     </label>
     <label>
       Category
@@ -113,15 +119,35 @@
         aria-label="Name of the new event"
         required
         maxlength="60"
+        aria-describedby="new-event-name-problem"
+        [attr.aria-invalid]="nameless() === 'newEvent'"
+        (input)="nameless.set(null)"
       />
+      <strong id="new-event-name-problem" aria-live="polite">
+        {{ nameless() === 'newEvent' ? nameProblems.newEvent : '' }}
+      </strong>
     </label>
     <label>
       Start
-      <input name="start" type="datetime-local" aria-label="Start of the new event" required />
+      <input
+        name="start"
+        type="datetime-local"
+        aria-label="Start of the new event"
+        required
+        [min]="firstMoment"
+        [max]="lastMoment"
+      />
     </label>
     <label>
       End
-      <input name="end" type="datetime-local" aria-label="End of the new event" required />
+      <input
+        name="end"
+        type="datetime-local"
+        aria-label="End of the new event"
+        required
+        [min]="firstMoment"
+        [max]="lastMoment"
+      />
     </label>
     <div class="actions">
       <button type="submit">Add event</button>
@@ -140,13 +166,21 @@
           required
           maxlength="60"
           [value]="current.name"
+          aria-describedby="edit-event-name-problem"
+          [attr.aria-invalid]="nameless() === 'editEvent'"
+          (input)="nameless.set(null)"
         />
+        <strong id="edit-event-name-problem" aria-live="polite">
+          {{ nameless() === 'editEvent' ? nameProblems.editEvent : '' }}
+        </strong>
       </label>
       <label>
         Start
         <input
           name="start"
           type="datetime-local"
+          [min]="firstMoment"
+          [max]="lastMoment"
           aria-label="Start of this event"
           required
           [value]="toLocalInput(current.start)"
@@ -157,6 +191,8 @@
         <input
           name="end"
           type="datetime-local"
+          [min]="firstMoment"
+          [max]="lastMoment"
           aria-label="End of this event"
           required
           [value]="toLocalInput(current.end)"
@@ -229,7 +265,13 @@
                 maxlength="40"
                 [attr.aria-label]="'New name for ' + player.name"
                 [value]="player.name"
+                aria-describedby="rename-problem"
+                [attr.aria-invalid]="nameless() === 'rename'"
+                (input)="nameless.set(null)"
               />
+              <strong id="rename-problem" aria-live="polite">
+                {{ nameless() === 'rename' ? nameProblems.rename : '' }}
+              </strong>
             </label>
             <div class="actions">
               <button type="submit" [attr.aria-label]="'Save new name for ' + player.name">
@@ -291,7 +333,13 @@
         aria-label="Name of the new player"
         required
         maxlength="40"
+        aria-describedby="player-name-problem"
+        [attr.aria-invalid]="nameless() === 'player'"
+        (input)="nameless.set(null)"
       />
+      <strong id="player-name-problem" aria-live="polite">
+        {{ nameless() === 'player' ? nameProblems.player : '' }}
+      </strong>
     </label>
     <label>
       Available hours

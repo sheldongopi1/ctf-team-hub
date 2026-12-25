@@ -552,4 +552,70 @@ describe('AdminPanel', () => {
       expect(area().value).toBe('From a teammate');
     });
   });
+
+  it('says so when a name is only spaces, keeps the field focused and reports nothing', async () => {
+    let requests = 0;
+    const panel = fixture.componentInstance;
+    for (const output of [panel.saved, panel.eventAdded, panel.eventChanged]) {
+      output.subscribe(() => requests++);
+    }
+    panel.playerAdded.subscribe(() => requests++);
+    panel.playerRenamed.subscribe(() => requests++);
+    fixture.componentRef.setInput('event', {
+      id: 1,
+      name: 'Nebula Nights CTF',
+      start: '2027-01-16T09:00:00Z',
+      end: '2027-01-17T09:00:00Z',
+    });
+    document.body.append(el);
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>('[aria-label="Rename Maya"]')!.click();
+    await fixture.whenStable();
+
+    const forms: [string, string, string][] = [
+      ['[aria-label="Name of the challenge"]', '#challenge-name-problem', 'challenge a name'],
+      ['[aria-label="Name of the new event"]', '#new-event-name-problem', 'event a name'],
+      ['[aria-label="Name of this event"]', '#edit-event-name-problem', 'event a name'],
+      ['[aria-label="Name of the new player"]', '#player-name-problem', 'player a name'],
+      ['[aria-label="New name for Maya"]', '#rename-problem', 'player a name'],
+    ];
+    for (const [selector, problem, words] of forms) {
+      const input = el.querySelector<HTMLInputElement>(selector)!;
+      input.value = '   ';
+      input.form!.querySelectorAll<HTMLInputElement>('[type=datetime-local]').forEach((date) => {
+        date.value ||= '2027-03-01T09:00';
+      });
+      input.form!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+
+      expect(el.querySelector(problem)?.textContent).toContain(`Give the ${words}`);
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(input);
+
+      input.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+      expect(el.querySelector(problem)?.textContent?.trim()).toBe('');
+    }
+    expect(requests).toBe(0);
+    el.remove();
+  });
+
+  it('keeps event dates within the years the date fields can show', () => {
+    let count = 0;
+    fixture.componentInstance.eventAdded.subscribe(() => count++);
+    const form = el.querySelector<HTMLFormElement>('.event-form')!;
+    for (const name of ['start', 'end']) {
+      expect(field(name).getAttribute('min')).toBe('2000-01-01T00:00');
+      expect(field(name).getAttribute('max')).toBe('2099-12-31T23:59');
+    }
+    field('eventName').value = 'Far away';
+    field('start').value = '20270-03-01T09:00';
+    field('end').value = '20270-03-02T09:00';
+    form.dispatchEvent(new Event('submit'));
+    field('start').value = '1999-03-01T09:00';
+    field('end').value = '1999-03-02T09:00';
+    form.dispatchEvent(new Event('submit'));
+
+    expect(count).toBe(0);
+  });
 });

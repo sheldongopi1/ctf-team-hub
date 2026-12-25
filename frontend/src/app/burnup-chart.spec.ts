@@ -170,4 +170,19 @@ describe('BurnupChart', () => {
     expect(el.querySelector('.hint')?.textContent).toContain('The event has not started yet.');
     expect(el.textContent).not.toContain('Hover the chart');
   });
+
+  it('gives a pace below one point per hour a decimal', async () => {
+    const pace = async (solvedPoints: number) => {
+      fixture.componentRef.setInput('progress', {
+        ...progress,
+        points: [progress.points[0], { ...progress.points[2], solvedPoints }],
+      });
+      await fixture.whenStable();
+      return el.querySelector('.forecast-text')?.textContent?.replace(/\s+/g, ' ');
+    };
+
+    // Two hours in.
+    expect(await pace(0.6)).toContain('(0.3 points per hour)');
+    expect(await pace(0.08)).toContain('(under 0.1 points per hour)');
+  });
 });

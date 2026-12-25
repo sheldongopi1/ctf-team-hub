@@ -57,6 +57,8 @@ export class ChallengeCard {
   readonly details = input<NoteDetails | null>();
   /** Typed text that was not saved; it stays in the field instead of the saved note. */
   readonly draft = input<string | null>(null);
+  /** Replaces the hint under a draft, for when reloading the page would lose the typed text. */
+  readonly draftHint = input<string | undefined>(undefined);
   readonly notesOpened = output<void>();
   private seen: string | null | undefined;
   protected readonly lastChanged = computed(() => {

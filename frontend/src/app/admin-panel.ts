@@ -41,6 +41,23 @@ function fill(form: HTMLFormElement | undefined, values: Record<string, string>)
   }
 }
 
+/** The years an event can be in; the date fields go blank on a year of five or more digits. */
+const FIRST_YEAR = 2000;
+const LAST_YEAR = 2099;
+
+/** The server's own texts for a refused name, so the form says the same before asking it. */
+const NAME_PROBLEMS = {
+  challenge: 'Give the challenge a name of at most 80 characters.',
+  newEvent: 'Give the event a name of at most 60 characters.',
+  editEvent: 'Give the event a name of at most 60 characters.',
+  player:
+    'Give the player a name of 1 to 40 characters, without line breaks or slashes and not just dots.',
+  rename:
+    'Give the player a name of 1 to 40 characters, without line breaks or slashes and not just dots.',
+};
+
+type NameForm = keyof typeof NAME_PROBLEMS;
+
 export const CATEGORIES: Category[] = ['WEB', 'CRYPTO', 'PWN', 'REVERSING', 'FORENSICS', 'MISC'];
 
 /** Several new challenges; `done` empties the field once the server has taken them. */
@@ -91,6 +108,11 @@ export class AdminPanel {
   readonly stateFilePicked = output<string>();
 
   protected readonly toLocalInput = toLocalInput;
+  protected readonly firstMoment = `${FIRST_YEAR}-01-01T00:00`;
+  protected readonly lastMoment = `${LAST_YEAR}-12-31T23:59`;
+  protected readonly nameProblems = NAME_PROBLEMS;
+  /** The form that was sent without a name; null when none. */
+  protected readonly nameless = signal<NameForm | null>(null);
   private readonly challengeForm = viewChild<ElementRef<HTMLFormElement>>('challengeForm');
   private readonly editEventForm = viewChild<ElementRef<HTMLFormElement>>('editEventForm');
   private readonly addEventForm = viewChild<ElementRef<HTMLFormElement>>('addEventForm');
@@ -109,6 +131,7 @@ export class AdminPanel {
         if (typed === event.name) {
           form?.reset();
         }
+        this.nameless.set(null);
         fill(this.editEventForm()?.nativeElement, {
           eventName: event.name,
           start: toLocalInput(event.start),
@@ -120,6 +143,7 @@ export class AdminPanel {
     effect(() => {
       this.editingId();
       const challenge = untracked(this.editing);
+      this.nameless.set(null);
       fill(untracked(this.challengeForm)?.nativeElement, {
         name: challenge?.name ?? '',
         category: challenge?.category ?? 'WEB',
@@ -207,8 +231,11 @@ export class AdminPanel {
     if (link) {
       details.link = link;
     }
+    if (!this.hasName(form, 'name', details.name, 'challenge')) {
+      return;
+    }
     // The browser checks the fields too; this guards a submit that skipped that check.
-    if (!details.name || !(details.points >= 1) || !(details.estimateHours > 0)) {
+    if (!(details.points >= 1) || !(details.estimateHours > 0)) {
       return;
     }
     this.saved.emit(details);
@@ -249,14 +276,14 @@ export class AdminPanel {
   }
 
   protected onEventSubmit(event: Event): void {
-    const details = this.readEvent(event);
+    const details = this.readEvent(event, 'newEvent');
     if (details) {
       this.eventAdded.emit(details);
     }
   }
 
   protected onEventEditSubmit(event: Event): void {
-    const details = this.readEvent(event);
+    const details = this.readEvent(event, 'editEvent');
     const current = this.event();
     if (details && current) {
       // The fields have no seconds and cannot tell the repeated hour of a clock change apart, so
@@ -271,15 +298,28 @@ export class AdminPanel {
     }
   }
 
-  /** Reads an event form; null when the name or a date is missing. */
-  private readEvent(event: Event): EventDetails | null {
+  /** Says so and puts the cursor back when a name is missing; `required` lets spaces through. */
+  private hasName(form: HTMLFormElement, field: string, name: string, which: NameForm): boolean {
+    this.nameless.set(name ? null : which);
+    if (!name) {
+      form.querySelector<HTMLInputElement>(`[name=${field}]`)!.focus();
+    }
+    return !!name;
+  }
+
+  /** Reads an event form; null when the name or a date is missing or out of bounds. */
+  private readEvent(event: Event, which: NameForm): EventDetails | null {
     event.preventDefault();
-    const data = new FormData(event.target as HTMLFormElement);
+    const form = event.target as HTMLFormElement;
+    const data = new FormData(form);
     const name = String(data.get('eventName') ?? '').trim();
     // The date fields give local time without a zone; Date reads that as local time.
     const start = new Date(String(data.get('start')));
     const end = new Date(String(data.get('end')));
-    if (!name || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    // The browser explains a year outside the bounds; this guards a submit that skipped that.
+    const usable = (date: Date) =>
+      date.getFullYear() >= FIRST_YEAR && date.getFullYear() <= LAST_YEAR;
+    if (!this.hasName(form, 'eventName', name, which) || !usable(start) || !usable(end)) {
       return null;
     }
     // The server checks that the end is after the start, and explains it when it is not.
@@ -290,15 +330,16 @@ export class AdminPanel {
   protected readonly renaming = signal<string | null>(null);
 
   protected startRenaming(player: Player): void {
+    this.nameless.set(null);
     this.renaming.set(player.name);
     this.focusWhenLost(() => this.host.querySelector('[name=newName]'));
   }
 
   protected onRename(event: Event, { name }: Player, index: number): void {
     event.preventDefault();
-    const data = new FormData(event.target as HTMLFormElement);
-    const newName = String(data.get('newName') ?? '').trim();
-    if (newName) {
+    const form = event.target as HTMLFormElement;
+    const newName = String(new FormData(form).get('newName') ?? '').trim();
+    if (this.hasName(form, 'newName', newName, 'rename')) {
       this.playerRenamed.emit({
         value: { name, newName },
         // Not the form of another player that was opened meanwhile.
@@ -327,7 +368,7 @@ export class AdminPanel {
     const name = field('playerName').value.trim();
     const availableHours = field('playerHours').valueAsNumber;
     // The browser checks the fields too; the server explains what is wrong with the rest.
-    if (name && Number.isFinite(availableHours)) {
+    if (this.hasName(form, 'playerName', name, 'player') && Number.isFinite(availableHours)) {
       this.playerAdded.emit({ value: { name, availableHours }, done: () => form.reset() });
     }
   }

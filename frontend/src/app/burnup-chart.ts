@@ -21,6 +21,14 @@ export function niceStep(max: number): number {
   return step * power;
 }
 
+/** Whole points, but below one a decimal, so a slow team does not read as standing still. */
+function formatPace(pace: number): string {
+  if (pace >= 1) {
+    return String(Math.round(pace));
+  }
+  return pace < 0.05 ? 'under 0.1' : pace.toFixed(1);
+}
+
 /**
  * Burn-up chart: points solved over time against the points available.
  * Hand-written SVG, because one line chart does not need a chart library.
@@ -150,7 +158,7 @@ export class BurnupChart {
     // Keep the slope equal to the pace: once all is solved, the line runs flat to the end.
     const corner = fullHour === null ? '' : ` L${x(fullHour).toFixed(1)},${y.toFixed(1)}`;
     return {
-      pace: Math.round(result.pace),
+      pace: formatPace(result.pace),
       points: Math.round(result.points),
       full: fullHour !== null,
       hours: fullHour ?? endHour,
