@@ -247,6 +247,9 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R80 | Challenge, event and pin edits do not overwrite a teammate (Q35) | `ChallengePatch`, `EventController`, `app.ts` | done |
 | R81 | Compact cards for a big board (Q35) | `challenge-card*`, `board-filter*` | done |
 | R82 | README checked against the code again (Q35) | `README.md` | done |
+| R83 | A removed player's timers are counted; no "Overloaded by 0 h"; no state-file write when nothing changed (Q36) | `EventStore`, `StateFile`, `Capacity`, `PlanService` | done |
+| R84 | `scripts/big-board.sh` fills a running hub with a 54-challenge event; a new badge also says "New" (Q36) | `scripts/big-board.sh`, `leaderboard-panel.*` | done |
+| R85 | Second review of the page: eight interaction defects fixed (Q36) | `app.ts`, `challenge-card.ts` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

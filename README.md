@@ -124,7 +124,7 @@ sh scripts/smoke.sh                          # the dev backend on http://localho
 sh scripts/smoke.sh http://localhost:8090    # the Docker image, including the page
 ```
 
-It creates its own event named `smoke test <time>` and a player named `smoke player <time>`, writes nothing outside those two and removes both at the end, also when a check fails or you stop it. It needs `curl`.
+It creates its own event named `smoke test <time>` and two players whose names start with `smoke player <time>`, writes nothing outside those and removes them at the end, also when a check fails or you stop it. It needs `curl`.
 
 `sh scripts/big-board.sh [base-url]` adds a running event with 54 invented challenges, half played by your players, to check the pages with a full board.
 Its solves and log entries are all dated now, because the API sets those times itself.

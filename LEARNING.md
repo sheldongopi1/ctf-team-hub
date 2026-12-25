@@ -382,3 +382,11 @@
 - Het bord was ontworpen met twaalf kaarten. Pas met vijftig zag ik dat je duizenden pixels moest scrollen. Testdata op echte grootte had dat eerder laten zien.
 - Twee tests gebruikten een voorbeeld dat door de nieuwe functie niet meer klopte. De regel die ze testen is gelijk gebleven, maar ik meld het wel aan de eigenaar.
 - Volgende keer vul ik de demo meteen ook met een groot event, zodat elke ronde tegen een vol bord wordt bekeken.
+
+## Ronde vijfentwintig: echte grootte en een tweede blik (25 december 2026)
+
+- Ik heb een script gemaakt dat een draaiende hub vult met een event van 54 challenges, de timers van een verwijderde speler tellen nu mee, en een tweede review van de pagina vond acht fouten in hoe de functies samenwerken.
+- Het script was alleen tegen een nagemaakte server gedraaid en ging bij de eerste echte run stuk: een antwoord zonder regeleinde plakte twee id's aan elkaar. Een nagemaakte server bewijst de vorm van je verzoeken, niet het gedrag van de echte.
+- Elke functie was los getest en werkte. De fouten zaten ertussen: een sneltoets die de focus terugpakt terwijl je al ergens anders typt. Daarom leest iemand de hele pagina opnieuw als er veel is bijgekomen.
+- Een bestand overslaan als er niets is veranderd klinkt simpel, maar "niets veranderd" moet je dan wel overal waar maken, tot en met een tijdstempel die anders toch verspringt.
+- Volgende keer laat ik een script altijd een keer echt draaien voordat ik het aanneem, ook als de bouwer geen server mag starten.

@@ -850,6 +850,54 @@ Built, checked and pushed: R80 to R82.
   It also noted again that the wall and the page choose their default event differently
   (your earlier decision, Q26).
 
+### Q36. Round twenty-five (25 Dec 2026)
+
+Built, checked and pushed: R83 to R85. Backend tests pass (eval 78 of 78), frontend 601
+tests pass, build OK.
+
+- **A removed player's running timers are counted (R83).** Before, that time was lost.
+  Clamped at the hours limit instead of refusing the removal. Seen in the browser: a
+  90-minute timer on Maya's card, Maya removed in Admin mode, the card went back to Open
+  with 3 h instead of 1.5. The confirmation said "0 timers stop" because the page had not
+  refreshed since I started the timer through the API: the count comes from the page's own
+  list and can lag up to 10 seconds. Not fixed.
+- **"Overloaded by 0 h" is gone (R83):** the same 1e-9 margin as the plan. Unit test only.
+- **A save that changes nothing no longer writes the state file (R83),** so the backup keeps
+  the version before the last real change. Left out: re-saving identical challenge details
+  still writes, because it logs "X was edited" and two tests in `ActivityLogTest` expect
+  that entry. **Decision for you:** drop that log entry for an unchanged save (my pick; it
+  means changing those two expectations) or keep it. Side effect: the same note or pin by
+  the same author no longer moves its "changed at" time, and `lastSaved` is empty after a
+  restart until something changes.
+- **`scripts/big-board.sh` (R84)** makes one event "Big Board CTF" with 54 challenges, half
+  played, by the existing players; `--remove` deletes it. The first real run failed: the
+  last id of the first bulk answer was glued to the first id of the second. Fixed by me in
+  a separate commit; the builder had only run it against a stand-in. Limits: solve times
+  cannot be set in the past (the burn-up chart jumps at the end), and a timer cannot start
+  more than 8 hours ago (the script uses 479 minutes). Used: wall at 1280x720 and the full
+  board with 54 cards, no overflow, no errors.
+- **A new badge also carries the word "New" (R84).** Unit test only; not seen in the
+  browser, because the state lasts 5 seconds.
+- **Second review of the page (R85, Opus):** eight defects fixed, each with a test that
+  fails on the old code. The ones that matter: a shortcut save pulled the focus back to its
+  card (so the next letters you typed ran as shortcuts); a note being typed was lost when
+  the card changed column; stop then solve pressed quickly could end as Stuck; two quick
+  saves of one note could store the older text; "I am" changed in another tab was sent but
+  not shown. Seen in the browser: focus stays in the assistant field after `m`, and a
+  storage change switches "I am" and the log label. The other six I did not see myself.
+- **Reported by the review, not changed (your call):** half-typed pin text is replaced when
+  a teammate pins (tests pin this); an unsaved note is dropped without warning on an event
+  switch; the compact default flips the whole board when the 21st challenge is added (a
+  test pins this; my pick: fix the default when the event is opened); a 404 for a deleted
+  challenge shows a raw id; a solve of a card whose timer this page has not seen skips the
+  over-8-hours question.
+- **The smoke script grew from 59 to 83 checks** (partial saves, event PATCH, pin check,
+  counting timer stop, timers on player removal, actor label). Run twice against the dev
+  backend: 75 passed both times (the 8 page checks are skipped there). Not yet run against
+  a Docker image: that follows with the next backend merge.
+- Also at phone width (375 px) with 42 challenges, both themes: no sideways scroll, compact
+  cards about 72 px, an opened card fits.
+
 ## Answered
 
 (none yet)
