@@ -180,5 +180,15 @@
   { "id": "solved-yesterday", "eventId": 1, "question": "What was solved yesterday?",
     "mustContain": ["Nothing was solved yesterday"], "mustNotContain": ["Packet Soup"] },
   { "id": "player-solved-today", "eventId": 1, "question": "What did Maya solve today?",
-    "mustContain": ["Maya solved 1 challenge today", "Sanity Check"], "mustNotContain": ["Packet Soup"] }
+    "mustContain": ["Maya solved 1 challenge today", "Sanity Check"], "mustNotContain": ["Packet Soup"] },
+  { "id": "on-track", "eventId": 1, "question": "Are we on track?",
+    "mustContain": ["600", "2800", "21%", "44%", "1371"] },
+  { "id": "on-track-everything", "eventId": 1, "question": "Will we finish everything?",
+    "mustContain": ["1371", "2800"] },
+  { "id": "on-track-clock", "eventId": 1, "question": "How are we doing against the clock?",
+    "mustContain": ["44%", "1371"], "mustNotContain": ["WEB"] },
+  { "id": "on-track-end-on", "eventId": 1, "question": "What will we end on?",
+    "mustContain": ["1371"], "mustNotContain": ["13 h 30 min"] },
+  { "id": "past-on-track", "eventId": 2, "question": "Are we on track?",
+    "mustContain": ["ended", "350", "650"], "mustNotContain": ["At this pace"] }
 ]

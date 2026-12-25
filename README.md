@@ -232,6 +232,7 @@ It answers questions about the event you are looking at, and it only reads. Unde
 
 - "Who still has capacity?", "Which crypto challenges are stuck?", "What should we pick next?"
 - "What should I do next?" (pick "I am" first)
+- "Are we on track?" (the same straight-line forecast as the Progress panel)
 - "What is everybody doing right now?" (from the running work timers)
 - "What happened on Padding Oracle?", "Who worked on Baby RSA?", "What did Maya do today?", "What happened in the last 2 hours?", "What did I miss?" (from the activity log; the page sends your time zone, so times are yours)
 

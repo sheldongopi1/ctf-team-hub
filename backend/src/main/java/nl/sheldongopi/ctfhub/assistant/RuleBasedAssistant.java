@@ -77,6 +77,7 @@ public class RuleBasedAssistant implements Assistant {
             - Which badges does Maya have?
             - Which milestones have we reached?
             - How much time is left?
+            - Are we on track?
             - What happened recently?
             - What happened on Padding Oracle?
             - What did Maya do today?
@@ -148,6 +149,15 @@ public class RuleBasedAssistant implements Assistant {
             + "|(?:did|have|has) (?:we|the team) (?:solved?|finish(?:ed)?|completed?))"
             + "|(?:did|have|has) (?:we|the team) solved? (?:anything|something|any challenges?))");
 
+    // Whether the pace is enough. Whole questions only, so "who is on track to ..." or "track down ..."
+    // is not taken for one.
+    private static final Pattern ON_TRACK = whole("(?:(?:are|is) (?:we|the team) (?:still )?on (?:track|course|schedule)"
+            + "(?: to (?:finish|solve)(?: everything| it all| all(?: the)?(?: challenges)?)?)?"
+            + "|(?:will|can) (?:we|the team) (?:finish|solve|complete) (?:everything|it all|all(?: the)? challenges|all of them)"
+            + "(?: in time| before the end)?"
+            + "|how (?:are|is) (?:we|the team) doing (?:against the clock|on time|for time)"
+            + "|(?:what|where) (?:will|do) (?:we|the team) (?:end(?: up)?|finish)(?: (?:on|with))?)");
+
     /** Words that stand where a name can stand but mean no particular player. */
     private static final Set<String> NO_PLAYER = Set.of("anyone", "anybody", "someone", "somebody", "everyone",
             "everybody", "nobody", "who", "we", "you", "i", "it", "he", "she", "they", "team", "been", "that", "this");
@@ -195,6 +205,8 @@ public class RuleBasedAssistant implements Assistant {
                 .or(() -> solvesOfDay(eventId, without(about, q), asker, local, all, data))
                 .or(() -> fromTimers(eventId, q, asker, all, data))
                 .or(() -> asker == null ? Optional.empty() : aboutAsker(q, asker, all, data))
+                // Before the rules below, where "how are we doing" is the score and " end " the time left.
+                .or(() -> ON_TRACK.matcher(q.trim()).matches() ? Optional.of(onTrack(data)) : Optional.empty())
                 .or(() -> answer(eventId, q, about, all, data))
                 .map(text -> new Answer(text, data.used(), NAME, all.cut))
                 // An unknown question is not based on any data, so it lists no sources. A personal
@@ -1008,6 +1020,53 @@ public class RuleBasedAssistant implements Assistant {
                     duration(Duration.between(progress.start(), now)), duration(Duration.between(now, progress.end())));
         }
         return "The event ends in " + duration(Duration.between(now, progress.end())) + ".";
+    }
+
+    /**
+     * The same straight line as the forecast on the page (burnup-forecast.ts), with the same cases in
+     * which it gives none, so the two do not contradict each other.
+     */
+    private String onTrack(Session data) {
+        Progress progress = data.getProgress();
+        Instant now = clock.instant();
+        if (now.isBefore(progress.start())) {
+            return timeLeft(progress, false);
+        }
+        if (!now.isBefore(progress.end())) {
+            return "The event has ended. " + summary(progress, data.getChallenges());
+        }
+        Progress.Point latest = progress.points().getLast();
+        int solved = latest.solvedPoints();
+        int total = progress.totalPoints();
+        if (total == 0) {
+            return "There is nothing to project: the event has no points to solve.";
+        }
+        if (solved >= total) {
+            return "The team has all %d points: everything is solved.".formatted(total);
+        }
+        Duration elapsed = Duration.between(progress.start(), latest.time());
+        // Under one hour a single solve would swing the pace wildly.
+        if (elapsed.compareTo(Duration.ofHours(1)) < 0) {
+            return ("There is too little to project from: the event has only run for %s, and in the first hour "
+                    + "one solve changes the pace too much.").formatted(duration(elapsed));
+        }
+        if (solved == 0) {
+            return "There is too little to project from: no points are solved yet, so there is no pace.";
+        }
+        double hour = elapsed.toMillis() / 3_600_000.0;
+        double endHour = Duration.between(progress.start(), progress.end()).toMillis() / 3_600_000.0;
+        double pace = solved / hour;
+        double projected = pace * endHour;
+        String outcome;
+        if (projected < total) {
+            outcome = "the team ends on about %d of %d points".formatted(Math.round(projected), total);
+        } else {
+            long spare = Math.round(endHour - total / pace);
+            outcome = "the team solves everything " + (spare > 0 ? "about " + spare + " h" : "just") + " before the end";
+        }
+        return ("The team has %d of %d points: %d%% of the points with %d%% of the time gone.\n"
+                + "At this pace %s. That is a straight line from the points so far, not a promise.")
+                .formatted(solved, total, Math.round(100.0 * solved / total), Math.round(100 * hour / endHour), outcome);
     }
 
     private static String score(Progress progress, Optional<Category> category) {
