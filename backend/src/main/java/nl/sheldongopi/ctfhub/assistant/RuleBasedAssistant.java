@@ -16,8 +16,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -181,7 +183,7 @@ public class RuleBasedAssistant implements Assistant {
         }
         Matcher history = HISTORY.matcher(asked);
         if (history.matches()) {
-            return history(eventId, q, history.group(1), zone, data);
+            return history(eventId, q, history, zone, data);
         }
         Matcher did = DID.matcher(asked);
         if (did.matches()) {
@@ -191,10 +193,15 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     /** The story of one challenge, oldest first. */
-    private Optional<String> history(long eventId, String q, String asked, ZoneId zone, Session data) {
+    private Optional<String> history(long eventId, String q, Matcher question, ZoneId zone, Session data) {
+        String asked = question.group(1);
+        // A name can end in a closing word itself: "Not Today" is not "Not" with a question about today.
+        String whole = q.trim().substring(question.start(1));
         // Looked up outside the answer's session, so an unknown name lists no sources.
-        Optional<Challenge> found = api.forEvent(eventId).getChallenges().stream()
-                .filter(c -> normalise(c.name()).equals(asked)).findFirst();
+        List<Challenge> challenges = api.forEvent(eventId).getChallenges();
+        Optional<Challenge> named = challenges.stream().filter(c -> normalise(c.name()).equals(whole)).findFirst();
+        Optional<Challenge> found = named
+                .or(() -> challenges.stream().filter(c -> normalise(c.name()).equals(asked)).findFirst());
         if (found.isEmpty()) {
             // Words such as "the web challenges" or a player's name are left to the other rules.
             return NO_CHALLENGE.matcher(asked).find() || NO_PLAYER.contains(asked) || categoryIn(q).isPresent()
@@ -205,7 +212,7 @@ public class RuleBasedAssistant implements Assistant {
         data.getChallenges();
         String name = found.get().name();
         List<Activity> log = data.getChallengeActivity(found.get().id()).reversed();
-        boolean today = q.endsWith(" today ");
+        boolean today = named.isEmpty() && q.endsWith(" today ");
         if (today) {
             log = today(log, zone);
         }
@@ -219,7 +226,8 @@ public class RuleBasedAssistant implements Assistant {
         if (!q.startsWith(" who ")) {
             return Optional.of(text);
         }
-        boolean stuck = q.contains(" stuck on ");
+        // Only the words before the name, which can be "Stuck on You".
+        boolean stuck = q.trim().substring(0, question.start(1)).endsWith(" stuck on ");
         String players = log.stream().filter(a -> !stuck || a.kind() == Activity.Kind.STUCK)
                 .map(Activity::player).filter(Objects::nonNull).distinct().collect(Collectors.joining(", "));
         String summary = stuck
@@ -424,8 +432,8 @@ public class RuleBasedAssistant implements Assistant {
         // Before the rules below: "pick", "next" and "suggest" would otherwise end up in "pick next".
         // Names are looked up outside this answer's session, so only data that the answer uses is listed as a source.
         if (has(q, "what should", "what can")) {
-            Optional<String> player = api.forEvent(eventId).getCapacity().players().stream().map(Line::name)
-                    .filter(name -> q.contains(" " + normalise(name) + " ")).findFirst();
+            Optional<String> player = longestIn(q, api.forEvent(eventId).getCapacity().players().stream(), Line::name)
+                    .map(Line::name);
             if (player.isPresent()) {
                 return Optional.of(planFor(player.get(), data.getCapacity(), data.getPlan()));
             }
@@ -632,8 +640,7 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     private static String badges(String q, Game game) {
-        Optional<PlayerScore> player = game.leaderboard().stream()
-                .filter(s -> q.contains(" " + normalise(s.name()) + " ")).findFirst();
+        Optional<PlayerScore> player = longestIn(q, game.leaderboard().stream(), PlayerScore::name);
         if (player.isPresent()) {
             List<BadgeInfo> badges = player.get().badges();
             return badges.isEmpty() ? player.get().name() + " has no badges yet."
@@ -820,8 +827,8 @@ public class RuleBasedAssistant implements Assistant {
     }
 
     private static String workingOn(String q, List<Challenge> challenges, String scope) {
-        Optional<String> player = challenges.stream().map(Challenge::assignee)
-                .filter(name -> name != null && q.contains(" " + normalise(name) + " ")).findFirst();
+        Optional<String> player = longestIn(q, challenges.stream().map(Challenge::assignee).filter(Objects::nonNull),
+                name -> name);
         return player.map(name -> unsolvedOf(name, challenges, scope))
                 .orElseGet(() -> list(challenges, IN_PROGRESS, scope, "in progress"));
     }
@@ -876,9 +883,20 @@ public class RuleBasedAssistant implements Assistant {
         return Optional.empty();
     }
 
-    /** The first challenge whose full name is in the question. */
+    /** The challenge whose full name is in the question. */
     private static Optional<Challenge> named(String q, List<Challenge> challenges) {
-        return challenges.stream().filter(c -> q.contains(" " + normalise(c.name()) + " ")).findFirst();
+        return longestIn(q, challenges.stream(), Challenge::name);
+    }
+
+    /** The longest name wins, because "Baby RSA" is also in a question about "Baby RSA 2". */
+    private static <T> Optional<T> longestIn(String q, Stream<T> items, Function<T, String> name) {
+        ToIntFunction<T> length = item -> normalise(name.apply(item)).length();
+        return items
+                // A name without a letter or digit from a to z has nothing left to recognise it by.
+                .filter(item -> length.applyAsInt(item) > 0 && q.contains(" " + normalise(name.apply(item)) + " "))
+                // Sorting keeps the order of equal ones, so between those the first still wins.
+                .sorted(Comparator.comparingInt(length).reversed())
+                .findFirst();
     }
 
     private static String scope(Optional<Category> category) {

@@ -22,6 +22,8 @@ public record Challenge(long id, long eventId, String name, Category category, i
     // A blank value in a hand-edited state file means no link.
     public Challenge {
         link = link == null || link.isBlank() ? null : link;
+        // Turns -0.0 into 0. A saved -0.0 counts as negative when the state file is loaded again.
+        hoursSpent += 0.0;
     }
 
     /** A challenge without a link. */

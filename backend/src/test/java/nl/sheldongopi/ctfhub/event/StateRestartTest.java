@@ -10,19 +10,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import nl.sheldongopi.ctfhub.activity.Activity;
+import nl.sheldongopi.ctfhub.activity.ActorHeader;
 import nl.sheldongopi.ctfhub.challenge.Challenge;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
 import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
+import nl.sheldongopi.ctfhub.challenge.ChallengePatch;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Whatever the hub did, it must be able to start again with the state it saved. */
 class StateRestartTest {
 
     private static final Instant NOW = Instant.parse("2027-01-16T12:30:00Z");
+    private static final JsonMapper JSON = new JsonMapper();
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final long MAX_ID = 1_000_000_000;
     private static final CtfEvent EVENT = new CtfEvent(5, "Loaded CTF", NOW, NOW.plusSeconds(3600));
@@ -34,7 +42,8 @@ class StateRestartTest {
     private static void loadsAgain(EventStore store, String after) {
         HubState saved = store.exportState();
         EventStore restarted = new EventStore(CLOCK);
-        restarted.importState(saved);
+        // Through JSON, like the real file.
+        restarted.importState(JSON.readValue(JSON.writeValueAsBytes(saved), HubState.class));
         assertThat(restarted.exportState()).as(after).isEqualTo(saved);
     }
 
@@ -52,21 +61,38 @@ class StateRestartTest {
         assertThatIllegalArgumentException().isThrownBy(change::run).withMessage(reason);
     }
 
+    @AfterEach
+    void noRequest() {
+        RequestContextHolder.resetRequestAttributes();
+    }
+
+    /** From here on, this thread handles a request with this header. */
+    private static void actAs(String header) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(ActorHeader.NAME, header);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    }
+
     @Test
     void anyMixOfChangesLoadsAgain() {
+        String[] patches = { "{\"assignee\":\"%s\"}", "{\"assignee\":null}", "{\"status\":\"%2$s\"}",
+                "{\"status\":\"%2$s\",\"assignee\":\"%1$s\",\"firstBlood\":true}", "{\"addHours\":400.005}",
+                "{\"addHours\":1e-300}", "{\"hoursSpent\":-0.0}", "{\"hoursSpent\":999.999999}" };
         String[] names = { "Maya", "maya", "Noor", "NOOR", "Jax", "Sheldon", "Robin", "José" };
         for (int seed = 0; seed < 200; seed++) {
             Random random = new Random(seed);
             EventStore hub = new EventStore(CLOCK);
             StringBuilder done = new StringBuilder("seed " + seed);
             for (int step = 0; step < 40; step++) {
-                int kind = random.nextInt(9);
+                int kind = random.nextInt(16);
                 String name = names[random.nextInt(names.length)];
                 String other = names[random.nextInt(names.length)];
                 long id = 1 + random.nextInt(18);
                 Status status = Status.values()[random.nextInt(4)];
+                String patch = patches[random.nextInt(patches.length)].formatted(name, status);
+                actAs(random.nextBoolean() ? name : "%zz");
                 done.append("; ").append(kind).append(' ').append(name).append(' ').append(other).append(' ')
-                        .append(id).append(' ').append(status);
+                        .append(id).append(' ').append(status).append(' ').append(patch);
                 try {
                     switch (kind) {
                         case 0 -> hub.addPlayer(name, 3);
@@ -76,6 +102,11 @@ class StateRestartTest {
                         case 4, 5 -> hub.update(id, new ChallengeUpdate(status, name, 1, true));
                         case 6 -> hub.setNote(id, "note", name);
                         case 7 -> hub.setPin(1 + id % 2, "pin", name);
+                        case 8, 9, 10 -> hub.patch(id, ChallengePatch.from(JSON.readTree(patch)));
+                        case 11 -> hub.stopTimer(id);
+                        case 12 -> hub.add(1 + id % 3, DETAILS);
+                        case 13 -> hub.addEvent(new EventDetails("Extra", NOW, NOW.plusSeconds(60)));
+                        case 14 -> hub.deleteEvent(1 + id % 4);
                         default -> hub.delete(id);
                     }
                 } catch (IllegalArgumentException e) {
@@ -84,6 +115,15 @@ class StateRestartTest {
                 loadsAgain(hub, done.toString());
             }
         }
+    }
+
+    @Test
+    void negativeZeroHoursAreZero() {
+        store.patch(5, ChallengePatch.from(JSON.readTree("{\"hoursSpent\":-0.0}")));
+
+        loadsAgain(store, "hours of -0.0");
+        assertThat(store.challenges(EventStore.LIVE_EVENT_ID)).filteredOn(c -> c.id() == 5)
+                .extracting(Challenge::hoursSpent).containsExactly(0.0);
     }
 
     @Test
