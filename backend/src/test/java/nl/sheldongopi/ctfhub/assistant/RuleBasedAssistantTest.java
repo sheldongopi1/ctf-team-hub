@@ -8,8 +8,11 @@ import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
 
+import nl.sheldongopi.ctfhub.challenge.Challenge.Category;
 import nl.sheldongopi.ctfhub.challenge.Challenge.Status;
+import nl.sheldongopi.ctfhub.challenge.ChallengeDetails;
 import nl.sheldongopi.ctfhub.challenge.ChallengeUpdate;
+import nl.sheldongopi.ctfhub.event.EventDetails;
 
 class RuleBasedAssistantTest {
 
@@ -585,5 +588,101 @@ class RuleBasedAssistantTest {
         assertThat(RuleBasedAssistant.hours(6)).isEqualTo("6 h");
         assertThat(RuleBasedAssistant.hours(2.5)).isEqualTo("2.5 h");
         assertThat(RuleBasedAssistant.hours(0.1 + 0.2)).isEqualTo("0.3 h");
+    }
+
+    @Test
+    void inProgressIsNotAQuestionAboutTheScore() {
+        assertThat(ask("Which challenges are in progress?").text()).startsWith("3 challenges are in progress:");
+        assertThat(ask("What is our progress?").text()).startsWith("The team has 600 of 2800 points");
+    }
+
+    @Test
+    void theOppositeOfAStatusIsNotThatStatus() {
+        for (String question : new String[] { "Which challenges are not solved?", "What is unsolved?",
+                "What haven't we solved yet?", "What is not finished?", "What has nobody solved?" }) {
+            assertThat(ask(question).text()).as(question).startsWith("8 challenges are unsolved:")
+                    .doesNotContain("Cookie Monster");
+        }
+        assertThat(ask("Which web challenges are not solved?").text()).isEqualTo("No web challenges are unsolved.");
+        assertThat(ask("Which challenges are not stuck?").text()).startsWith("10 challenges are not stuck:");
+        assertThat(ask("Which challenges aren't open?").text()).startsWith("9 challenges are not open:");
+        assertThat(ask("Which challenges are not in progress?").text())
+                .startsWith("9 challenges are not in progress:");
+        assertThat(ask("Which challenges are unassigned?").text()).startsWith("3 challenges are open:");
+        assertThat(ask("What is nobody working on?").text()).startsWith("3 challenges are open:");
+        assertThat(ask("Which challenges have no notes?").text()).startsWith("Challenges without a note:")
+                .doesNotContain("Padding Oracle").contains("Baby RSA");
+    }
+
+    @Test
+    void aQuestionAboutOneChallengeIsNotAnsweredForTheEvent() {
+        String babyRsa = ask("What is the status of Baby RSA?").text();
+        for (String question : new String[] { "How long did Baby RSA take?", "How many points is Baby RSA worth?",
+                "What is the progress on Baby RSA?", "What is the latest activity on Baby RSA?" }) {
+            Answer answer = ask(question);
+
+            assertThat(answer.text()).as(question).isEqualTo(babyRsa);
+            assertThat(answer.sources()).as(question).containsExactly("getChallenges");
+        }
+        assertThat(ask("What changed on Template Trouble?").text()).startsWith("Template Trouble, oldest first");
+        assertThat(ask("Give me the full history of Template Trouble").text())
+                .startsWith("Template Trouble, oldest first");
+    }
+
+    @Test
+    void aQuestionAboutOnePlayerIsNotAnsweredForTheTeam() {
+        assertThat(ask("What is Jax stuck on?").text()).startsWith("Jax is stuck on 1 challenge:\n- Heap of Trouble");
+        assertThat(ask("Is Maya stuck?").text()).isEqualTo("Maya is not stuck on a challenge.");
+        assertThat(ask("Has Maya solved anything?").text()).startsWith("Maya solved 1 challenge for 50 points:");
+        assertThat(ask("Which challenges did Maya solve?").text()).startsWith("Maya solved 1 challenge");
+        String noor = ask("How many hours does Noor have left?").text();
+        assertThat(ask("Is Noor free?").text()).isEqualTo(noor);
+        assertThat(ask("Does Noor have time left?").text()).isEqualTo(noor);
+        assertThat(ask("Does anyone have time left?").text()).startsWith("3 players still have capacity:");
+
+        assertThat(askAs("Noor", "Am I free?").text()).isEqualTo(noor);
+        assertThat(askAs("Jax", "Am I stuck?")).isEqualTo(ask("Is Jax stuck?"));
+        assertThat(askAs("Maya", "Which badges do I have?")).isEqualTo(ask("Which badges does Maya have?"));
+        assertThat(askAs("Maya", "What is my plan?")).isEqualTo(askAs("Maya", "What should I do next?"));
+        assertThat(askAs("Maya", "What should I do right now?")).isEqualTo(askAs("Maya", "What should I do next?"));
+        assertThat(askAs("Jax", "What am I on?")).isEqualTo(askAs("Jax", "What am I working on?"));
+    }
+
+    @Test
+    void beenAndACategoryAreNotPlayers() {
+        assertThat(ask("What has been solved?").text()).startsWith("4 challenges are solved:");
+        assertThat(ask("How many points does crypto have?").text()).isEqualTo("CRYPTO: 0 of 1000 points solved.");
+    }
+
+    @Test
+    void whenItStartsIsNotOnlyWhenItEnds() {
+        assertThat(ask("When does it start?").text())
+                .isEqualTo("The event started 10 h 30 min ago and ends in 13 h 30 min.");
+    }
+
+    @Test
+    void anEmptyPlanBeforeTheStartDoesNotClaimThatNothingIsOpen() {
+        long event = hub.store.addEvent(new EventDetails("Soon CTF", TestHub.NOW.plus(Duration.ofHours(1)),
+                TestHub.NOW.plus(Duration.ofHours(9)))).id();
+        assertThat(hub.ruleBased.ask(event, "Which milestones have we reached?").text())
+                .isEqualTo("There are no milestones yet: the event has no challenges.");
+        assertThat(hub.ruleBased.ask(event, "What is our score?").text()).isEqualTo("The team has 0 of 0 points (0%).");
+        hub.store.add(event, new ChallengeDetails("Early Bird", Category.WEB, 100, 1));
+
+        Answer plan = hub.ruleBased.ask(event, "What is the plan?");
+        assertThat(plan.text()).isEqualTo("The plan is empty: the event is not running.");
+        assertThat(plan.sources()).containsExactly("getPlan", "getChallenges");
+        assertThat(hub.ruleBased.ask(event, "What should I do?", "Maya").text())
+                .isEqualTo("Maya, the plan has nothing for you: the event is not running.");
+    }
+
+    @Test
+    void moreHoursLoggedThanAvailableIsNotANegativeNumberOfHoursLeft() {
+        hub.store.setAvailableHours("Jax", 1);
+
+        assertThat(ask("Is Jax overloaded?").text()).startsWith("Jax is overloaded: already ")
+                .contains(" over the available hours").doesNotContain("-");
+        assertThat(ask("How many hours does Jax have left?").text()).startsWith("Jax is already ")
+                .doesNotContain("-");
     }
 }

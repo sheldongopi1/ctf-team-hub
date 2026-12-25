@@ -77,4 +77,55 @@ class ConfusingNamesTest {
 
         assertThat(ask("你好")).isEqualTo(RuleBasedAssistant.HELP);
     }
+
+    @Test
+    void aRuleWordInAChallengeNameDoesNotChooseTheRule() {
+        for (String name : new String[] { "Next Level", "Free Lunch", "Time Left", "Score Keeper", "End Game",
+                "Badge Scanner", "Attention Please", "Notes From Underground", "What Happened", "Crypto Kitties",
+                "Scoreboard" }) {
+            add(name);
+
+            assertThat(ask("Who is working on " + name + "?")).startsWith(name + " (WEB, 100 points) is open");
+            assertThat(ask("Is " + name + " solved?")).startsWith(name + " (WEB, 100 points) is open");
+            assertThat(ask("Who should take " + name + "?")).startsWith(name + " -> ");
+        }
+        // The team questions with the same words stay what they were.
+        assertThat(ask("What happened recently?")).startsWith("- ");
+        assertThat(ask("How much time is left?")).startsWith("The event ends in");
+        assertThat(ask("How many points do we have?")).startsWith("The team has");
+    }
+
+    @Test
+    void aNameThatOpensTheQuestionAsAnOrdinaryWordIsNotMeant() {
+        add("Who");
+
+        assertThat(ask("Who is stuck?")).startsWith("2 challenges are stuck:");
+        assertThat(ask("Who should do what?")).contains("Who -> Sheldon", "Crackme 1 -> Maya");
+        assertThat(ask("Who is working on Who?")).startsWith("Who (WEB, 100 points) is open");
+    }
+
+    @Test
+    void allInANameDoesNotLiftTheCut() {
+        long id = add("All Your Base");
+        hub.store.setNote(id, "a note");
+        for (int n = 1; n <= 11; n++) {
+            add("Filler " + n);
+        }
+
+        assertThat(ask("Which challenges are open?")).contains("…and 5 more.");
+        assertThat(ask("Which challenges are open, for example All Your Base?")).startsWith("All Your Base (");
+        assertThat(ask("What are the notes for Every Quantum Cat?")).startsWith("I do not know which challenge");
+    }
+
+    @Test
+    void aRuleWordInAPlayerNameDoesNotChooseTheRule() {
+        hub.store.addPlayer("Badger", 10);
+        hub.store.addPlayer("Rev", 10);
+        hub.store.update(add("Web One"), new ChallengeUpdate(Status.IN_PROGRESS, "Badger", 0, false));
+        hub.store.update(add("Web Two"), new ChallengeUpdate(Status.SOLVED, "Rev", 1, false));
+
+        assertThat(ask("What is Badger working on?")).startsWith("Badger is on:\n- Web One");
+        // "Rev" is also short for a category, which must not filter this player's work.
+        assertThat(ask("What did Rev solve?")).startsWith("Rev solved 1 challenge for 100 points:");
+    }
 }
