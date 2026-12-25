@@ -260,6 +260,7 @@ the browser as team member and as admin on desktop and phone width, committed.
 | R93 | Focus goes to the notices when your card disappears; two notices say more after an event switch (Q39) | `app.ts` | done |
 | R94 | Assistant: `cut` flag on answers, "today" and "yesterday" for solves, eval 91; "List them all" button, full list unfolded (Q39) | `assistant/**`, `assistant-panel.*` | done |
 | R95 | A challenge keeps the flag the team found: field with copy button, in the write-up, never on the wall or in assistant answers; smoke 90 checks (Q39) | `Challenge`, `ChallengePatch`, `EventStore`, `challenge-card.*`, `writeup.ts`, `scripts/*` | done |
+| R96 | Flag reviewed: no flag news on the wall, a half-typed flag survives a column change, Copy takes what the field shows (Q40) | `wall-view.ts`, `challenge-card.*`, `app.ts` | done |
 
 Done for a step: backend tests pass, used in the browser as member and as admin, committed in
 Dutch and pushed to `flamboyant`. No long test runs; GitHub CI is out of minutes.

@@ -1004,6 +1004,34 @@ twice in a row. Docker Desktop stopped again.
   as a draft). A flag typed into a note or the pin is still shown everywhere, as before.
 - `scripts/big-board.sh` now saves 11 flags; run for real against the dev backend.
 
+### Q40. Round thirty: the flag reviewed (25 Dec 2026)
+
+Built, checked and pushed: R96. Frontend 670 tests pass, build OK. Backend unchanged since
+the Docker check of Q39.
+
+- **Review of the flag (Opus).** No path found that leaks the flag text or wipes a saved
+  flag by accident. One fix: the wall's "Latest" list no longer shows "X saved the flag
+  for Y" (not the text, but the wall is a shared screen and the assistant hides these
+  entries too). Revert that commit if you want that news on the wall.
+- **A half-typed flag survives the card changing column (R96).** Seen in the browser: set
+  Baby RSA to Solved and typed a flag before the answer; the card moved to Solved with the
+  text, the focus and the cursor in place, "Not saved yet" shown, nothing saved on the
+  server; Enter then saved it once.
+- **Copy takes what the field shows (R96).** Tests only: the browser pane refuses the
+  clipboard. Behaviour change: clicking Copy no longer leaves the field, so it no longer
+  starts the save; the flag is saved on Enter or when you leave the field.
+- **Decisions for you:**
+  1. Two teammates saving different flags: the last one wins without a warning. My pick:
+     the same "expected" check and 409 the pinned message has. Not built.
+  2. A pasted flag longer than 200 characters is cut silently by the browser (`maxlength`
+     200, pinned by a test) before the server can refuse it. My pick: raise `maxlength` so
+     the server's message shows. Not built: it changes that test.
+  3. A refused or offline flag save resets the field and the typed text is gone (pinned by
+     a test). My pick: keep the text as a draft, as after a column change.
+- Small, reported only: line breaks inside a flag are accepted by the API and shown
+  differently in the field, Copy and the write-up; a flag of only non-breaking spaces is
+  stored through the API but left out of the write-up.
+
 ## Answered
 
 (none yet)

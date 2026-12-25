@@ -414,3 +414,11 @@
 - De flag mag niet op een gedeeld scherm komen. Daarom krijgt de assistent hem niet eens te zien, en een test vangt het echte verzoek aan het taalmodel af om dat te bewijzen. Niet tonen is zwakker dan niet meegeven.
 - Door de knop zelf te gebruiken zag ik twee knoppen met dezelfde tekst die iets anders deden. Dat zie je niet in een test, alleen op het scherm.
 - Volgende keer leg ik bij een nieuw veld meteen vast wat er met half getypte tekst gebeurt als de kaart verspringt, want dat is nu een bekende beperking.
+
+## Ronde dertig: de nieuwe functie laten nakijken (25 december 2026)
+
+- Een review van de flag vond geen lek, wel dat een half getypte flag verdween als de kaart van kolom wisselde. Dat is hersteld op dezelfde manier als bij notities.
+- De gewone volgorde van werken is: op Solved zetten en dan de flag typen. Juist die volgorde ging mis, omdat de kaart tijdens het typen opnieuw werd opgebouwd. Een test per veld los vindt zoiets niet.
+- Een veld dat door code wordt gevuld geeft geen wijzig-signaal als je het verlaat. De tekst zou dan opgeslagen lijken zonder dat hij is opgeslagen. Daarom slaat de kaart in dat geval zelf op bij verlaten of Enter.
+- In de echte browser heb ik gezien dat tekst, focus en cursor blijven staan en dat er pas na Enter één keer wordt opgeslagen.
+- Volgende keer neem ik "wat gebeurt er als de kaart verspringt terwijl je typt" op in de opdracht voor elk nieuw invoerveld.
